@@ -18,7 +18,8 @@ import TextMouthBase
 ///   number, percentage, currency, or time by the text the
 ///   spreadsheet shows for it, or by its stored value when the file gives
 ///   no text. A formula is read by that same cached value, never computed;
-/// - without the hidden and filtered rows and columns, and with a merged
+/// - without the hidden and filtered rows and columns, including those
+///   inside a group hidden as a whole, and with a merged
 ///   range's words once: the cells a range covers
 ///   (`table:covered-table-cell`) are not read.
 ///
@@ -97,10 +98,6 @@ package final class ODSContentReader: ODTXMLReader {
     /// are ISO 8601 text, so the epoch is never used.
     private let formatter = SheetCellFormatter()
 
-    /// The most a repeat count is taken as: far more than any sheet has, and
-    /// small enough that sums of counts never overflow.
-    private static let largestRepeat = 1 << 30
-
     // MARK: The names (a flat document's `office:meta`)
 
     /// The title and author a flat document names in its own `office:meta`,
@@ -127,10 +124,9 @@ package final class ODSContentReader: ODTXMLReader {
     /// How deep in tables the reading is: 1 inside a sheet. A table inside
     /// a cell is not read.
     private var tableDepth = 0
-    /// The columns of the open table that are hidden, counted from 0.
-    private var hiddenColumns = IndexSet()
-    /// The column the next `table:table-column` describes.
-    private var describedColumn = 0
+    /// The open table's hidden rows and columns. All are counted, so that the
+    /// visible cells after them keep their positions.
+    private var hidden = HiddenTableParts()
     /// The columns whose cells have a worded format unless they or their row
     /// name another style.
     private var wordedColumns = IndexSet()
@@ -181,6 +177,7 @@ package final class ODSContentReader: ODTXMLReader {
             // A table in a master page is no worksheet.
             if printStyles.isInMasterPage { return }
         }
+        if tableDepth == 1 { hidden.start(name, attributes, depth: depth) }
         switch name {
         case "office:document":
             // A flat document says what it is: a text document or a
@@ -208,14 +205,10 @@ package final class ODSContentReader: ODTXMLReader {
         case "table:table":
             beginTable(attributes)
         case "table:table-column" where tableDepth == 1:
-            let count = Self.repeatCount(attributes["table:number-columns-repeated"])
-            if Self.isHidden(attributes["table:visibility"]) {
-                hiddenColumns.insert(integersIn: describedColumn..<(describedColumn + count))
-            }
+            let described = hidden.takeColumns(attributes)
             if isWorded(cellStyle: attributes["table:default-cell-style-name"]) == true {
-                wordedColumns.insert(integersIn: describedColumn..<(describedColumn + count))
+                wordedColumns.insert(integersIn: described)
             }
-            describedColumn += count
         case "table:table-row" where tableDepth == 1:
             beginRow(attributes)
         case "table:table-cell" where tableDepth == 1 && cellAttributes == nil:
@@ -257,6 +250,7 @@ package final class ODSContentReader: ODTXMLReader {
             if inMaster { return }
         }
         if writer == nil { names.endElement(name) }
+        hidden.end(depth: depth)
         switch name {
         case "style:style":
             tableStyle = nil
@@ -309,8 +303,7 @@ package final class ODSContentReader: ODTXMLReader {
            let master = sheet.properties(family: "table", name: attributes["table:style-name"]).masterPage, !master.isEmpty {
             tableMargins = sheet.masterPages.margins(from: master)
         }
-        hiddenColumns = IndexSet()
-        describedColumn = 0
+        hidden = HiddenTableParts()
         wordedColumns = IndexSet()
         hasBegunRows = false
         rowIndex = 0
@@ -321,14 +314,14 @@ package final class ODSContentReader: ODTXMLReader {
     private func beginRow(_ attributes: [String: String]) {
         if !hasBegunRows {
             // Every column is described before the first row.
-            writer?.beginSheet(named: tableName, hiddenColumns: hiddenColumns, margins: tableMargins)
+            writer?.beginSheet(named: tableName, hiddenColumns: hidden.columns, margins: tableMargins)
             hasBegunRows = true
         }
         rowRepeat = Self.repeatCount(attributes["table:number-rows-repeated"])
         rowIsWorded = isWorded(cellStyle: attributes["table:default-cell-style-name"])
         columnIndex = 0
         cells.removeAll(keepingCapacity: true)
-        if Self.isHidden(attributes["table:visibility"]) || writer?.wantsMoreRows != true {
+        if hidden.hides("table:table-row", attributes) || writer?.wantsMoreRows != true {
             rowIndex += rowRepeat
             skipSubtree()
         }
@@ -347,7 +340,7 @@ package final class ODSContentReader: ODTXMLReader {
             for column in columnIndex..<(columnIndex + count) {
                 // Stop the repeat at the limit, including for hidden cells.
                 guard writer.takesColumn(column) else { break }
-                if !hiddenColumns.contains(column) { cells.append((column, words)) }
+                if !hidden.columns.contains(column) { cells.append((column, words)) }
             }
         }
         columnIndex += count
@@ -428,19 +421,6 @@ package final class ODSContentReader: ODTXMLReader {
     }
 
     // MARK: Attribute values
-
-    /// A repeat count: 1 when the attribute is missing or no positive
-    /// number, and never more than `largestRepeat`.
-    private static func repeatCount(_ value: String?) -> Int {
-        guard let count = value.flatMap({ Int($0) }), count > 0 else { return 1 }
-        return min(count, largestRepeat)
-    }
-
-    /// Whether a row's or column's `table:visibility` hides it: collapsed by
-    /// hand, or filtered out.
-    private static func isHidden(_ visibility: String?) -> Bool {
-        visibility == "collapse" || visibility == "filter"
-    }
 
     /// An ISO 8601 duration of hours, minutes, and seconds (`PT12H30M00S`,
     /// how OpenDocument stores a time) as a clock reads it: "12:30", or

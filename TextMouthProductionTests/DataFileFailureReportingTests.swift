@@ -88,6 +88,49 @@ final class DataFileFailureReportingTests: XCTestCase {
         XCTAssertEqual(try ConfigService.decode(Data(contentsOf: url)).wordsPerMinute, 425)
     }
 
+    /// A change whose save failed stands when the file is edited before the save is tried again, and Retry then writes both.
+    /// A setting that both changed takes the edit's value, which came later (B434).
+    func testAnEditAfterAFailedSaveKeepsTheUnsavedChange() throws {
+        let center = cleanSharedFailureCenter()
+        let refusing = FailureSwitch()
+        refusing.isOn = false
+        let url = try makeTestDirectory("SettingsEdited").appendingPathComponent("config.json")
+        let service = makeConfigService(fileURL: url, fileOperations: ConfigService.FileOperations(
+            write: { data, url in
+                try refusing.throwIfOn()
+                try data.write(to: url, options: .atomic)
+            },
+            openForEvents: { _ in -1 },
+            close: { _ in }
+        ))
+        service.saveToDisk()
+        var edit = service.config
+        refusing.isOn = true
+        service.config.keepsOriginalOfConvertedAudio = true
+        service.config.wordsPerMinute = 330
+        service.saveToDisk()
+        XCTAssertTrue(center.hasUnsavedChanges)
+
+        // Two edits, one after the other: the change outlives the second as well.
+        edit.wordsPerMinute = 410
+        for fade in [9.0, 7.0] {
+            edit.sleepFadeOutDuration = fade
+            try ConfigService.fileData(for: edit).write(to: url, options: .atomic)
+            service.handleFileEvent(.write)
+            XCTAssertTrue(service.config.keepsOriginalOfConvertedAudio, "the edit undid the unsaved change")
+            XCTAssertEqual(service.config.sleepFadeOutDuration, fade)
+            XCTAssertEqual(service.config.wordsPerMinute, 410)
+        }
+
+        refusing.isOn = false
+        recordingAnnouncements { center.retry(.configuration) }
+        XCTAssertFalse(center.hasUnsavedChanges)
+        let saved = try ConfigService.decode(Data(contentsOf: url))
+        XCTAssertTrue(saved.keepsOriginalOfConvertedAudio)
+        XCTAssertEqual(saved.sleepFadeOutDuration, 7)
+        XCTAssertEqual(saved.wordsPerMinute, 410)
+    }
+
     /// A save that finds config.json already holding the settings has
     /// nothing to write, and still settles an earlier failure: the settings
     /// are on disk.

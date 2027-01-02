@@ -79,17 +79,19 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
-    /// The old writer used Latin digits. Only a region that writes other
-    /// digits, and a possible number in a row, warrant reading the file.
+    /// In a sheet without hidden groups the old writer's Latin digits
+    /// warrant a new reading only in a region that writes other digits.
     func testOnlySheetsThatCanHaveDifferentDigitsNeedTheirFiles() throws {
+        let sheet = try makeODSPackage(content: odsContentXML(odsTable("Prices", odsRow(odsCell("Total")))))
         for format in [BookFormat.spreadsheet, .iworkNumbers, .iworkPages, .iworkKeynote] {
-            let book = Book(title: "Prices", format: format, filePath: "/Users/reader/Prices", md5Hash: "m", pageReaderVersion: "1.1.0")
+            let path = format == .spreadsheet ? sheet.path : "/Users/reader/Prices"
+            let book = Book(title: "Prices", format: format, filePath: path, md5Hash: "m", pageReaderVersion: "1.1.0")
             try InterfaceLanguage.withScope(language: "fa", region: "US") {
+                let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+                XCTAssertFalse(changed("Total, 29"))
                 if format == .spreadsheet {
-                    XCTAssertFalse(PageReaderVersions.isOutdated(book))
+                    XCTAssertTrue(PageReaderVersions.isOutdated(book), "The old text cannot say if a group was hidden.")
                 } else {
-                    let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
-                    XCTAssertFalse(changed("Total, 29"))
                     XCTAssertTrue(changed(PictureMarkdown.image("Port Description générée automatiquement.", source: "")))
                 }
             }
@@ -98,6 +100,21 @@ final class PagesUpgradeTests: XCTestCase {
                 let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
                 XCTAssertTrue(changed("# Sheet 1\n\nTotal, 29"))
                 XCTAssertFalse(changed("# Sheet 1\n\nTotal, ۲۹"))
+            }
+        }
+    }
+
+    /// The text of an OpenDocument book can't say whether a table hid a row or
+    /// a column, so its file is asked once, and only one that did is read again
+    /// (B506).
+    func testOnlyOpenDocumentTextsThatHideCellsAreReadAgain() throws {
+        for (isHidden, attribute) in [(false, ""), (true, #"table:visibility="collapse""#)] {
+            let cells = "<table:table><table:table-row \(attribute)><table:table-cell><text:p>Cost</text:p></table:table-cell></table:table-row></table:table>"
+            let file = try makeODT(body: cells + "<text:p>Finished length</text:p>")
+            for stamp in ["1.3.0", "1.3.1", "1.3.2"] {
+                let book = Book(title: "Stock", format: .odt, filePath: file.path, md5Hash: "m", pageReaderVersion: stamp)
+                XCTAssertTrue(PageReaderVersions.isOutdated(book))
+                XCTAssertEqual(try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))("Cost\n\nFinished length"), isHidden, stamp)
             }
         }
     }
@@ -164,8 +181,8 @@ final class PagesUpgradeTests: XCTestCase {
         for previous in ["1.1.0+failed-once", "1.1.0+pages-unread"] {
             XCTAssertEqual(PageReaderVersions.stamp(for: .pdf, pageRunFailed: true, previous: previous), "1.1.1+failed")
         }
-        // An EPUB's is 1.0.8. Its text, the source's MathML and its package tell
-        // whether versions 1.0.3 to 1.0.7 need a new reading or just the new stamp.
+        // An EPUB's is 1.0.8. Its text, the markup of its pages and its package
+        // tell whether versions 1.0.3 to 1.0.7 need a new reading or just the new stamp.
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
@@ -210,7 +227,7 @@ final class PagesUpgradeTests: XCTestCase {
             ("zh-hk.ctb", false), ("mac:zh_HK.tbl", false), ("zh-tw.ctb", false), ("gez.tbl", false), ("fa-ir-g1.utb", false),
         ] as [(String?, Bool)] {
             for (stamp, isDue) in [
-                ("1.6.0", true), ("1.5.1", true), ("1.5.0", true), ("1.5.0+failed", true), ("1.5.0+failed-once", true),
+                ("1.6.1", true), ("1.6.0", true), ("1.5.1", true), ("1.5.0", true), ("1.5.0+failed", true), ("1.5.0+failed-once", true),
                 ("1.4.0", true), (nil, true), (current, false),
             ] as [(String?, Bool)] {
                 let book = Book(
@@ -220,25 +237,25 @@ final class PagesUpgradeTests: XCTestCase {
                 let context = "stored \"\(stamp ?? "none")\", in \(table ?? "no table")"
                 XCTAssertEqual(PageReaderVersions.isOutdated(book), isDue, context)
                 XCTAssertEqual(PageReaderVersions.isDueForPages(book), isDue, context)
-                let mayCheck = stamp == "1.6.0" || stamp == "1.5.1" || (stamp == "1.5.0" && !isReadBetter)
+                let keepsPrintNames = stamp == "1.6.0" || stamp == "1.6.1"
+                let mayCheck = keepsPrintNames || stamp == "1.5.1" || (stamp == "1.5.0" && !isReadBetter)
                 let check = PageReaderVersions.changeToldByText(of: book)
                 XCTAssertEqual(check != nil, mayCheck, context)
                 if let check {
                     XCTAssertFalse(check("No pages."), context)
-                    // 1.6.0 kept the print names already.
-                    XCTAssertEqual(check("<!-- page: 1 -->\n\nText."), stamp != "1.6.0", context)
+                    XCTAssertEqual(check("<!-- page: 1 -->\n\nText."), !keepsPrintNames, context)
                 }
             }
         }
     }
 
-    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, read a mark before a note's sign as letters, and a
-    /// quotation mark after a dash as a question mark, which its text shows. A PEF's text doesn't show whether a number in it was
-    /// a page's, and eBraille's paragraphs come from its HTML.
-    func testBrailleFromReader160ShowsWhatItMisread() throws {
-        /// Whether a book in `file` that holds `text` is read again.
-        func isReadAgain(_ text: String, in file: String = "Novel.brf") throws -> Bool {
-            let book = Book(title: "Novel", format: .braille, filePath: "/Users/reader/\(file)", md5Hash: "m", pageReaderVersion: "1.6.0")
+    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, which its text shows. A PEF's text doesn't show
+    /// whether a number in it was a page's, and eBraille's paragraphs come from its HTML. It and 1.6.1 read a mark before a sign
+    /// as letters, "ha." as "hadd", and each row beside a left margin as a paragraph.
+    func testBrailleFromEarlierReadersShowsWhatTheyMisread() throws {
+        /// Whether a book in `file` that `reader` made `text` of, as the library stores it, is read again.
+        func isReadAgain(_ text: String, in file: String = "Novel.brf", by reader: String = "1.6.0") throws -> Bool {
+            let book = Book(title: "Novel", format: .braille, filePath: "/Users/reader/\(file)", md5Hash: "m", pageReaderVersion: reader)
             return try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))(text)
         }
         let cut = "They rowed past the\n\n<!-- page: 2 -->\n\nmill before noon."
@@ -247,11 +264,24 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(try isReadAgain(whole))
         XCTAssertTrue(try isReadAgain(whole, in: "Novel.pef"))
         XCTAssertFalse(try isReadAgain(cut, in: "Novel.ebrl"))
-        for misread in [#"He rowed homeea\*"#, #"It passedbb\[8\]"#, "Lydiaea(note)", "(oz)dis²", "doicc10", "He said—?But I am\""] {
-            XCTAssertTrue(try isReadAgain(misread), misread)
-            XCTAssertTrue(try isReadAgain(misread, in: "Novel.ebrl"), misread)
+        for reader in ["1.5.1", "1.6.0", "1.6.1"] {
+            for misread in ["He rowed homeea*", "It passedbb[8]", "He rowed homedd0*", "Is it t[29]", "Lydiaea(note)", "(oz)dis²", "doicc10",
+                            "He paidea$5", "He said—?But I am\"", "They saw Omahadd", "A But+ it was"] {
+                let text = MarkdownLiteral.escaped(misread)
+                XCTAssertTrue(try isReadAgain(text, by: reader), misread)
+                XCTAssertTrue(try isReadAgain(text, in: "Novel.ebrl", by: reader), misread)
+            }
+            XCTAssertTrue(try isReadAgain("They rowed past\n\nthe old mill\\,\n\nand on to\n\nthe weir\\.", by: reader))
+            let right = MarkdownLiteral.escaped("\"He rowed home,* past the tea house--what?--and the cliff.\"[2] He had 50% of 7 eggs.")
+            XCTAssertFalse(try isReadAgain("\(right)\n\nIt was *the sea*\\.\n\nand so on\n\nA word", by: reader))
         }
-        XCTAssertFalse(try isReadAgain(#"He rowed home,\* past the tea house--what?--and the cliff."#))
+        // 1.6.1 found a PEF's page numbers, and no sentence of its is cut.
+        XCTAssertFalse(try isReadAgain(whole, in: "Novel.pef", by: "1.6.1"))
+        // Nearly every Italian book has "così" or "disse".
+        let italian = Book(title: "Romanzo", format: .braille, filePath: "/Users/reader/Romanzo.brf", md5Hash: "m",
+                           pageReaderVersion: "1.6.1", brailleTable: "mac:it-it-comp6.utb")
+        XCTAssertNil(PageReaderVersions.changeToldByText(of: italian))
+        XCTAssertTrue(PageReaderVersions.isDueForPages(italian))
     }
 
     /// A stamp's failure note is read with its version (PG16): a first
@@ -1369,6 +1399,59 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(keptCopies(of: row), [])
     }
 
+    /// Word 1.6.2 never saw a footnote under another filename. Upgrade
+    /// just these packages once, preserving both places and a taken edit.
+    func testOnlyRenamedWordPartsNeedAReadingAfterEquations() async throws {
+        let body = docxDocumentXML(docxParagraph(docxRun("Fit the bolt before tightening the nut")
+            + #"<w:r><w:footnoteReference w:id="1"/></w:r>"#))
+        let notes = docxNotesXML(root: "footnotes", docxNote("footnote", id: 1, text: "Use a lock washer"))
+        let ordinary = try makeDOCXPackage(document: body, footnotes: notes)
+        XCTAssertFalse(DOCXParser.usesRenamedParts(at: ordinary))
+        let links = pptxRelationshipsXML([("notes", "footnotes", "../notes.xml")])
+        for edited in [false, true] {
+            let world = try makeIntegrationWorld("Pages Upgrade Named Word Notes \(edited)")
+            let file = try makeDOCXPackage(document: body, otherParts: [
+                DOCXParser.Part.documentRelationships: links, "notes.xml": notes
+            ])
+            let places = FixturePlaces(position: "bolt before", bookmark: "the nut", skippedHeading: nil)
+            let fixture = try makeBookBeforePages(
+                file: file, places: places, withPages: true,
+                changingText: { $0.replacingOccurrences(of: "\n\nUse a lock washer", with: "") },
+                recordingEdit: edited, stamp: "1.6.2", in: world
+            )
+            XCTAssertTrue(PageReaderVersions.isDueForPages(fixture.book))
+            await runBatch(in: world)
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+            let content = try MarkdownCacheService.loadFromCache(for: row)
+            XCTAssertEqual(content.chapters.contains { $0.text.contains("Use a lock washer") }, !edited)
+            if edited { XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes) }
+            assertPlaces(of: row, areAt: places, in: content)
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+        }
+    }
+
+    /// A damaged part first discovered by the upgrade is no reason to
+    /// replace text the older reading already supplied, nor to read the
+    /// file again at every launch.
+    func testNewlyNamedButBrokenNotesLeaveTheInstalledTextAlone() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Broken Word Notes")
+        let story = docxParagraph(docxRun("Fit the bolt before tightening the nut")
+            + #"<w:r><w:footnoteReference w:id="1"/></w:r>"#)
+        let file = try makeDOCXPackage(document: docxDocumentXML(story), otherParts: [
+            DOCXParser.Part.documentRelationships: pptxRelationshipsXML([("notes", "footnotes", "/notes.xml")]),
+            "notes.xml": "<w:footnotes>"
+        ])
+        let places = FixturePlaces(position: "bolt before", bookmark: "the nut", skippedHeading: nil)
+        let earlier = try makeBookBeforePages(
+            file: file, places: places, withPages: true, changingText: { $0 + "\n\nUse a lock washer" }, stamp: "1.6.2", in: world
+        )
+        await runBatch(in: world)
+        let row = try XCTUnwrap(world.library.bookByID(earlier.book.id))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), earlier.bytes)
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+        XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+    }
+
     /// A Word document whose pictures page reader 1.4.0 left out is read again
     /// at the next launch with their descriptions (DR35). Its places stay on
     /// their words: one in a paragraph that got a description, a bookmark at the
@@ -1532,7 +1615,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// Keynote presentations are read again once for their new readers (FU16,
     /// B258): each place stays on its words around what changed, no copy of the
     /// old text is kept, since TextMouth wrote it, and no later launch reads the
-    /// book again, one whose text is as before included.
+    /// book again, one whose text is as before included. So is an OpenDocument
+    /// text whose table hides a row (B506).
     func testSheetsAndIWorkDocumentsReadAgainKeepTheirPlaces() async throws {
         let card = "<row r=\"1\">\(xlsxText("A1", "Card"))\(xlsxText("B1", "Holder"))</row>"
             + "<row r=\"2\">\(xlsxNumber("A2", "4111111111111111"))\(xlsxText("B2", "Odile Marchetti"))</row>"
@@ -1543,7 +1627,21 @@ final class PagesUpgradeTests: XCTestCase {
             $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "Picture: $1", options: .regularExpression)
                 .replacingOccurrences(of: "Speaker notes:\\s+", with: "Notes: ", options: .regularExpression)
         }
+        // A place follows its words for certain where four or more in a row are as before; in a text of six words it would be guessed.
+        let stock = odsRow(odsCell("Cut length of every board"))
+            + #"<table:table-row-group table:display="false">"# + odsRow(odsCell("Cost")) + "</table:table-row-group>"
+            + odsRow(odsCell("Finished length of every board"))
+        let outline = try makeODSPackage(content: odsContentXML(odsTable("Stock", stock)))
+        let letter = try makeODT(body: """
+            <text:h text:outline-level="1">Stock</text:h><text:p>Cut length of every board</text:p>\
+            <table:table><table:table-row table:visibility="collapse"><table:table-cell><text:p>Cost</text:p></table:table-cell></table:table-row>\
+            </table:table><text:p>Finished length of every board</text:p>
+            """)
+        /// What the earlier readers wrote of the hidden row.
+        let earlierCost: @Sendable (String) -> String = { $0.replacingOccurrences(of: "Finished length", with: "Cost\n\nFinished length") }
+        let stockPlaces = FixturePlaces(position: "Cut length", bookmark: "Finished length", skippedHeading: "Stock")
         let cases: [(file: URL, stamp: String?, places: FixturePlaces, earlier: (@Sendable (String) -> String)?)] = [
+            (outline, "1.1.1", stockPlaces, earlierCost), (letter, "1.3.2", stockPlaces, earlierCost),
             (workbook, nil, FixturePlaces(position: "Marchetti", bookmark: "Lindqvist", skippedHeading: "Cards"),
              { $0.replacingOccurrences(of: "4111111111111111", with: "4.111111111E+15") }),
             (try copyOfFormatSample("pages/allotment-minutes.pages"), nil,

@@ -18,6 +18,35 @@ import XCTest
 @MainActor
 final class TranscriptionOfferTests: XCTestCase {
 
+    /// A Library window can hear an acceptance just before another
+    /// question arrives. The next answer might be Not Now, so the end
+    /// of the questions must also let the accepted book through.
+    func testAnOfferWaitsForANewQuestionAndForTheSheetAheadOfIt() async throws {
+        let first = PhoneLibraryFixture.audiobook("Deposits")
+        let next = PhoneLibraryFixture.audiobook("Withdrawals")
+        let library = PhoneLibraryFixture.model(books: [first, next])
+        let presenter = TranscriptionPresenter(services: { self.makeSheetServices() })
+        presenter.acceptOffer(TranscriptionOfferAcceptance(bookID: first.id, origin: nil))
+        presenter.showAcceptedOffer(in: library, window: nil)
+        library.importDecisions.enqueue(TranscriptionOffers.question(for: next, request: ImportRequest()))
+        await waitForMainQueueTurnAsync()
+        XCTAssertNil(presenter.sheet)
+
+        library.importDecisions.settleCurrent()
+        presenter.showAcceptedOffer(in: library, window: nil)
+        await waitForMainQueueTurnAsync()
+        let sheet = try XCTUnwrap(presenter.sheet)
+        XCTAssertEqual(sheet.book?.id, first.id)
+        presenter.acceptOffer(TranscriptionOfferAcceptance(bookID: next.id, origin: nil))
+        presenter.showAcceptedOffer(in: library, window: nil)
+        await waitForMainQueueTurnAsync()
+        XCTAssertTrue(presenter.sheet === sheet)
+        sheet.close()
+        presenter.showAcceptedOffer(in: library, window: nil)
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(presenter.sheet?.book?.id, next.id)
+    }
+
     /// An audiobook imported while the offer is on is offered for
     /// transcription after its own question, about its original file; the
     /// question names the book, and Transcribe hands it on, once.

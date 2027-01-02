@@ -450,6 +450,41 @@ final class TranscriptionProgressTests: XCTestCase {
 
     // MARK: - The Edit Text Session
 
+    /// Cancel can arrive while a pending edit is being taken. Let that
+    /// pause finish as the real editor does, and check both possible answers.
+    func testCancellingDuringTheEditorHandoffNeverInstalls() async throws {
+        let world = try makeIntegrationWorld("Cancel at handoff")
+        let book = try world.makeSilentAudioBook(title: "Receipts", trackDurations: [3, 2])
+        let original = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        try TranscriptStore.install(original, for: book)
+        let review = TranscriptStore.review(from: book.tmbDirectory)
+        for editing in [true, false] {
+            let gate = TranscriptionGate()
+            defer { gate.open() }
+            let paused = CallLog<UUID>()
+            let resumed = CallLog<UUID>()
+            let center = makeScriptedCenter(
+                script: TranscriptionUIScripts.twoTracks,
+                pauseTextEdit: { book in
+                    paused.record(book.id)
+                    try? await gate.wait(limit: TranscriptionGate.limit)
+                    return editing
+                },
+                resumeTextEdit: { resumed.record($0.id) }
+            )
+            XCTAssertTrue(center.start(book, language: "en-US", library: world.library, window: nil, reviewed: review.revision))
+            let reached = await eventuallyHolds { !paused.calls.isEmpty }
+            XCTAssertTrue(reached, "the transcription never reached the editor")
+            center.cancel()
+            gate.open()
+            let ended = await eventuallyHolds { center.current == nil }
+            XCTAssertTrue(ended)
+            XCTAssertEqual(center.lastEnding?.ending, .cancelled)
+            XCTAssertEqual(resumed.calls, editing ? [book.id] : [])
+            XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(original))
+        }
+    }
+
     /// An install that fails after the book's Edit Text session was paused
     /// begins the session again, once, for the book, so the user's later
     /// saves are still taken.
@@ -460,7 +495,7 @@ final class TranscriptionProgressTests: XCTestCase {
         let resumed = CallLog<UUID>()
         let center = makeScriptedCenter(
             script: TranscriptionUIScripts.twoTracks,
-            install: { _, _ in throw InstallFailure() },
+            install: { _, _, _ in throw InstallFailure() },
             pauseTextEdit: { paused.record($0.id); return true },
             resumeTextEdit: { resumed.record($0.id) }
         )
@@ -501,7 +536,7 @@ final class TranscriptionProgressTests: XCTestCase {
         let other = try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [3, 2])
         let notEditing = makeScriptedCenter(
             script: TranscriptionUIScripts.twoTracks,
-            install: { _, _ in throw InstallFailure() },
+            install: { _, _, _ in throw InstallFailure() },
             pauseTextEdit: { _ in false },
             resumeTextEdit: { resumed.record($0.id) }
         )

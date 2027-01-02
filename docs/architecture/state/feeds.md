@@ -11,17 +11,21 @@ A fresh listing supplies the separate names for an older record.
 A refresh that omits the feed's own credit leaves both of its fields alone.
 
 - Owner: FeedStore, on the main actor, inside FeedCenter.shared.
-  Each subscription's record (FeedRecord, in format FeedRecord.currentFormatVersion, 1) holds the Feed:
-  - its address, title, folder by ID, the newest item date, after which an item is new, whether it uses plain http, its size as its last read found it, its own List and download choice and delete-after override,
-  - the date the listener unsubscribed, nil while subscribed (Feed.unsubscribedDate, written only once set, read through Feed.isSubscribed),
-  - and, until the move to the choice clears it, a retired kept-entries number,
-  - and its items, newest first (FeedItem, each with its download's state, who asked for its download last, when it played, when its download was deleted, and when the item was deleted).
-  An item's state may be inLibrary(bookID:), once Move to Library… made its download a book of the library's own: FeedItemState.libraryBookID reads it, linkedBookID either kind, and bookID stays a download's alone.
-  An item In Library is always listed, never new, not counted as a download, and counted among the newest N items.
-  The size, Feed.entryTotal, counts the entries the feed lists, each once, those the listener deleted included, and says whether the feed lists more than the 2,000 the parser reads (listsMore, FeedParser.maximumItems).
-  An older record loads without it.
-  It is one file in the data directory's Feeds folder, `Feeds/<feed ID>.json` (FeedPaths), with sorted keys, ISO 8601 dates and no indentation.
-  The file's name decides the feed's ID, so a sync service's conflict copy is never read.
+  `FeedRecord` (version 1) keeps these fields of the subscription's `Feed`.
+  - Its address, title, folder ID, the date after which items count as new, use of plain HTTP, last known size, List and download choice and delete-after override.
+  - The date the listener unsubscribed (`Feed.unsubscribedDate`, absent while `Feed.isSubscribed`).
+  - The retired kept-entries number until the move to the choice clears it.
+  - Its items, newest first (`FeedItem`), with each download's state, who last asked for it, when it played and when the download or item was deleted.
+
+  Optional `FeedRecord.CreatedFolder` keeps the new folder's ID, relative path and precise creation time for [launch](../launch.md).
+  Only a folder first listed on this launch can give up its ID for the feed's.
+  After Move to Library…, `inLibrary(bookID:)` gives `FeedItemState.libraryBookID` its ID.
+  `linkedBookID` reads either kind and `bookID` only downloads.
+  In Library stays listed among the newest N and counts as neither new nor downloaded.
+  `Feed.entryTotal`, absent in old records, counts distinct entries including deleted ones.
+  `listsMore` reports more than the 2,000 read (`FeedParser.maximumItems`).
+  `Feeds/<feed ID>.json` (FeedPaths) has sorted keys, ISO 8601 dates and no indentation.
+  Its name supplies the ID, excluding conflict copies.
   Beside it, `Feeds/<feed ID>/` holds:
   - the feed's downloaded items' packages and its own index of them, which the library model owns ([Feed items](library-index-reading-feeds.md)),
   - and, hidden, a kept package set aside while a download replaces it (.replaced- and the package's name)

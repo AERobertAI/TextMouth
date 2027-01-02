@@ -67,7 +67,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         let presenter = TranscriptionPresenter(services: {
             var services = self.makeSheetServices(statuses: statuses, installer: installer, center: center, transcribedBooks: transcribedBooks)
             // What the book holds now, as the app's own services read it.
-            services.readTranscript = { book in TranscriptStore.read(from: book.tmbDirectory) }
+            services.readTranscript = { book in TranscriptStore.review(from: book.tmbDirectory) }
             return services
         })
         let hub = PhoneTranscriptionHub(presenter: presenter, center: center, editor: editor)
@@ -487,6 +487,84 @@ final class PhoneTranscriptionHubTests: XCTestCase {
     }
 
     // MARK: - The Offer After an Import
+
+    /// An import's offer was for a first transcript. By the time the listener
+    /// answers, captions may be there. Only Retranscribe may replace them.
+    func testAnOfferDoesNotApproveReplacingCaptionsThatArrivedMeanwhile() async throws {
+        let scene = try makeScene("Captions before acceptance")
+        let library = scene.world.library
+        let book = try scene.world.makeSilentAudioBook(title: "Receipts", trackDurations: [3, 2])
+        scene.hub.listen(to: library)
+        let offer = TranscriptionOfferAcceptance(bookID: book.id, origin: nil)
+        var captions = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        captions.source = TranscriptSource(origin: .attached, format: .webVTT, fileName: "Receipts.vtt")
+        captions.editedAt = TranscriptFixtures.date
+        try TranscriptStore.install(captions, for: book)
+
+        library.acceptedTranscriptionOffers.send(offer)
+        scene.hub.showAcceptedOffer(in: library, questionWaiting: false)
+        let opened = await eventuallyHolds { scene.hub.presenter.sheet != nil }
+        XCTAssertTrue(opened)
+        let sheet = try XCTUnwrap(scene.hub.presenter.sheet)
+        await sheet.load()
+        XCTAssertEqual(sheet.phase, .ready)
+        XCTAssertNotNil(sheet.editedLine)
+        XCTAssertTrue(scene.tasks.begun.isEmpty, "the offer started a replacement")
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(captions))
+
+        sheet.transcribe()
+        let result = try await ending(in: scene)
+        guard case .finished = result else { return XCTFail("Retranscribe ended as \(result)") }
+        guard case .found(let replacement) = TranscriptStore.read(from: book.tmbDirectory) else {
+            return XCTFail("Retranscribe left no transcript")
+        }
+        XCTAssertNil(replacement.source)
+        XCTAssertNil(replacement.editedAt)
+    }
+
+    /// An unreadable arrival can still contain corrections. Even when
+    /// TextMouth can keep a copy aside, a first offer must leave it alone.
+    func testAnOfferWaitsForTranscribeWhenTheNewFileCannotBeRead() async throws {
+        let scene = try makeScene("Unreadable arrival")
+        let book = try scene.world.makeSilentAudioBook(title: "Receipts", trackDurations: [3, 2])
+        let path = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let damaged = Data("{\"version\":1,".utf8)
+        try damaged.write(to: path)
+        scene.hub.presenter.transcribe([book], library: scene.world.library, window: nil, startsAtOnce: true)
+        let sheet = try XCTUnwrap(scene.hub.presenter.sheet)
+        await sheet.load()
+        XCTAssertTrue(sheet.canTranscribe)
+        XCTAssertNil(scene.center.current)
+        XCTAssertEqual(try Data(contentsOf: path), damaged)
+    }
+
+    /// The listener agreed to replace only the version the sheet described.
+    /// A later edit can keep every displayed date, even down to the second.
+    func testAFirstTranscriptionAndARetranscriptionBothKeepNewerWords() async throws {
+        for replacing in [false, true] {
+            let gate = TranscriptionGate()
+            defer { gate.open() }
+            let scene = try makeScene("Newer words", gate: gate)
+            let book = try scene.world.makeSilentAudioBook(title: "Inventory", trackDurations: [3, 2])
+            if replacing {
+                try TranscriptStore.install(TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks), for: book)
+            }
+            let sheet = try await openSheet(for: book, in: scene)
+            XCTAssertEqual(sheet.hasTranscript, replacing)
+            sheet.transcribe()
+            let started = await eventuallyHolds { (scene.center.current?.progress?.secondsDone ?? 0) > 0 }
+            XCTAssertTrue(started)
+            let edited = try TranscriptFixtures.transcript(of: book, sentences: [
+                "01.wav": [TranscriptFixtures.sentence("Count the cartons again.", from: 0, to: 1_500)],
+            ])
+            try TranscriptStore.install(edited, for: book)
+            gate.open()
+            let result = try await ending(in: scene)
+            let refusal: OutsideTranscriptError = replacing ? .changedMeanwhile : .alreadyTranscribed
+            XCTAssertEqual(result, .failed(TranscriptionWording.failed(refusal)))
+            XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(edited))
+        }
+    }
 
     /// An offer to transcribe accepted after an import opens the Transcribe Audio sheet for its book, pressing
     /// Transcribe for the person, once the question's sheet has closed and no other question waits; once only. The

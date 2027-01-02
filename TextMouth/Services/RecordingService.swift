@@ -155,6 +155,12 @@ final class RecordingService: ObservableObject {
     /// An event the backend reported before `start` had finished, such as a
     /// microphone lost at once, handled as soon as the take is under way.
     private var eventBeforeStart: RecordingCaptureEvent?
+    /// An interruption already closing the file. A simultaneous Stop or an
+    /// editor whose start has just returned must wait for the same result.
+    private var interruptedStop: Task<Void, Never>?
+    /// The last marker write, yielding the length of the list on disk.
+    /// Each write follows the previous one, even across a pause or stop.
+    private var markerWrite: Task<Int?, Never>?
 
     /// A recorder using `backend` and `permission`, recording into
     /// `takesFolder`.
@@ -233,29 +239,38 @@ final class RecordingService: ObservableObject {
             return
         }
 
-        // Capture has started into the file, or could not, either way.
+        // Even a failed start can leave audio. Until the file has been
+        // measured or handed to current, recovery must not offer it.
         defer { startingTake = nil }
+        let take = Take(url: url, startedAt: startedAt, device: device)
         do {
             try await backend.start(deviceID: device.id, writingTo: url) { [weak self] event in
-                Task { @MainActor in self?.handle(event) }
+                Task { @MainActor in self?.handle(event, for: url) }
             }
         } catch {
-            RecordingTakeFiles.remove(url)
-            let failure: RecordingFailure = error as? RecordingCaptureError == .deviceUnavailable
-                ? .deviceUnavailable(device.name)
-                : .couldNotStart(device.name)
             DiagnosticLog.event(.playback, "RECORDING_START_FAILED: \(Self.describe(error))")
-            state = .failed(failure, nil)
+            let recorded = await finished(take)
+            // A disconnect can arrive before the file output fails its
+            // start. If there is sound to keep, say what interrupted it.
+            let failure: RecordingFailure
+            if recorded != nil {
+                failure = eventBeforeStart?.failure(for: device.name) ?? .stoppedUnexpectedly
+            } else {
+                failure = error as? RecordingCaptureError == .deviceUnavailable
+                    ? .deviceUnavailable(device.name)
+                    : .couldNotStart(device.name)
+            }
+            state = .failed(failure, recorded)
             return
         }
 
-        current = Take(url: url, startedAt: startedAt, device: device)
+        current = take
         state = .recording
         DiagnosticLog.event(.playback, "RECORDING_STARTED")
         startPolling()
         if let early = eventBeforeStart {
             eventBeforeStart = nil
-            handle(early)
+            handle(early, for: url)
         }
     }
 
@@ -273,16 +288,15 @@ final class RecordingService: ObservableObject {
     ///   it holds, and Resume can be tried again.
     @discardableResult
     func resume() async -> Bool {
-        guard state == .paused else { return false }
+        guard state == .paused, let url = current?.url else { return false }
         do {
             try await backend.resume()
         } catch {
             DiagnosticLog.event(.playback, "RECORDING_RESUME_FAILED: \(Self.describe(error))")
             return false
         }
-        // A Stop, or an end of the take, that came while capture started
-        // again wins: only a take still paused resumes.
-        guard state == .paused else { return false }
+        // A later take can already be paused by the time capture answers.
+        guard state == .paused, current?.url == url else { return false }
         state = .recording
         return true
     }
@@ -295,17 +309,17 @@ final class RecordingService: ObservableObject {
     /// - Returns: how the take was left (`CaptureRecovery`).
     @discardableResult
     func recoverCapture() async -> CaptureRecovery {
-        guard state == .recording else { return .notRecording }
+        guard state == .recording, let url = current?.url else { return .notRecording }
         do {
             try await backend.resume()
-            return state == .recording ? .recording : .notRecording
+            return state == .recording && current?.url == url ? .recording : .notRecording
         } catch {
             DiagnosticLog.event(.playback, "RECORDING_RECOVERY_FAILED: \(Self.describe(error))")
             // A pause or a stop that came while capture was starting stands
             // as it is: it is not this recovery's to report.
-            guard state == .recording else { return .notRecording }
+            guard state == .recording, current?.url == url else { return .notRecording }
             await pause()
-            return state == .paused ? .pausedForFailure : .notRecording
+            return state == .paused && current?.url == url ? .pausedForFailure : .notRecording
         }
     }
 
@@ -338,17 +352,43 @@ final class RecordingService: ObservableObject {
     /// are kept beside the take's file meanwhile, so a take a crash leaves
     /// behind keeps them (`RecordingTakeFiles.writeMarkers`).
     /// - Returns: the marker's number, counted from 1, and its time in
-    ///   seconds into the take; nil when no take is under way.
+    ///   seconds into the take; nil until the take has some sound.
     func addMarker() async -> (number: Int, time: TimeInterval)? {
-        guard isRecording else { return nil }
+        guard isRecording, let url = current?.url else { return nil }
         // The time is read now, not at the last poll.
         await refresh()
-        guard isRecording, var take = current else { return nil }
-        let time = elapsed
-        take.markers.append(time)
-        current = take
-        RecordingTakeFiles.writeMarkers(take.markers, for: take.url)
-        return (take.markers.count, time)
+        guard isRecording, current?.url == url else { return nil }
+        // Chapters start strictly inside the audio. Until capture advances
+        // (particularly while paused), this is still the same marker. Say
+        // its number again so the next number agrees with the book (B461).
+        let time: TimeInterval
+        if let last = current?.markers.last, elapsed <= last {
+            time = last
+        } else {
+            guard elapsed.isFinite, elapsed > 0 else { return nil }
+            time = elapsed
+            current?.markers.append(time)
+            keepMarker(time, number: markerCount, for: url)
+        }
+        let number = markerCount
+        _ = await markerWrite?.value
+        guard isRecording, current?.url == url else { return nil }
+        return (number, time)
+    }
+
+    /// Write off the main actor. Only a failed append takes a copy of the
+    /// list, up to this marker. Later ones may already be queued (FU168).
+    private func keepMarker(_ time: TimeInterval, number: Int, for url: URL) {
+        let previous = markerWrite
+        markerWrite = Task.detached(priority: .utility) { [weak self] in
+            guard let previous else { return RecordingTakeFiles.writeMarkers([time], for: url) }
+            if let offset = await previous.value,
+               let end = try? RecordingTakeFiles.appendMarker(time, for: url, after: offset) {
+                return end
+            }
+            guard let times = await self?.current?.markers else { return nil }
+            return RecordingTakeFiles.writeMarkers(Array(times.prefix(number)), for: url)
+        }
     }
 
     /// How many moments of the take under way are marked.
@@ -360,6 +400,10 @@ final class RecordingService: ObservableObject {
     /// `.finished` with the take, or `.failed` when the file could not be
     /// finished properly, keeping what was written.
     func stop() async {
+        if let interruptedStop {
+            await interruptedStop.value
+            return
+        }
         guard isRecording, let take = current else { return }
         state = .stopping
         stopPolling()
@@ -414,8 +458,9 @@ final class RecordingService: ObservableObject {
     /// Reads the time recorded and the levels from the backend now. The
     /// recorder does this every `pollInterval` while a take is under way.
     func refresh() async {
+        let url = current?.url
         let snapshot = await backend.snapshot()
-        guard isRecording || state == .stopping else { return }
+        guard current?.url == url, isRecording || state == .stopping else { return }
         elapsed = snapshot.recordedDuration
         levels = snapshot.levels
     }
@@ -444,32 +489,27 @@ final class RecordingService: ObservableObject {
     /// Stops the take the backend says ended: a lost microphone, a full
     /// disk, or a failure. What was recorded is kept, as the failure's
     /// words say.
-    private func handle(_ event: RecordingCaptureEvent) {
+    private func handle(_ event: RecordingCaptureEvent, for url: URL) {
+        // A late callback from the previous microphone must never end the
+        // next take, even when it arrives during that take's start.
+        guard takeInUse == url else { return }
         if state == .starting {
             // `start` is still finishing: the event waits for it.
             eventBeforeStart = eventBeforeStart ?? event
             return
         }
         guard isRecording, let take = current else { return }
-        let failure: RecordingFailure
-        switch event {
-        case .deviceDisconnected:
-            failure = .deviceDisconnected(take.device.name)
-        case .diskFull:
-            failure = .diskFull
-        case .failed(let reason):
-            DiagnosticLog.event(.playback, "RECORDING_CAPTURE_FAILED: \(reason)")
-            failure = .stoppedUnexpectedly
-        }
+        let failure = event.failure(for: take.device.name)
         state = .stopping
         stopPolling()
-        Task {
+        interruptedStop = Task {
             // The backend lets go of the microphone; the file AVFoundation
             // finished holds what came before.
             try? await backend.stop()
             let recorded = await finished(take)
             current = nil
             levels = nil
+            interruptedStop = nil
             DiagnosticLog.event(
                 .playback,
                 "RECORDING_INTERRUPTED: \(event.logDescription) after \(Self.seconds(recorded?.duration ?? 0)) seconds"
@@ -486,13 +526,20 @@ final class RecordingService: ObservableObject {
     /// stays, for the Record window to list among the recovered recordings
     /// (B253).
     private func finished(_ take: Take) async -> RecordedTake? {
+        // A save or discard can remove both files as soon as we return.
+        // No queued append may outlive them or reach the next recording.
+        let savedLength = await markerWrite?.value
+        markerWrite = nil
         let url = take.url
-        let measured = await Task.detached { RecordingTakeFiles.duration(of: url) }.value
-        guard let duration = measured, duration > 0 else {
-            let isEmptyFile = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize == 0
-            if measured != nil || isEmptyFile { RecordingTakeFiles.remove(url) }
-            return nil
-        }
+        let measured = await Task.detached {
+            // A temporary write failure on the final marker gets one more
+            // chance before a failed save could leave just these files.
+            if savedLength == nil, !take.markers.isEmpty {
+                RecordingTakeFiles.writeMarkers(take.markers, for: url)
+            }
+            return RecordingTakeFiles.measureAndRemoveEmptyTake(at: url)
+        }.value
+        guard let duration = measured else { return nil }
         elapsed = duration
         return RecordedTake(
             url: url,
@@ -518,6 +565,18 @@ final class RecordingService: ObservableObject {
 }
 
 private extension RecordingCaptureEvent {
+    /// An interrupted take has the same explanation whether the start
+    /// returned normally or threw after capture wrote the first samples.
+    func failure(for deviceName: String) -> RecordingFailure {
+        switch self {
+        case .deviceDisconnected: return .deviceDisconnected(deviceName)
+        case .diskFull: return .diskFull
+        case .failed(let reason):
+            DiagnosticLog.event(.playback, "RECORDING_CAPTURE_FAILED: \(reason)")
+            return .stoppedUnexpectedly
+        }
+    }
+
     /// The event as the debug log names it.
     var logDescription: String {
         switch self {

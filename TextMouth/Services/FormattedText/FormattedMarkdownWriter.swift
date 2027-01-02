@@ -46,6 +46,8 @@ import TextMouthParsers
 ///   the same, so that VoiceOver still knows the columns' names (FU45). The
 ///   cells that lie outside the window are no blocks and have no place in
 ///   the map: their words are shown again, and never spoken by TextMouth.
+///   A merged cell that began before the window is empty in its rows, and
+///   so is one that `^` merges with the header row, which HTML ends there.
 /// - A page break between two blocks stands before the second one where
 ///   that block is at the top of the document, and at the start of the
 ///   block's own element where it is inside a list, a quotation, or a
@@ -129,6 +131,10 @@ enum FormattedMarkdownWriter {
             var inHeaderRow = false
             // The header row of the table open, by its event, once it has words.
             var headerRow: Int?
+            // The cells of the row open, and for each column of the table the
+            // body's row whose cell there is the last that no other covers.
+            var cells: [Int] = []
+            var cellRows: [Int: Int] = [:]
 
             for (index, event) in events.enumerated() {
                 switch event {
@@ -140,8 +146,12 @@ enum FormattedMarkdownWriter {
                         textRange = nil
                         hasMark = false
                     }
-                    if case .table = element { headerRow = nil }
-                    if case .tableRow(let isHeader) = element { inHeaderRow = isHeader }
+                    switch element {
+                    case .table: (headerRow, cellRows) = (nil, [:])
+                    case .tableRow(let isHeader): (inHeaderRow, cells) = (isHeader, [])
+                    case .tableCell: cells.append(index)
+                    default: break
+                    }
                     open.append(index)
                 case let .note(number, offset, definition):
                     guard textBlock != nil, let inner = open.last, offset >= 0,
@@ -191,6 +201,19 @@ enum FormattedMarkdownWriter {
                             isWritten[opened] = true
                         } else {
                             isWritten[opened] = hasMark
+                        }
+                    }
+                    // A cell that one above it covers (`^`) is written, empty,
+                    // where that one is not in the page's body, which begins
+                    // below it: the cells after it keep their columns (FU146).
+                    if element == .tableRow(isHeader: false) {
+                        for (column, cell) in cells.enumerated() {
+                            guard case .open(.tableCell(let columns, let rows)) = events[cell] else { continue }
+                            if rows > 0 {
+                                cellRows[column] = columns > 0 ? opened : nil
+                            } else if columns > 0, isWritten[opened], !(cellRows[column].map { isWritten[$0] } ?? false) {
+                                isWritten[cell] = true
+                            }
                         }
                     }
                     // What holds something written is written, and a table

@@ -107,6 +107,103 @@ final class FeedUIAddFeedTests: XCTestCase {
         XCTAssertTrue(world.center.feeds.isEmpty)
     }
 
+    /// A feed added while library.json couldn't be saved, as on a full disk, is in its folder at the next launch, under the
+    /// ID that its record and the other devices have (B381). One whose folder was deleted before the last save stays
+    /// without, though the folder was left on disk.
+    func testAFeedAddedBeforeAQuitWithoutASaveKeepsItsFolder() async throws {
+        let world = try FeedTestWorld(self, label: "FeedUnsavedFolder")
+        await world.start()
+        let old = try await addShow("Old Show", in: world)
+        world.advance(by: 60)
+        world.library.library.folders.removeAll { $0.id == old.folderID }
+        let saved = (index: try LibraryIndexSandbox.encoded(world.library.library), date: world.clock.value)
+        // The feed record rounds the subscription date down to a second.
+        // Its folder was made after the save, within that same second.
+        world.advance(by: 0.25)
+        let new = try await addShow("New Show", in: world)
+        await world.center.store.flush()
+        LibraryPersistenceService.flushPendingSave()
+        try putBack(saved.index, savedAt: saved.date)
+
+        let next = LibraryViewModel(initializeServices: false)
+        let engine = world.engine(self, on: world.environment)
+        next.feedEngine = engine
+        next.loadLibraryIndex()
+        next.moveFeedDownloadsOnceRecordsLoad()
+        await engine.start(library: next)?.value
+
+        await waitFor("the feed is in its folder again") { next.feedFolderPath(forFolderID: new.folderID) != nil }
+        XCTAssertEqual(next.feedFolderPath(forFolderID: new.folderID), "\(world.folder.path)/New Show")
+        XCTAssertNil(next.feedFolderPath(forFolderID: old.folderID), "a deleted folder is back")
+    }
+
+    /// Two groups have a show of the same name. The folder made for the
+    /// subscription is already listed with a new ID when the feed loads,
+    /// since the previous index held no folders (B381).
+    func testAnEmptyIndexDoesNotGiveTheFirstFeedAnotherFolder() async throws {
+        let world = try FeedTestWorld(self, label: "FeedFirstFolder")
+        await world.start()
+        let saved = try LibraryIndexSandbox.encoded(Library())
+        let date = world.clock.value
+        let title = "Bulletin"
+        let other = world.folder.path + "/Other/" + title
+        try TextMouthPaths.ensureLibrarySubfolder(other)
+        world.advance(by: 1)
+        let show = try await addShow(title, in: world)
+        await world.center.store.flush()
+        LibraryPersistenceService.flushPendingSave()
+        try putBack(saved, savedAt: date)
+
+        let next = LibraryViewModel(initializeServices: false)
+        let engine = world.engine(self, on: world.environment)
+        next.feedEngine = engine
+        next.loadLibraryIndex()
+        next.moveFeedDownloadsOnceRecordsLoad()
+        await engine.start(library: next)?.value
+
+        let expected = world.folder.path + "/" + title
+        await waitFor("the folder made for this subscription") { next.feedFolderPath(forFolderID: show.folderID) == expected }
+        XCTAssertEqual(next.library.folders.filter { $0.fullPath == expected }.map(\.id), [show.folderID])
+        XCTAssertTrue(next.library.folders.contains { $0.fullPath == other && $0.id != show.folderID })
+    }
+
+    /// So is a feed added while the library's index can't be read, once Try Again reads it (B381).
+    func testAFeedAddedWhileTheIndexCannotBeReadKeepsItsFolder() async throws {
+        let world = try FeedTestWorld(self, label: "FeedRecoveryFolder")
+        await world.start()
+        try TextMouthPaths.ensureLibrarySubfolder(world.folder.path)
+        let saved = (index: try LibraryIndexSandbox.encoded(world.library.library), date: world.clock.value)
+        try putBack(LibraryIndexSandbox.damagedBytes(.truncated), savedAt: saved.date)
+        world.library.loadLibraryIndex()
+        XCTAssertNotNil(world.library.indexRecovery)
+        world.advance(by: 60)
+        let new = try await addShow("New Show", in: world)
+        try putBack(saved.index, savedAt: saved.date)
+
+        world.library.retryLibraryIndex()
+
+        XCTAssertNil(world.library.indexRecovery)
+        XCTAssertEqual(world.library.feedFolderPath(forFolderID: new.folderID), "\(world.folder.path)/New Show")
+    }
+
+    /// Adds a feed titled `title`, in a new folder of its own inside the world's.
+    private func addShow(_ title: String, in world: FeedTestWorld) async throws -> Feed {
+        let path = "/\(title.filter(\.isLetter)).xml"
+        world.server.serve(path, .feed(FeedXML.rss(title: title, items: [Self.item])))
+        let outcome = try await world.center.subscribe(
+            to: world.server.url(path).absoluteString, into: .newFolder(inParentPath: world.folder.path)
+        )
+        guard case .subscribed(let feed) = outcome else { throw CocoaError(.featureUnsupported) }
+        return feed
+    }
+
+    /// Makes library.json what it was after its last save, `index` at `date`: no later one has succeeded.
+    private func putBack(_ index: Data, savedAt date: Date) throws {
+        let file = TextMouthPaths.libraryIndexFile
+        try index.write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+    }
+
     /// A feed's title becomes a folder name as New Folder would take it,
     /// cut at a word when it runs long, and "Feed" when nothing of it can be
     /// a folder's name; taken names are followed by numbers.

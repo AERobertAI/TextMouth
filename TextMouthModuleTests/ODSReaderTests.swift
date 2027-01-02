@@ -252,6 +252,33 @@ final class ODSReaderTests: XCTestCase {
         )
     }
 
+    /// A visible child cannot undo a folded outline. The columns past it
+    /// still line up with their cells, and the next group starts afresh.
+    func testHiddenGroupsInAPackageAndAFlatSheet() throws {
+        let columns = """
+            <table:table-column/><table:table-column-group table:display="false">\
+            <table:table-column-group table:display="true"><table:table-column table:number-columns-repeated="2"/>\
+            </table:table-column-group><table:table-column/></table:table-column-group>\
+            <table:table-column-group><table:table-column/></table:table-column-group>
+            """
+        let cells = odsCell("Canvas") + odsCell("private", #"table:number-columns-repeated="3""#) + odsCell("Metres")
+        let rows = """
+            <table:table-row-group table:display="true"><table:table-row-group table:display="false">\
+            <table:table-row-group><table:table-header-rows>\(odsRow(odsCell("Heading")))\
+            </table:table-header-rows></table:table-row-group>\
+            \(odsRow(odsCell("Hidden"), #"table:number-rows-repeated="1000000000""#))</table:table-row-group>\
+            \(odsRow(cells))</table:table-row-group>
+            """
+        let content = odsContentXML(odsTable("Cloth", rows, columns: columns) + odsTable("Stock", odsRow(odsCell("A") + odsCell("B"))))
+        let flat = content.replacingOccurrences(of: "office:document-content", with: "office:document")
+        let package = try makeODSPackage(content: content)
+        let file = try makeSheetFile(named: "Stock.fods", Data(flat.utf8))
+        for url in [package, file] {
+            XCTAssertTrue(SpreadsheetReader.hasHiddenGroups(in: url))
+            XCTAssertEqual(try sheetLines(of: url), ["# Cloth", "Canvas, Metres", "# Stock", "A, B"])
+        }
+    }
+
     /// A merged range's words are read once: the cells it covers are not
     /// read, though the file repeats the words in them, and they keep their
     /// columns.

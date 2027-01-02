@@ -132,7 +132,11 @@ extension XCTestCase {
             languagesToTry: { languages },
             modelStatus: { statuses.status(for: $0) },
             installer: installer ?? ScriptedModelInstaller(statuses: statuses),
-            readTranscript: { _ in transcript },
+            readTranscript: { _ in
+                // The scripted file holds the bytes of the version we show.
+                guard case .found(let found) = transcript else { return (transcript, .missing) }
+                return (transcript, TranscriptStore.Revision(try? TranscriptStore.encoded(found)))
+            },
             isTextInCloud: { _ in textInCloud },
             center: center ?? makeScriptedCenter(script: [:]),
             transcribedBooks: transcribedBooks,
@@ -163,7 +167,7 @@ extension XCTestCase {
         gate: TranscriptionGate? = nil,
         refusal: TranscriptionError? = nil,
         transcribedBooks: TranscribedBooks = TranscribedBooks(),
-        install: (@Sendable (Transcript, Book) throws -> TranscriptInstallation)? = nil,
+        install: TranscriptionJobCenter.Install? = nil,
         pauseTextEdit: @escaping @MainActor (Book) async -> Bool = { _ in false },
         resumeTextEdit: @escaping @MainActor (Book) async -> Void = { _ in },
         progressGap: Duration = TranscriptionJobCenter.progressInterval
@@ -173,7 +177,7 @@ extension XCTestCase {
                 engine: ScriptedTranscriptionEngine(sentences: script, pause: pause, gate: gate, refusal: refusal),
                 languagesToTry: { ["en-US"] }
             ),
-            install: install ?? { try TranscriptStore.install($0, for: $1) },
+            install: install,
             transcribedBooks: transcribedBooks,
             pauseTextEdit: pauseTextEdit,
             resumeTextEdit: resumeTextEdit,

@@ -10,14 +10,21 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
+import bundle_logs
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
 from iphone_sources import read_checkout_once
+import merge_shards  # noqa: E402
+import process_groups  # noqa: E402
 import repo_paths  # noqa: E402
 import test_command  # noqa: E402
 import test_results  # noqa: E402
@@ -847,6 +854,27 @@ class WatchdogTests(RunnerTestCase):
                 self.assertNotRegex("xcodebuild test -derivedDataPath /other/build", pattern)
 
 
+    def test_a_full_suite_quiet_between_its_bundles_is_left_alone(self):
+        """TL146: the first bundle's summary ends the log until the second begins, and both are the suite's."""
+        log = self.folder / "run.log"
+        for text, stopped in ((bundle_logs.HOSTED_PASSED, False), (bundle_logs.HOSTED_PASSED + bundle_logs.MODULE_PASSED, True)):
+            log.write_text(text)
+            finished = mock.Mock()
+            finished.wait.side_effect = [False, True]
+            with self.subTest(both_ended=stopped), \
+                    mock.patch.object(runner.time, "time", return_value=log.stat().st_mtime + 180), \
+                    mock.patch.object(runner.subprocess, "run") as stop:
+                runner.watch_for_a_hung_run(log, finished, self.folder, bundles=runner.testkit.MAC_TEST_FOLDERS)
+                self.assertEqual(stop.called, stopped)
+
+    def test_only_a_full_suite_waits_for_both_bundles(self):
+        """A request of named classes may run one bundle alone, so its watchdog asks for none."""
+        for full, bundles in ((True, runner.testkit.MAC_TEST_FOLDERS), (False, ())):
+            with self.subTest(full=full), mock.patch.object(runner, "watch_for_a_hung_run") as watch:
+                runner.execute(self.folder, [sys.executable, "-I", "-c", ""], False, {"full": full}, self.folder / "run.log", 1)
+                self.assertEqual(watch.call_args.args[-1], bundles)
+
+
 class ProgressTests(RunnerTestCase):
     """The runner says where a long run has got to, since a step's log is empty until it ends."""
 
@@ -920,6 +948,92 @@ class TimeLimitTests(RunnerTestCase):
 
     def test_the_limit_is_far_above_the_slowest_test_on_the_development_mac(self):
         self.assertGreaterEqual(runner.TEST_SECONDS, 4 * 21, "the slowest local test took 21 seconds on November 6, 2026")
+
+
+class StoppedRunTests(RunnerTestCase):
+    """The real run-area.py in the runner's hands, with a stand-in for xcodebuild."""
+
+    # Says that it is at work by writing its process number beside itself, waits for a signal, and writes down which one came.
+    WAITING = """#!/bin/sh
+trap 'echo INT > "$0.ended"; exit 130' INT
+trap 'echo TERM > "$0.ended"; exit 143' TERM
+sleep 60 &
+echo $$ > "$0.new"
+mv "$0.new" "$0.at-work"
+wait
+"""
+
+    def setUp(self):
+        """Puts the stand-in first on the search path, and makes the command that the runner uses for one class."""
+        super().setUp()
+        self.tool = self.folder / "bin" / "xcodebuild"
+        self.tool.parent.mkdir()
+        self.write_tool(self.WAITING)
+        patcher = mock.patch.dict(os.environ, {"PATH": f"{self.tool.parent}:{os.environ['PATH']}"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.log = self.folder / "run.log"
+        self.command = test_command.area_command([], ["ConfigSyncTests"], self.folder / "derived", self.log, beside=True)
+
+    def write_tool(self, text):
+        """Makes `text` the stand-in."""
+        self.tool.write_text(text)
+        self.tool.chmod(0o755)
+
+    def when_at_work(self):
+        """Waits until the stand-in is at work; returns its process number, which its group has too. It is ended after the test."""
+        said = Path(f"{self.tool}.at-work")
+        until = time.monotonic() + 60
+        while not said.exists():
+            self.assertLess(time.monotonic(), until, "run-area.py never started xcodebuild")
+            time.sleep(0.02)
+        group = int(said.read_text())
+        self.addCleanup(process_groups.signal_group, group, signal.SIGKILL)
+        return group
+
+    def check_it_was_ended(self, group):
+        """Checks that the stand-in got an interrupt and that nothing of its group is left."""
+        until = time.monotonic() + 10
+        while process_groups.signal_group(group, 0):
+            self.assertLess(time.monotonic(), until, "xcodebuild was left at work")
+            time.sleep(0.02)
+        self.assertEqual(Path(f"{self.tool}.ended").read_text(), "INT\n")
+
+    def test_the_time_limit_ends_the_xcodebuild_of_an_area_run(self):
+        """The limit's SIGTERM goes to run-area.py alone, whose xcodebuild has a process group of its own (TL136)."""
+        groups = []
+
+        class OverOnceAtWork(subprocess.Popen):
+            """A command whose time is over as soon as the stand-in is at work, however busy the Mac is."""
+
+            def communicate(command, input=None, timeout=None):  # noqa: N805  (`self` is the test's)
+                if not groups:
+                    groups.append(self.when_at_work())
+                    raise subprocess.TimeoutExpired(command.args, timeout)
+                return super().communicate(input, timeout)
+
+        with mock.patch.object(runner.subprocess, "Popen", OverOnceAtWork), contextlib.redirect_stdout(io.StringIO()):
+            output, timed_out = runner.execute(self.folder, self.command, False, {"full": False}, self.log, 1)
+        self.assertTrue(timed_out, output)
+        self.check_it_was_ended(groups[0])
+
+    def test_an_interrupt_by_hand_ends_it_too_and_says_so(self):
+        run = subprocess.Popen(self.command, cwd=runner.ROOT, stdout=subprocess.PIPE, text=True)
+        group = self.when_at_work()
+        run.send_signal(signal.SIGINT)
+        output, _ = run.communicate(timeout=60)
+        self.assertEqual(run.returncode, 130, output)
+        self.assertIn("interrupted; the log so far is at", output)
+        self.check_it_was_ended(group)
+
+    def test_a_run_that_ends_by_itself_is_read_as_before(self):
+        passed = self.folder / "passed.txt"
+        passed.write_text(LOG_PASSED)
+        self.write_tool(f"#!/bin/sh\ncat '{passed}'\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            output, timed_out = runner.execute(self.folder, self.command, False, {"full": False}, self.log, 1)
+        self.assertFalse(timed_out)
+        self.assertRegex(output, r"PASSED in \d")
 
 
 def runner_skips_read(path):
@@ -1230,6 +1344,29 @@ class ShardTests(RunnerTestCase):
         self.assertEqual([len([name for name in one if "Module" in name]) for one in slices], [1, 1])
         self.assertEqual(pair, [["OneTests"], ["ShortModuleTests"]], "no job is left without a class")
 
+    def test_the_joined_results_name_the_whole_request_whichever_shard_came_back(self):
+        """They held the request of the first shard, as if its classes were all that ran (TL138)."""
+        request = {"areas": ["stats"], "classes": self.CLASSES, "full": False, "shards": 2, "no_warnings": True}
+        for missing in (None, 1, 2):
+            with self.subTest(missing=missing), mock.patch.object(runner, "classes_of", return_value=self.CLASSES):
+                shards, joined = self.folder / f"shards-{missing}", self.folder / f"joined-{missing}"
+                for number in {1, 2} - {missing}:
+                    out = shards / f"shard-results-{number}"
+                    out.mkdir(parents=True)
+                    part = runner.sliced(request, number, 2)
+                    self.assertLess(len(part["classes"]), len(self.CLASSES))
+                    runner.write_results(part, out, SUMMARY_PASSED, True, 1.0, 0)
+                    (out / "run.log").write_text(LOG_PASSED)
+                self.assertEqual(merge_shards.merge(shards, joined, 2), missing is None)
+                self.assertEqual(json.loads((joined / "request.json").read_text()), request)
+
+    def test_a_method_named_beside_its_class_is_dealt_with_it(self):
+        """Dealt apart, the method ran in one slice and again with its class in the other (TL132)."""
+        request = {"areas": [], "classes": ["ConfigSyncTests/testIt", "ConfigSyncTests", "LoneTests/testOne", "LoneTests/testTwo"],
+                   "full": False}
+        slices = [runner.sliced(request, number, 2)["classes"] for number in (1, 2)]
+        self.assertEqual(sorted(slices[0] + slices[1]), ["ConfigSyncTests", "LoneTests/testOne", "LoneTests/testTwo"])
+
     def test_one_shard_leaves_the_request_alone(self):
         request = {"areas": ["stats"], "classes": [], "full": True}
         self.assertIs(runner.sliced(request, 1, 1), request)
@@ -1240,7 +1377,7 @@ class ShardTests(RunnerTestCase):
         # it dropped would let every shard of the gate pass a Swift warning, and the gate with them.
         request = {"areas": ["all"], "classes": [], "full": True, "shards": 2, "ios_size": False, "no_warnings": True,
                    "strict_performance": True, "limit_minutes": 90, "requests": [{"agent": "gate", "head": "abc1234"}]}
-        narrowed = ("areas", "classes", "full", "shard")
+        narrowed = ("areas", "classes", "full", "shard", merge_shards.WHOLE_REQUEST)
         with mock.patch.object(runner, "classes_of", return_value=self.CLASSES):
             for number in (1, 2):
                 rules = {key: value for key, value in runner.sliced(request, number, 2).items() if key not in narrowed}

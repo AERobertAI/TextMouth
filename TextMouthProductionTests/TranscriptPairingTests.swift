@@ -296,6 +296,28 @@ final class TranscriptPairingTests: XCTestCase {
         XCTAssertNil(imported.notice)
     }
 
+    /// Archive extraction and an ordinary folder both keep the spelling
+    /// on disk. A mixed-case WebVTT still wins over SubRip if present.
+    func testMixedCaseWebVTTInAFolderAndAZip() throws {
+        for zipped in [false, true] {
+            let tracks = try makeTracks(["Talk.1.wav"], inFolderNamed: "Deliveries")
+            try write(Self.oneWebVTTCue, to: tracks.appendingPathComponent("Talk.1.Vtt"))
+            if zipped { try write(Self.oneSubRipCue, to: tracks.appendingPathComponent("Talk.1.srt")) }
+            let library = makeIntegrationLibraryFolder("Mixed caption case")
+            let book: Book
+            if zipped {
+                let archive = tracks.deletingLastPathComponent().appendingPathComponent("Deliveries.zip")
+                try FileManager.default.zipItem(at: tracks, to: archive, shouldKeepParent: true)
+                book = try FileImportService.importAudioZipWithReport(from: archive, toFolder: library.path).book
+            } else {
+                book = try FileImportService.importAudioFolderWithReport(from: tracks, toFolder: library.path).book
+            }
+            let transcript = try storedTranscript(of: book)
+            XCTAssertEqual(transcript.source, TranscriptSource(origin: .imported, format: .webVTT, fileName: "Talk.1.Vtt"))
+            XCTAssertEqual(transcript.files.first?.sentences, [Self.ferrySentence])
+        }
+    }
+
     /// A track in a subfolder is paired with the file beside it there; a
     /// file set aside in another subfolder is named with its folder, so the
     /// listener can tell two discs' files of the same name apart, while the

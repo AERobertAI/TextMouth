@@ -54,11 +54,14 @@ package enum DocumentHTMLReader {
         package var markdown: String
         package var title: String?
         package var author: String?
+        /// Whether the file gave all of its text (B505).
+        package var report: ExtractionReport
 
         /// `markdown` with the names its document's head holds
         /// (`metadata(in:)`), each nil when empty.
-        fileprivate init(markdown: String, named: (title: String, author: String)) {
+        fileprivate init(markdown: String, named: (title: String, author: String), report: ExtractionReport) {
             self.markdown = markdown
+            self.report = report
             title = named.title.isEmpty ? nil : named.title
             author = named.author.isEmpty ? nil : named.author
         }
@@ -77,7 +80,7 @@ package enum DocumentHTMLReader {
             return Extraction(
                 markdown: try HTMLToMarkdownConverter.convert(
                     source.html, stripDuplicateNavigation: true, includesPages: includesPages),
-                named: named
+                named: named, report: source.report
             )
         }
         // Cancel is heard between the steps of a very large document's reading
@@ -87,7 +90,7 @@ package enum DocumentHTMLReader {
         try ImportCancellation.throwIfCancelled()
         return Extraction(
             markdown: try markdown(from: document, source: source, includesPages: includesPages),
-            named: named
+            named: named, report: source.report
         )
     }
 
@@ -133,6 +136,8 @@ package enum DocumentHTMLReader {
         /// a page that was HTML to begin with, which TextMouth's HTML reader
         /// reads as it reads an .html file.
         var format: ReaderDocumentFormat?
+        /// What the file could not give.
+        var report = ExtractionReport()
 
         /// Only rich text and OpenDocument opt into the reading of their
         /// links and tables. The bytes decide, even for a misnamed file.
@@ -191,7 +196,9 @@ package enum DocumentHTMLReader {
             break
         }
 
-        return Source(html: try OwnDocumentReaders.html(of: url, as: format, includesPages: includesPages), format: format)
+        var report = ExtractionReport()
+        let html = try OwnDocumentReaders.html(of: url, as: format, includesPages: includesPages) { report.noteBreakOff() }
+        return Source(html: html, format: format, report: report)
     }
 
     // MARK: Markdown

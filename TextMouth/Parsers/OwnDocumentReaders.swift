@@ -33,11 +33,15 @@ package enum OwnDocumentReaders {
     /// The HTML document TextMouth's own reader makes of the file at `url`,
     /// read as `format` (the format its bytes showed, which can differ from
     /// its name's: `DocumentHTMLReader`'s first step).
+    /// - Parameter onBreakOff: called when the file ends in the middle of its
+    ///   text, and what it holds was read.
     /// - Throws: what the format's reader throws for a file it cannot read.
-    package static func html(of url: URL, as format: ReaderDocumentFormat, includesPages: Bool) throws -> String {
+    package static func html(
+        of url: URL, as format: ReaderDocumentFormat, includesPages: Bool, onBreakOff: () -> Void = {}
+    ) throws -> String {
         switch format {
         case .rtf, .rtfd:
-            return try RTFDocumentReader.html(of: url, as: format, includesPages: includesPages)
+            return try RTFDocumentReader.html(of: url, as: format, includesPages: includesPages, onBreakOff: onBreakOff)
         case .doc:
             // Word 6 to Word 2003 (.doc and .dot).
             return try WordDocumentReader.html(of: url, includesPages: includesPages)

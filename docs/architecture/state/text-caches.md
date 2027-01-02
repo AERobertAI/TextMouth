@@ -40,6 +40,7 @@ An EPUB's contents and page list can supply destinations even when hidden from t
 An entry inside one of the skipped elements supplies neither a label nor a destination.
 [Formatted Text](../formatted-text-own.md#lining-the-words-up) uses the same exclusions to align a spoken word with the page.
 These rules apply on extraction and leave the existing text cache version unchanged.
+Older books are [read again through the page reader's version](page-markers.md#reading-again-for-pictures-texts-and-unread-words).
 
 ## Encoding a text file is read in
 <!-- id: encoding-text-file-read; keys: character set, charset, mojibake, wrong characters, decoding failure, code page, UTF-8; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/BookInfo.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->

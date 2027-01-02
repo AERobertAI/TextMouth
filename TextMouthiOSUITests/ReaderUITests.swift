@@ -370,6 +370,118 @@ final class ReaderUITests: TextMouthUITestCase {
         handBack(app, on: .reader)
     }
 
+    /// Q91. UIKit leaves Book Actions open through automatic advance.
+    /// Each press must keep the book the listener chose. Inspect the
+    /// actual sheets without saving, typing, or starting audio.
+    func testBookActionsDuringAutomaticAdvance() throws {
+        #if !targetEnvironment(simulator)
+        try XCTSkipIf(true, "Only the simulator shares the test's folder with the app")
+        #endif
+        let first = "Arrival board", second = "Ticket office"
+        let files = [first, second].map { (name: "\($0).txt", data: Data("Notice for the \($0).".utf8)) }
+        let archive = try writeFileToSend(named: "Station notices.tar", data: Self.tarArchive(of: files))
+        let notes = try noteFolder()
+        let app = try launch(sendingBookAt: archive, environment: ["TEXTMOUTH_UI_BOOK_ACTIONS": notes.path])
+        let question = app.navigationBars["Create Folder for Imported Books?"]
+        XCTAssertTrue(question.appears(within: Self.patience), app.debugDescription)
+        app.buttons["No Thanks"].tap()
+        XCTAssertTrue(question.disappears(within: Self.patience))
+        tap(button(beginning: first, in: app), until: app.buttons["Play"], in: app, what: first)
+        waitForTheReader(in: app)
+        var read = Set<URL>()
+
+        // Take turns as the two books. Each command comes from a menu made
+        // while the first of the pair was still on screen.
+        var from = first, to = second
+        let sheets = ["Edit Text…", Self.bookSettings, "Export this book", "Protect with Password…"]
+        let needReader = ["Search in Book", "Sleep Timer"]
+        for item in sheets + needReader + ["Search Library…"] {
+            XCTAssertTrue(app.navigationBars[from].waitForExistence(timeout: Self.patience), app.debugDescription)
+            let command = app.buttons[item]
+            openBookActions(until: command, in: app)
+            XCTAssertTrue(command.isHittable, "No \(item) before the move")
+            try Data(from.utf8).write(to: notes.appendingPathComponent("advance"), options: .atomic)
+            let deadline = Date().addingTimeInterval(Self.patience)
+            while try !newNotes(in: notes, since: &read).contains("loaded \(to)") {
+                guard Date() < deadline else { return XCTFail("No advance from \(from) to \(to) for \(item)\n\(app.debugDescription)") }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            // A command that brings its book back can open the same
+            // book's menu next. Require another explicit advance.
+            try Data().write(to: notes.appendingPathComponent("advance"), options: .atomic)
+            try waitUntilStill(app)
+            guard command.isHittable else { return XCTFail("Lost \(item) on the way from \(from) to \(to)\n\(app.debugDescription)") }
+            keepScreenshot(of: app, named: "Q91 before \(item)")
+            command.tap()
+            let destination = try destinationOfMenuItem(item, in: app, books: [from, to])
+            // Search Library has no book in its title. Check the same
+            // chosen row at dispatch as well as what actually opened.
+            let chosen = try newNotes(in: notes, since: &read)
+            XCTAssertTrue(chosen.contains("chosen \(from)"), "\(item) from \(from) reached \(chosen)")
+            XCTAssertEqual(destination, item == "Search Library…" ? "Search Library" : from, item)
+            recordMenuResult("\(from) to \(to), \(item) reached \(destination)")
+            if !needReader.contains(item) { swap(&from, &to) }
+        }
+    }
+
+    /// Keep the observation with the test result even if the run trims its log.
+    private func recordMenuResult(_ observation: String) {
+        print("Q91 \(observation)")
+        let record = XCTAttachment(string: observation)
+        record.name = "Q91 Book Actions"
+        record.lifetime = .keepAlways
+        add(record)
+    }
+
+    /// Identify the book by the content of the sheet itself. The reader's
+    /// title can still be in the tree behind it. Each choice is cancelled.
+    private func destinationOfMenuItem(_ item: String, in app: XCUIApplication, books: [String]) throws -> String {
+        let result: String
+        switch item {
+        case "Edit Text…":
+            let area = textView(in: app)
+            XCTAssertTrue(area.appears(within: Self.patience), app.debugDescription)
+            let text = try XCTUnwrap(area.value as? String)
+            result = try XCTUnwrap(books.first { text.contains("Notice for the \($0).") }, text)
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(area.disappears(within: Self.patience), app.debugDescription)
+        case Self.bookSettings:
+            XCTAssertTrue(app.navigationBars[item].appears(within: Self.patience), app.debugDescription)
+            let labels = try elementsOfBookSettings(in: app).map(\.label)
+            result = try XCTUnwrap(books.first { labels.contains("Title, \($0)") }, "\(labels)")
+            closeSheet(titled: item, with: "Done", in: app)
+        case "Export this book":
+            XCTAssertTrue(app.buttons["Cancel"].appears(within: Self.patience), app.debugDescription)
+            result = try XCTUnwrap(books.first { app.navigationBars["Export \($0)"].exists }, app.debugDescription)
+            closeSheet(titled: "Export \(result)", with: "Cancel", in: app)
+        case "Protect with Password…":
+            XCTAssertTrue(app.secureTextFields["protect.new"].appears(within: Self.patience), app.debugDescription)
+            let labels = try elementsInOrder(of: app).map(\.label)
+            let panel = labels.drop { $0 != "TextMouth cannot recover a forgotten password." }
+            result = try XCTUnwrap(panel.first(where: books.contains), "\(labels)")
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(app.secureTextFields["protect.new"].disappears(within: Self.patience), app.debugDescription)
+        case "Search in Book", "Sleep Timer":
+            // These commands can move or play the book. Its reader
+            // must be the one under the sheet when it closes.
+            let close = item == "Search in Book" ? "Back to Book" : "Close"
+            XCTAssertTrue(app.buttons[close].appears(within: Self.patience), app.debugDescription)
+            closeSheet(titled: item, with: close, in: app)
+            XCTAssertTrue(app.buttons["Book Actions"].becomesHittable(within: Self.patience), app.debugDescription)
+            result = try XCTUnwrap(books.first { app.navigationBars[$0].exists }, app.debugDescription)
+        case "Search Library…":
+            // The search belongs to the library. It must open even
+            // though the reader that supplied its menu has closed.
+            let search = app.navigationBars["Search Library"]
+            XCTAssertTrue(search.appears(within: Self.patience), app.debugDescription)
+            result = search.exists ? "Search Library" : "no search"
+        default:
+            XCTFail("No destination check for \(item)")
+            result = ""
+        }
+        return result
+    }
+
     /// Each control is big enough to find by touch: at least 44 points tall,
     /// Apple's smallest, as `PhoneControlButton.minimumHeight` holds them.
     func testEveryControlIsBigEnoughToTouch() throws {

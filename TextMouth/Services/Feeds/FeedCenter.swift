@@ -798,6 +798,10 @@ final class FeedCenter: ObservableObject {
                 throw Self.alreadyInTheLibrary(existing)
             }
             record.feed.folderID = try folderID(for: record.feed, choice: choice)
+            // The folder may reach disk ahead of its row in library.json.
+            if case .newFolder = choice, let path = library?.feedFolderPath(forFolderID: record.feed.folderID) {
+                record.createdFolder = .init(id: record.feed.folderID, path: path, time: environment.now().timeIntervalSince1970)
+            }
             store.add(record)
             fetchStates.update(record.feed.id, at: address) { state in
                 // The body with the record's merge ID, as a refresh notes them,

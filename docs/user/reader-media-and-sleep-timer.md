@@ -21,6 +21,9 @@ See [A voice that does not start a passage](reader-speech-problems.md#a-voice-th
 And the next Play resumes it rather than starting the book in front.
 Moving to another book's window afterwards makes that window's book the one Play starts.
 A book waiting to play, for its chapter's speech or for a chapter's files to download, counts as playing: the AirPods leaving, a recording starting, or another book starting pauses it, so it never starts by itself once ready; Auto-play on navigate leaves such a book waiting.
+The AirPods leaving also takes back a Play that waits for a book to load, for the next book or episode, or for the words of Where Am I? or the sleep timer to end.
+A sleep timer then stands still until you press Play.
+On the Mac this needs Bluetooth headphones or speakers, and Enable Bluetooth monitoring on.
 
 ### A book that rests finished at its end
 <!-- id: reader-book-that-rests-finished-at; keys: finished state, rests at end, Previous Track, Skip Backward, Next Track, replay the end; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/Models/EndOfBookRule.swift -->

@@ -361,8 +361,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             writeText()
             whiteSpace.finish(writeInline)
             guard producedText else { throw damage }
+            // Bytes after the document's own end take none of its text away.
+            if !elementStack.isEmpty { diagnostic = damage }
             closeOpenElements()
-            diagnostic = damage
         }
         let text = ParserUtilities.normalizeMarkdownWhitespace(markdown, keepingBreaks: includesPages)
         return DTBookConversion(markdown: text, diagnostic: diagnostic, pagesRead: pagesRead)

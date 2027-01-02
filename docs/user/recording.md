@@ -23,6 +23,7 @@ The list follows microphones as they connect and disconnect, even while recordin
 
 TextMouth remembers its own choice of microphone, which the audio editor's punch-ins use too, and leaves the input macOS uses for everything else alone.
 When the remembered microphone isn't connected, recordings use the system's input, and the window says so as it opens, as in "The microphone TextMouth used last isn't connected, so recordings use MacBook Pro Microphone.".
+If it disconnects during a recording, TextMouth chooses an available microphone for the next recording and remembers your choice for when it comes back.
 While nothing is recording, the window says when the microphone in use disconnects, and which one recordings use now.
 When one connects that recordings now use, the remembered one coming back or the first connected at all, as in "AirPods Pro was connected, so recordings use it."
 And when others connect, as in "USB Microphone was connected; choose it in the Microphone pop-up to record from it."
@@ -45,6 +46,18 @@ Each button's hint names its key in force, in words, as in "Starts recording fro
 Shortcut: Command + R.", and names none while the button has no key.
 The first recording asks macOS's permission to use the microphone, once.
 After a no, the window says where to change it, System Settings, Privacy & Security, Microphone, offers Open Privacy Settings, and records nothing.
+
+### Adding markers
+<!-- id: new-recording-adding-markers; keys: Add Marker, Command-K, Marker 1, chapters, paused; src: TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/RecordingEncoder.swift -->
+
+On the Mac and iPhone, press Add Marker while recording or paused to start a chapter at that point.
+You hear its number and time, as in "Marker 2 at 1 minute, 4 seconds."
+Press it again at the same place and you hear the same number.
+Before the microphone has recorded anything, you hear "Record some audio before adding a marker."
+The first chapter takes the book's title and runs up to the first marker.
+The chapters that follow are "Marker 1", "Marker 2", and so on.
+If you stop without recording anything past a marker, it makes no chapter.
+A recording with no markers has no chapters.
 
 ### What VoiceOver says as recording starts
 <!-- id: new-recording-voiceover-speech; keys: announcement, speakers, feedback, Recording from, Paused, Resuming; src: TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
@@ -87,6 +100,9 @@ Stop saves without asking: an M4A audiobook (AAC, one channel, at most 64 kilobi
 VoiceOver says "Saved Recording as" and the title, after "Saving the recording…" when saving takes more than a second, and Open in Reader opens the book.
 If part of the recording is missing from the audiobook, VoiceOver says so, and the original take stays with the book, whatever the original audio policy.
 It plays, keeps its place and bookmarks, and syncs like any other audiobook.
+If you hear "The audiobook is missing markers", you can play the book and save the recording again from [Recovered recordings](#recovered-recordings).
+TextMouth keeps the recording with its markers on that device even if you chose not to keep originals.
+Saving it again makes another audiobook, titled for when you recorded it.
 
 ### A recording that stops on its own
 <!-- id: new-recording-stops-on-its-own; keys: microphone disconnected, low disk space, 512 megabytes, device error; src: TextMouth/Services/RecordingCaptureBackend.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Views/Recording/RecordingWording.swift -->
@@ -182,18 +198,17 @@ Beside Level a line then reads "Level announcement skipped.
   Check your headphone connection", which VoiceOver says once after the recording pauses or ends.
 A Bluetooth or USB speaker can look like a headphone to iOS, and a reading already queued may still play after headphones are unplugged; both can end up in the recording.
 The elapsed time is read when you move to it, and Level is a button whose value is the level, as in "minus 12 decibels, good"; pressing it requests a reading with the same headphone check.
-Add Marker, while recording or paused, marks the moment and says "Marker 2 at 1 minute, 4 seconds."
-Saving makes each marker a chapter of the audiobook named "Marker 1", "Marker 2", and so on, and the sound before the first begins a chapter named for the book's title.
-A marker at the very start or at the end marks nothing, and a recording with no marker has no chapters.
-The Mac's window has the same Add Marker button, after Stop, which VoiceOver finds by the same label and which says the same sentence.
+[Add Marker](#adding-markers) follows Stop on both devices.
 It is dimmed until a take is under way, and its hint says what a marker becomes and ends with its key in force, as in "Shortcut: Command + K".
 When you have given Command-K to another action, the hint names no key.
-Markers become chapters named as on the iPhone, "Marker 1", "Marker 2", the first chapter being named for the recording, by the same saver.
 
 ### Calls and interruptions
 <!-- id: new-recording-iphone-interruptions; keys: phone call, Siri, AirPods case, headphones plugged in, media services reset, Resume, pause for system; src: TextMouth/Phone/PhoneRecordingEventPolicy.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Views/Recording/RecordingWording.swift -->
 
 A call never ends a recording: it pauses it and keeps everything recorded, and it resumes only when you press Resume.
+If a call comes while recording is starting, TextMouth waits for the start, however long you take to answer the microphone permission question.
+If the call is still going when recording starts, the recording pauses.
+If the call has ended, TextMouth checks that the microphone is recording again.
 - A call, Siri, or another app taking the microphone pauses the recording; when that ends, the screen says "A call or another app interrupted the recording", that it is paused, and how much is kept, "12 minutes, 4 seconds".
   Another app that begins to play pauses the recording the same way but never says it is over, so the screen says why once you come back to TextMouth; an interruption that ends while you are in another app is said on your return too, never while you are away, and each pause is said once.
   If Resume can't start the microphone yet, the screen says "The recording can't continue yet", that a call or another app is using the microphone, and that it stays paused; Resume can be pressed again.
@@ -208,6 +223,7 @@ A recording that takes the microphone at another sample rate, as AirPods do, is 
 <!-- id: new-recording-iphone-saving-recovery; keys: 200 MB, low disk, force quit, left behind, Save as Audiobook, Discard, Actions rotor, background save; src: TextMouth/Services/AudioEngineRecordingBackend.swift, TextMouth/Services/RecordingTake.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Platform/iOS/Views/Recording/PhoneRecordSheet.swift -->
 
 Stop saves as on the Mac, in the chosen folder, and Open in Reader opens the book; leaving the app or locking the phone meanwhile doesn't stop the save.
+If the [audiobook is missing markers](#what-stop-saves), press the recording under Recovered recordings to save it again.
 The iPhone stops a recording on its own, keeping and saving what it has, when less than 200 megabytes is free on the phone, where the Mac's limit is 512; an hour of recording takes about 350 megabytes while it is made and about 28 once encoded.
 A recording that iOS cut off, by ending the app, a crash, or a force quit, stays in the Recordings folder with its markers.
 The next launch opens the New Recording screen once, on Recovered recordings, each one element named for when it was recorded and how long it lasts, as on the Mac.

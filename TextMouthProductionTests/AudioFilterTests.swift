@@ -85,6 +85,34 @@ final class AudioFilterTests: XCTestCase {
         XCTAssertEqual(Double(slower.count) / Self.rate, 2, accuracy: 0.001)
     }
 
+    /// A render that gives nothing for a moment goes on to its end, and one
+    /// that stands still for good fails, whatever status it gives meanwhile
+    /// (B478). Scripted: no engine runs.
+    func testATempoRenderThatStandsStillFails() throws {
+        /// Renders 300 frames, a hundred at a time, standing still `still`
+        /// times with `status` before each hundred; gives how often it was asked.
+        func asks(still: Int, status: AVAudioEngineManualRenderingStatus) throws -> Int {
+            var (position, asked) = (AVAudioFramePosition(0), 0)
+            try AudioFilterRunner.renderTempo(to: 300, tries: 5, position: { position }) { left in
+                XCTAssertEqual(left, 300 - position)
+                asked += 1
+                XCTAssertLessThan(asked, 100, "asked without end")
+                guard asked % (still + 1) == 0 else { return asked < 100 ? status : .error }
+                position += 100
+                return .success
+            }
+            return asked
+        }
+        for status in [AVAudioEngineManualRenderingStatus.insufficientDataFromInputNode, .cannotDoInCurrentContext, .success] {
+            XCTAssertEqual(try asks(still: 0, status: status), 3)
+            XCTAssertEqual(try asks(still: 4, status: status), 15)
+            XCTAssertThrowsError(try asks(still: 5, status: status)) { error in
+                guard case AudioEditError.renderFailed = error else { return XCTFail("\(error)") }
+            }
+        }
+        XCTAssertThrowsError(try asks(still: 1, status: .error))
+    }
+
     /// Loudness normalization brings the integrated loudness to its target,
     /// and keeps the peak below the true-peak limit when that comes first.
     func testLoudnessIsNormalizedToItsTarget() throws {

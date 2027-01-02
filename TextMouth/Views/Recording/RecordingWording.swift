@@ -235,6 +235,11 @@ enum RecordingWording {
     static func markerAdded(_ number: Int, at time: TimeInterval) -> String {
         AudioEditorWording.markerAdded(number, at: time)
     }
+    /// No chapter can start at zero. Do not spend a marker number there.
+    static var markerNeedsAudio: String {
+        // Translators: Add Marker pressed before any audio arrived.
+        InterfaceText.line("recording.markerNeedsAudio", "Record some audio before adding a marker.")
+    }
 
     // MARK: - Elapsed Time
 
@@ -515,19 +520,24 @@ enum RecordingWording {
         // Translators: Record window announcement after saving. %@: audiobook title.
         InterfaceText.line("recording.savedAnnouncement", "Saved Recording as \(title)")
     }
-    /// What the window says once a recording is saved.
-    static func saved(title: String) -> String {
+    /// What the window says once a recording is saved. When the book is
+    /// missing audio or markers, speak the same status, including where to
+    /// find the original. These two losses can happen together.
+    static func saved(title: String, lacksSound: Bool = false, lacksMarkers: Bool = false) -> String {
         // Translators: Status line in Record window; ends with a period. %@: audiobook title.
-        InterfaceText.line("recording.saved", "Saved Recording as \(title).")
-    }
-    /// What the window says, and VoiceOver announces, once a recording is
-    /// saved as a book that lacks some of it (B270): "Saved Recording as
-    /// Garden Plans. Part of the recording is missing from the audiobook. The
-    /// original audio is kept with the book, and Export offers it."
-    static func savedInPart(title: String) -> String {
-        // Translators: Record window: after saved status, before original-kept line. Audiobook came out shorter.
-        let missing = InterfaceText.line("recording.savedInPart", "Part of the recording is missing from the audiobook.")
-        return SentenceWording.joined([saved(title: title), missing, FFmpegImportWording.originalKeptInBook])
+        let saved = InterfaceText.line("recording.saved", "Saved Recording as \(title).")
+        var sentences = [saved]
+        if lacksSound {
+            // Translators: Record window: after saved status, before original-kept line. Audiobook came out shorter.
+            let missing = InterfaceText.line("recording.savedInPart", "Part of the recording is missing from the audiobook.")
+            sentences += [missing, FFmpegImportWording.originalKeptInBook]
+        }
+        if lacksMarkers {
+            // Translators: Warning after saving without all markers. %@: heading of recovered recordings.
+            let warning = InterfaceText.line("recording.missingMarkers", "The audiobook is missing markers. You can find the recording with its markers under \(recoveredHeading).")
+            sentences.append(warning)
+        }
+        return SentenceWording.joined(sentences)
     }
     /// What the window says, and VoiceOver announces, when a save failed.
     static func saveFailed(reason: String) -> String {

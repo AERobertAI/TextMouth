@@ -15,8 +15,27 @@ struct PhoneReaderSheetContent: View {
     let sheet: PhoneReaderSheet
     /// The reader the sheet is over.
     let reader: ReaderViewModel
-    /// The passage selected just before the Export sheet opened.
-    var selectedText: String? = nil
+    /// These two sheets keep their book through an automatic advance.
+    /// Store the row and its selection, never an old reader to write through.
+    struct Subject {
+        let book: Book
+        let readerID: UUID
+        let fromReadingList: Bool
+        let info: LibraryBookInfo
+        var selectedText: String?
+
+        /// Preserve the source of the selection and the Reading List
+        /// settings without retaining a reader that may close.
+        @MainActor
+        init(_ book: Book, from reader: ReaderViewModel, info: LibraryBookInfo = .simple) {
+            self.book = book
+            readerID = reader.readerID
+            fromReadingList = reader.isOpenedFromReadingList
+            self.info = info
+        }
+    }
+    /// The book chosen for Book Settings or Export.
+    var subject: Subject? = nil
     /// Tells the session a jump from a sheet moved the book, so it counts as
     /// opened.
     let noteJumped: @MainActor () -> Void
@@ -72,18 +91,24 @@ struct PhoneReaderSheetContent: View {
         case .sleepTimer:
             PhoneSleepTimerSheet(reader: reader, farewell: farewell, playBook: playBook)
         case .bookInfo:
-            ReaderBookSettingsSheet(viewModel: reader, pauseBook: pauseBookForPreview)
+            // A reader closed by automatic advance has saved its place
+            // and let go of its content. Use the Library's path for its
+            // book. The same sheet keeps its draft if it was open already.
+            if let subject {
+                BookSettingsSheet(BookSettingsModel(
+                    book: subject.book, library: library, settings: reader.settingsViewModel, info: subject.info,
+                    reader: reader.readerID == subject.readerID && !reader.hasClosed ? reader : nil,
+                    fromReadingList: subject.fromReadingList, pauseBook: pauseBookForPreview
+                ))
+            }
         case .export:
-            // The Library's Export sheet, for the reader's book as the
-            // library's row holds it now (a rename or an edit keeps it
-            // current; the reader's own copy only when the row is gone).
-            PhoneExportSheet(
-                books: [library.bookByID(reader.book.id) ?? reader.book],
-                library: library,
-                fromReadingList: reader.isOpenedFromReadingList,
-                selectedText: selectedText,
-                beginHold: beginHold
-            )
+            // Never substitute the next book for a missing selection.
+            if let subject {
+                PhoneExportSheet(
+                    books: [subject.book], library: library, fromReadingList: subject.fromReadingList,
+                    selectedText: subject.selectedText, beginHold: beginHold
+                )
+            }
         case .navigationUnit:
             // The Navigation unit's list is the reader's slice's, through
             // `PhoneChoiceSheet`; this shows its name, the Mac's, until then.

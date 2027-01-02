@@ -993,6 +993,8 @@ main() {
 
   begin_step 1 "regenerate the Xcode project from project.yml"
   run_step generate make generate || step_failed generate $?
+  # The make targets of the later steps would each generate it again (TL139).
+  export TEXTMOUTH_PROJECT_GENERATED=1
   trap stop_catalog_check EXIT
   start_catalog_check
 

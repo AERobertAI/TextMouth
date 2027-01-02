@@ -251,7 +251,7 @@ final class TemporaryLibraryTests: XCTestCase {
         defer { AudioEditCaches.endClipFolder(clip) }
         let pictures = try XCTUnwrap(BookExportPictureSource(book))
         let place = AudioBookPlace(book: book)
-        for url in [copy.root, snapshot.folder, journal.folder, scratch, clip, pictures.package, place.package] {
+        for url in [copy.root, snapshot.folder, journal.folder, scratch, clip, try XCTUnwrap(pictures.package), place.package] {
             XCTAssertTrue(url.path.hasPrefix(directory.path + "/"), url.lastPathComponent)
         }
         XCTAssertEqual(place.package, book.tmbDirectory)

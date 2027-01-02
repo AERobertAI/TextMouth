@@ -130,7 +130,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
     A link to a file is imported as a copy of that file, under the link's name.
 
 ## A folder of several books
-<!-- id: import-folder-of-books; keys: Folder of Books, Only the Unpacked Books, Import Everything, downloads folder, loose book; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/Models/CollectionWording.swift; status: incomplete; issues: FR79 -->
+<!-- id: import-folder-of-books; keys: Folder of Books, Only the Unpacked Books, Import Everything, downloads folder, loose book; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/Models/CollectionWording.swift; status: incomplete; issues: FR136 -->
 
 - When a folder inside the chosen one holds an unpacked book or a DAISY book, TextMouth looks through the whole folder, and brings in each book as if you had chosen it alone.
   It looks for unpacked books, DAISY and BARD books, folders of tracks, exported mailboxes, single files it can read, and archives.
@@ -144,10 +144,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - An unpacked book that lies loose among other files imports with its own files alone.
   When TextMouth can't tell which files are its own, as with a Word document's, it is left out, and the alert says to put them into a folder of their own.
   If that leaves no unpacked book to import, nothing is asked or imported.
-- Not built yet: an unpacked book inside a ZIP archive.
+- An unpacked book inside a ZIP archive isn't read.
 
 ## A book kept unpacked in a folder
-<!-- id: import-unpacked-book; keys: unpacked EPUB, unzipped book, Word folder, OpenDocument folder, eBraille folder; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Services/FileImportService.swift; status: incomplete; issues: FR79, FMT40 -->
+<!-- id: import-unpacked-book; keys: unpacked EPUB, unzipped book, Word folder, OpenDocument folder, eBraille folder; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Services/FileImportService.swift -->
 
 - An unpacked book is the folder an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file unzips to.
 - TextMouth tells it by the files at its top, never by its name, packs a working copy into the one file it came from, and imports that, so the book reads as it would from the file.
@@ -212,7 +212,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 <!-- id: kindle-book-chosen-apnx; keys: .apnx, APNX, page numbers, page file, Kindle, Open Book, Files; src: TextMouth/Parsers/KindlePageFile.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - A Kindle book's .apnx file holds its printed page numbers ([Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books)).
-  Chosen with its book in Open Book…, it is kept with the book as the book is imported, and is not imported as a book of its own.
+  Chosen with its book in Open Book…, it is kept with the book, not imported as a book of its own.
 - It must have the book's name, with its extension changed (Harbour.apnx beside Harbour.azw3).
   It can also be in the Kindle's folder, as in Harbour.sdr/Harbour.apnx.
   If both copies are available, TextMouth prefers the one beside the book.
@@ -272,7 +272,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   TextMouth refuses redirects from the internet to your own network.
 - A ZIP or other archive of several books imports each book for itself.
   Reload from Web fetches the archive and updates only the book you chose, looking for it by name in the same folders and inner archives.
-  A book that is the same in the new archive stays as it is, with your edits.
+  A book that is the same in the new archive stays as it is, with your edits; new page numbers or captions update it only if you edited neither its text nor its sound.
   If it has moved or disappeared, your copy stays as it was and you hear "TextMouth couldn't find this book in the new archive."
   A TextMouth package inside an archive keeps its own information, including any address it already had.
   A file compressed alone, as book.epub.gz, keeps its address and can be reloaded.
@@ -291,7 +291,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   Rename a ZIP of pictures to .cbz to read it as a comic, even inside a ZIP of books.
 - Tracks with pictures, comics, spreadsheets, captions or FictionBook files make one audiobook.
   Any other book makes it a batch.
-- Comics, FictionBook files, spreadsheets, other archives and unattached transcripts keep an audiobook's ZIP.
+- Comics, FictionBook files, spreadsheets, other archives, unattached transcripts and unused .wvc files keep an audiobook's ZIP.
   With Delete After Import or Ask Each Time, Book Imported says "The original file was kept: TextMouth imported only the audiobook “Harbour Pilots” from the archive “pilots.zip”."
   It names omissions such as “Extras.cbz” and says to unpack the archive for the rest.
   It names a spreadsheet used to order tracks as the [track list](audiobook-manifest.md#a-spreadsheet-as-a-track-list).

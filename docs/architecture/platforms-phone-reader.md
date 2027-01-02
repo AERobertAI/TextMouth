@@ -24,7 +24,7 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
 - `PhoneSpeakInfo.shared` serves the Library and the reader, so a summary asked for in one replaces a summary the other is speaking.
 
 ## Book Actions, the timer control, and the skips
-<!-- id: phone-book-actions-timer; keys: FR54, FR55, Book Actions, Sleep Timer, Reset Timer, skips, focusTarget, playRow; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneControl.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift; -->
+<!-- id: phone-book-actions-timer; keys: FR54, FR55, Book Actions, Sleep Timer, Reset Timer, skips, focusTarget, Q91; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneControl.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderSheetContent.swift, TextMouthiOSTests/PhoneMediaCommandsTests.swift, TextMouthiOSUITests/ReaderUITests.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift; -->
 
 - Play's row is Skip backward, Play, Skip forward (`PhoneReaderControl.playRow`), left to right and in VoiceOver's order.
   - Play is adjustable (`PhoneControlAdjustment.move`: up moves forward by the navigation unit, down back) and offers no actions.
@@ -36,15 +36,18 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
 - Previous Heading and Next Heading are gone for everyone, since Play adjusted by the heading unit makes their moves.
 - Book Actions (`PhoneReaderControl.bookActions`) ends the grid.
   `PhoneControl.setMenuItems` builds its menu as it opens, with shortcuts as subtitles while a keyboard is connected.
-  - The sheet commands in `bookActionItems` come first.
+  - At a press, `PhoneBookMenu` takes the original book's current row by ID or says `LibrarySearchWording.bookGone` with its title (Q91).
+    Book Settings and Export keep that row in `PhoneReaderSheetContent.Subject`, with a selection only from its own reader.
+    Search in Book, Sleep Timer and Go to Spoken Passage reopen the book if necessary and wait for its load.
   - Focus returns to Book Actions as the sheet closes, since the item's own button isn't on screen.
   - A feed item offers Move to Library, keeping the reader open.
-  - After the book's own commands, `PhoneReaderView.menuAction` asks the keyboard handlers for [Search Library](state/reader-navigation.md#search-library-on-the-iphone), Release Media Controls and Sync Now.
-    It checks the reader and each command again at the press, since another book may have taken the media controls.
+  - `PhoneReaderView.bookActionsMenu` takes the keyboard handlers for [Search Library](state/reader-navigation.md#search-library-on-the-iphone), Release Media Controls and Sync Now at opening.
+    A change of reader still permits Search Library and Sync Now, while Release checks that the original reader still holds the controls.
     `PhoneSyncSettingsModel.readerSyncRefusal` keeps Sync Now out of the menu during index recovery or while removals await confirmation.
     If a hold begins under an open menu, the press reports the hold and sends nothing.
   - `PhoneProgressCommand` reads the latest progress after dismissal.
-  - Speak Info and Speak Full Info (FR86) end the menu for every book and are the button's custom actions (`PhoneControlAction.spokenInfo`), which go to `PhoneReaderModel.speakInfo(_:now:)`.
+  - Speak Info and Speak Full Info (FR86) end the menu and are also the button's custom actions (`PhoneControlAction.spokenInfo`).
+    `PhoneReaderModel.speakInfo` describes the menu's book for a menu item and the book on screen for a rotor action.
     The case is spelled `spokenInfo`, not `speakInfo`, because the iPhone unit bundle's sound rule refuses any call spelled `speak…(` in a shared test file, and a case with a value is written as a call.
 - While a sleep timer runs, the Sleep Timer shows under Play (`PhoneReaderControl.screen(timerRuns:)`), its value the time left, redrawn each second for sight alone.
   `PhoneSleepTimerWatcher` republishes only when the timer starts or ends.
@@ -153,7 +156,7 @@ A new error alert or a Speech Stopped report set aside for another sheet can sup
 - `PhoneListeningFlowTests` cover each of these on the Mac's test host, with a load a test can hold for the cases that turn on a book still loading.
 
 ### The sleep timer and the other open book
-<!-- id: phone-session-sleep-timer; keys: B68, B148, WaitingPlay, playWhenLoaded, settleSleepTimer, claimPlayback, fade, interruption; src: TextMouth/Phone/PhoneSession.swift, TextMouth/ViewModels/ReaderViewModel+SleepTimerHandOver.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/ReaderAutoplayRequests.swift, TextMouth/Phone/PhoneAudioEventPolicy.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouthProductionTests/PhoneSessionTests.swift -->
+<!-- id: phone-session-sleep-timer; keys: B68, B148, B414, WaitingPlay, settleSleepTimer, claimPlayback, fade, interruption; src: TextMouth/Phone/PhoneSession.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSleepTimerSheet.swift, TextMouth/ViewModels/ReaderViewModel+SleepTimerHandOver.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Services/SleepTimerService.swift, TextMouth/Services/ReaderAutoplayRequests.swift, TextMouth/Phone/PhoneAudioEventPolicy.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouthProductionTests/PhoneSessionTests.swift, TextMouthProductionTests/WhereAmIAnnouncementEndTests.swift, TextMouthiOSTests/PhoneSheetFarewellTests.swift -->
 
 The listener sets a timer for their listening, not for one book, so the phone's one timer goes with the book heard (B68).
 
@@ -165,12 +168,33 @@ The listener sets a timer for their listening, not for one book, so the phone's 
   A book still to load (`ReaderViewModel.isYetToLoad`) plays once it has loaded (B148).
   Until then `settleSleepTimer(of:)` leaves the timer with the book behind, or halts it with none behind.
   It does the same for a finished book, whose Play may only say so, and for one the system lets start nothing, as during a call.
+- `PhoneReaderModel.actionForCurrentTimer` remembers `SleepTimerService.generation` while VoiceOver speaks.
+  `canPlayForSleepTimer` checks the same timer still runs for this reader and has yet to fade.
+  On a locked iPhone, the AirPods restart speaks in the book's voice.
+  `playHeldByWhereAmI` keeps the generation through the end sound, as it does on the Mac for a timer set during Where Am I.
+  If the listener pressed Play separately, that request stands even after cancellation or replacement.
+  A book paused for the announcement resumes.
 - A play that waits for a load is a `WaitingPlay` (`playWhenLoaded`), the listener's own or the timer's (`goesWithTimer`).
-  - It lapses after 20 minutes (`ReaderAutoplayRequest.longestWaitForABook`), when a timer runs out or begins to fade after it, and, if it is the timer's, when the timer is cancelled.
+  - It lapses after 20 minutes (`ReaderAutoplayRequest.longestWaitForABook`) or when a timer runs out or begins to fade after it.
+    A timer's Play also lapses when its generation changes, even for a new timer of the same length.
   - It is dropped as a download ends without the book (`ReaderCloudPhase.endsTheOpening`), as another book is opened or moved to, as a recording begins (`dropWaitingPlays()`), and on Back from the password panel.
     Back from a book that loads keeps it (`isAboutToPlay(_:)`).
 - An interruption during a fade pauses the book, which ends the timer, and its end doesn't play the book on (`PhoneAudioEventPolicy.respond(to:bookCountsAsPlaying:readerID:isFadingToSleep:)`).
 - After a reset of the media services the timer goes on with the reopened book, halted until it plays (`reopenBookHeard(readingListRequests:)`).
+
+## Shortcuts and Go To during loading
+<!-- id: phone-reader-loading-commands; keys: B447, B452, loading, Jump, Go To, K, shortcuts; src: TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Phone/PhoneGoToModel.swift, TextMouth/Platform/iOS/Views/Reader/PhoneGoToSheet.swift, TextMouthProductionTests/PhoneGoToModelTests.swift, TextMouthiOSTests/PhoneMediaCommandsTests.swift -->
+
+While an unlocked local book loads, `readerHandler` accepts `PhoneShortcuts.common` and `.goToPage`.
+Play / Pause toggles the session's waiting Play.
+Speak Import Progress, Speak Download Progress and Sync Now need no book text.
+
+Go To opens with blank fields when the place is still unknown.
+`PhoneGoToModel` remembers the reader ID and the field submitted, whose text stays in the sheet.
+The sheet retries once on the main queue after `isLoading` changes to false.
+The sheet validates a field that opened blank even when it stays blank.
+Zero percent or a time of 0:00 requests the beginning of the book.
+An edit, Cancel or dismissal withdraws the jump.
 
 ## Search in Book
 <!-- id: search-book; keys: reader controls, control grid, VoiceOver order, openSearch, gridRows; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift -->

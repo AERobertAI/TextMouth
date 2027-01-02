@@ -549,7 +549,37 @@ enum BookExportService {
         if isLooseDAISYEntry(file, of: book), !book.isPasswordProtected {
             return looseDAISYItem(entry: file, of: book, stem: stem, access: access)
         }
-        return standaloneItem(.originalFile, files: [copy(file, as: file.lastPathComponent)], access: access)
+        let original = copy(file, as: file.lastPathComponent)
+        // Import saves a Kindle's page map beside its copy at the top
+        // of the package. Keep both names in one new folder so a name
+        // already taken at the destination cannot split the pair.
+        if book.format == .mobi, !book.tmbDirectoryName.isEmpty, !book.isProtectedForDisplay, !book.isPasswordProtected,
+           file.deletingLastPathComponent().standardizedFileURL.path == book.tmbDirectory.standardizedFileURL.path {
+            let ending = KindlePageFile.fileExtension
+            let pageName = file.deletingPathExtension().appendingPathExtension(ending).lastPathComponent
+            // Use the reader's spelling rules, but never follow a link
+            // or omit a cloud-only map, which a local read would skip.
+            if let pages = CompanionFiles.file(
+                beside: file, withExtension: ending, ownerExtensions: BookFormat.mobi.fileExtensions,
+                isThere: { ItemIdentity(ofItemAt: $0)?.kind == S_IFREG }
+            ) {
+                let pair = [original, copy(pages, as: pageName)]
+                return BookExportItem(
+                    kind: .originalFile, folderName: stem, files: pair,
+                    fileInCloud: pair.firstResult { access.itemInCloud($0.source.url) }
+                )
+            }
+            // Sync lists the page map separately from the book's content.
+            // An interrupted download can leave only the book here.
+            if SyncActivity.isOn, let pointer = StoreFetch.pointer(in: book.tmbDirectory) {
+                let folded = CompanionFiles.caseFolded(pageName)
+                if let away = pointer.files.first(where: { !$0.onThisDevice && CompanionFiles.caseFolded($0.path) == folded }) {
+                    let page = book.tmbDirectory.appendingPathComponent(away.path)
+                    return BookExportItem(kind: .originalFile, folderName: nil, files: [], fileInCloud: page)
+                }
+            }
+        }
+        return standaloneItem(.originalFile, files: [original], access: access)
     }
 
     /// The transcript: its transcript.json and, for an audiobook, the text
@@ -1896,14 +1926,15 @@ enum BookExportService {
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
                 try text.write(document, to: scratch, cancellation: cancellation)
             }
-        case .speech(let request):
-            // The request names the book's title and author itself, as the
-            // dialog read them, so `book` is not needed. The job checks for
+        case .speech(var request):
+            // Keep the title and artist chosen in the dialog and carry
+            // the rest of the publication with them. The job checks for
             // room where it writes: the scratch folder, which
             // `makeScratchFolder` keeps on the target's volume whenever the
             // system makes one there. The file is moved in as the job's last
             // step, so a move that fails, say to a name taken during the hours
             // the book was spoken, leaves every spoken chapter kept.
+            request.publication = book
             try withScratchFile(for: target, cancellation: cancellation, delivery: delivery, writerCleansUp: true) { scratch, deliver in
                 missingChapters = try SpeechExportJob.run(
                     request,

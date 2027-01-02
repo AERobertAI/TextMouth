@@ -162,7 +162,7 @@ In a selection or a whole book, the voice joins words across [soft hyphens](what
   If the reading jumps back to words it has already said, stop the export or pause the reading.
 
 ## What is not done yet
-<!-- id: export-spoken-audio-not-done; keys: time ranges, premium voices, neural voices, hand checks; src: TextMouth/Services/SpeechExport/SpeechChapterRenderer.swift, TextMouth/Views/Export/SpeechExportOptionsView.swift; status: incomplete; issues: DR28 -->
+<!-- id: export-spoken-audio-not-done; keys: time ranges, premium voices, neural voices, hand checks; src: TextMouth/Services/SpeechExport/SpeechChapterRenderer.swift, TextMouth/Views/Export/SpeechExportOptionsView.swift -->
 
 - You can't choose a passage by its playing time.
 - Premium and neural voices were not measured.

@@ -210,12 +210,12 @@ The editor window (FR04): one audio file of a book, open for editing.
   A save waits for every marker asked before it, those waiting behind a write under way included, and only then marks itself under way, which holds later requests until it ends.
   It holds the audio a Cut or Copy keeps for Paste (AudioEditorClip: up to ten minutes, rendered losslessly by AudioEditSession.renderStretch(_:to:) into the window's own folder in this Mac's Audio Editor Clips, which AudioEditCaches.newClipFolder() names).
   It is kept in the package as a take once pasted.
-  It holds the punch-in under way (AudioEditorPunchIn).
   It holds the waveform's overview and the pauses (AudioEditorLevels: a pause is where the levels, one for every hundredth of a second, stay at least 0.4 seconds below 15 dB above the quietest tenth, kept between -60 and -30 dBFS).
   Both are found in the preview after each edit on a thread of its own, which then drops the levels (AudioEditorLevels.Reading, bridged to its task with a cancellation handler that only raises a flag, since a reader may not be cancelled while it is read).
   One measurement at a time, a newer one waiting for the older, cancelled one to stop.
   It plays through AudioEditorPlayback (AVAudioEditorPlayer, an AVPlayer over the session's composition, every seek exact, touching neither Now Playing nor the media keys).
-  It records punch-ins through RecordingService with the Record window's capture backend and microphone choice (AudioEditorRecorder), after a count-in.
+  AudioEditorRecorder uses the Record window's backend and microphone after the count-in.
+  The model keeps an AudioEditorPunchIn's audio even if [RecordingService](recordings.md#a-take-being-recorded) stops at start.
   Its sentences are AudioEditorWording's.
   Its views are AudioEditorView; its sheets, one at a time (AudioEditorSheet: a question with one field, the markers and pauses, Apply Filter, the progress of a save or an export, Export, and Audio Info); and AudioEditorWaveform, hidden from accessibility.
 - Who may write it: the window's commands, pressed as a button, a shortcut, or a VoiceOver action, which all reach AudioEditorModel.perform(_:); while a punch-in records, only Stop, Play / Pause, Punch In, Clear Selection, and Where Am I? act.

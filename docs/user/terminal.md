@@ -113,9 +113,10 @@ If you give both `--to` and `--out`, `--to` decides the format.
 For a pipe, `tmouth convert - -t txt` saves `stdin.txt` in Terminal's current folder.
 Each prints the path it saved.
 `tmouth convert -h` lists the formats available in this copy of TextMouth.
-The writers use their starting options in [Export](exporting-books.md), but leave a book's pictures out.
+The writers use their starting options in [Export](exporting-books.md).
 They keep [the book's authors](exporting-books.md#titles-authors-and-links) even when you convert a file outside the Library.
-To keep pictures, use Export… in TextMouth.
+EPUB and tagged PDF keep pictures.
+If the writer leaves any out, `tmouth convert` names up to three in its error output or says why it left them all out.
 
 Choose an existing folder outside the library and any book package.
 For an unpacked book, save the new file outside the original folder.
@@ -203,7 +204,8 @@ Only these flags say what becomes of the files, whatever you chose under [Remova
 The question tells you if the files stay for [another book that uses them](removing-books.md#two-books-that-use-the-same-files), and if sync also deletes the book on your other devices.
 
 Give the whole title, in capitals or not, or the ID from `tmouth list`.
-If a title belongs to several books, you get the ID of each.
+If a title belongs to several books, you get the title, authors and ID of each.
+The list and the question name the authors as `tmouth list` does, but only the first for a book with a password or a file that is only in the cloud.
 If any name fits no book or several, the command removes none of the books you named.
 
 If TextMouth is closed, the command opens it, says "TextMouth is open now." and leaves it open.
