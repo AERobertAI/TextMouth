@@ -358,7 +358,7 @@ final class TranscriptionJobCenter: ObservableObject {
     /// transcribed, and the book's open readers show the text.
     private func saved(_ installation: TranscriptInstallation, of bookID: UUID, in library: LibraryViewModel?) {
         transcribedBooks.record(bookID, isTranscribed: true)
-        library?.bookUpdates.transcriptReplaced(bookID: bookID, with: installation.text)
+        library?.transcriptWasReplaced(bookID: bookID, with: installation.text)
     }
 
     /// Ends `job`, the transcription of `book`, as `ending` says: no

@@ -125,19 +125,21 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
     // MARK: - The audio editor
 
     /// A cut goes into the temporary book's own file, and its record knows the new length and checksum at once, so that the
-    /// save isn't left unfinished. Undo brings every frame back.
+    /// save isn't left unfinished. Undo brings every frame back. The first cut makes the book a changed one, before any save.
     @MainActor
     func testAnAudioEditIsSavedInTheBooksOwnPackage() async throws {
         let opened = try open(track("Evening Bells.wav", seconds: 2))
         try await leavingTheLibraryAlone {
             let session = try await AudioEditSession.open(bookID: opened.id, in: opened.library)
             defer { session.close() }
+            XCTAssertFalse(opened.sessions.isChanged(opened.id))
             for (isUndone, seconds) in [(false, 1.5), (true, 2)] {
                 if isUndone {
                     try await session.undo()
                 } else {
                     try await session.perform(.cut(AudioTimeRange(start: 0.5, end: 1)))
                 }
+                XCTAssertTrue(opened.sessions.isChanged(opened.id))
                 let saved = try await session.save()
                 XCTAssertEqual(saved.duration, seconds, accuracy: 0.001)
                 try checkSavedAudio(of: opened.book(), lasts: seconds)
@@ -418,23 +420,24 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         for folder in folders { XCTAssertFalse(isThere(folder)) }
     }
 
-    /// The listener answers Delete at a quit while the book is transcribed. What the transcription still brings into the book
-    /// is covered by that answer. What they change after its end is not.
+    /// The listener answers Delete at a quit while the book is transcribed. The transcript makes the book a changed one, and
+    /// is covered by that answer all the same. What they change after its end is not.
     @MainActor
     func testDeleteAtAQuitCoversWhatTheWorkStillMakes() async throws {
         let opened = try open(track("01.wav", seconds: 20))
         let (id, sessions) = (opened.id, opened.sessions)
         sessions.closing = { .askWhenChanged }
-        let center = try await transcribe(opened)
+        let gate = TranscriptionGate()
+        let center = try await transcribe(opened, until: gate)
         XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [id])
         sessions.noteDeleteAtQuit([id])
-        sessions.noteChanged(id)
-        XCTAssertTrue(sessions.isChanged(id))
-        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [])
+        XCTAssertFalse(sessions.isChanged(id))
 
-        center.cancel()
+        gate.open()
         let isOver = await eventuallyHolds { center.current == nil }
         XCTAssertTrue(isOver)
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: try opened.book()))
+        XCTAssertTrue(sessions.isChanged(id))
         XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [])
         XCTAssertTrue(opened.library.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 0, label: "the bell"))
         XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [id])

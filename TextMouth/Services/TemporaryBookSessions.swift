@@ -98,10 +98,14 @@ final class TemporaryBookSessions {
     /// The IDs of the open temporary books.
     var bookIDs: Set<UUID> { Set(sessions.keys) }
 
+    /// The open temporary books, each as its library has it now.
+    var books: [Book] { sessions.compactMap { $0.value.library.bookByID($0.key) } }
+
     /// Takes over the book of `owner`, which nobody has claimed, so that a reader can be opened for the ID it returns.
     /// - Returns: The book's ID, or nil for a book that was claimed or has ended.
     func begin(_ owner: TemporaryBook) -> UUID? {
         guard let library = owner.claim() else { return nil }
+        library.workKept = { [weak self] in self?.noteChanged($0) }
         equip(library)
         let id = owner.imported.book.id
         let session = Session(owner: owner, library: library)
@@ -117,12 +121,11 @@ final class TemporaryBookSessions {
 
     // MARK: - What the listener changed
 
-    /// Whether the listener changed something in the open temporary book `id` (`TemporaryBookWork`), or an editor said so
-    /// (`noteChanged(_:)`). False for any other book.
+    /// Whether the listener changed something in the open temporary book `id`, as its row shows (`TemporaryBookWork`) or as
+    /// a command told (`LibraryViewModel.workKept`). False for any other book.
     func isChanged(_ id: UUID) -> Bool { sessions[id]?.isChanged == true }
 
-    /// Counts the open temporary book `id` as changed: for work that leaves no mark in the book's row, as an edited
-    /// recording or a text typed in for it.
+    /// Counts the open temporary book `id` as changed.
     func noteChanged(_ id: UUID) {
         guard let session = sessions[id] else { return }
         // An answer given at a quit was for the book as it was then. What the work that went on in it has made since is

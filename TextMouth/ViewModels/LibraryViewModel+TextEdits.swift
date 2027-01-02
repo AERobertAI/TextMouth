@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 // MARK: - Edited Text (FR05)
 
@@ -22,8 +23,16 @@ extension LibraryViewModel {
         case .document(let content):
             bookUpdates.textReplaced(bookID: edit.committed.id, with: content, movedPlaces: edit.movedPlaces)
         case .transcript(let text):
-            bookUpdates.transcriptReplaced(bookID: edit.committed.id, with: text)
+            transcriptWasReplaced(bookID: edit.committed.id, with: text)
         }
+    }
+
+    /// The listener gave the audiobook `bookID` the transcript `text`, or took its
+    /// transcript away: the book's readers show that as the book plays on, and
+    /// it counts as work on the book (`workKept`).
+    func transcriptWasReplaced(bookID: UUID, with text: TranscriptText?) {
+        bookUpdates.transcriptReplaced(bookID: bookID, with: text)
+        workKept(bookID)
     }
 
     // MARK: What Redo Text Extraction Replaces

@@ -28,6 +28,7 @@ extension LibraryViewModel {
         applyAnalysisSummaries([ContentAnalysisSummary(committed: edit.committed, movedPlaces: edit.movedPlaces)])
         setRowTitleAndAuthor(of: edit.committed.id, title: edit.title, author: edit.author, details: edit.details)
         bookUpdates.tracksRearranged(bookID: edit.committed.id, by: edit)
+        workKept(edit.committed.id)
     }
 
     // MARK: Hand Edits Made Before Manifests Took Them, Kept Once

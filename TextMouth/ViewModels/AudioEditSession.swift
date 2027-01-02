@@ -29,6 +29,8 @@ final class AudioEditSession: ObservableObject {
     /// The file's edit list, as edits.json holds it.
     @Published private(set) var list: AudioEditList {
         didSet {
+            // Each edit, undo and save changes it, and each marker kept.
+            if list != oldValue { library?.workKept(bookID) }
             // A change of audio brings its own markers, including any
             // another device added or removed while this editor was open.
             guard !isKeepingMarkers, list.markers != storedMarkers else { return }
@@ -420,6 +422,7 @@ final class AudioEditSession: ObservableObject {
         guard let library else { throw AudioEditError.bookNotInLibrary }
         try await library.setAudioOriginalPolicy(policy, forBook: bookID)
         policyOverride = policy
+        library.workKept(bookID)
     }
 
     // MARK: Markers

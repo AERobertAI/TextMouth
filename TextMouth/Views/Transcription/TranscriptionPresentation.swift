@@ -337,7 +337,7 @@ final class TranscriptionPresenter: ObservableObject {
             return
         }
         services.transcribedBooks.record(book.id, isTranscribed: false)
-        library.bookUpdates.transcriptReplaced(bookID: book.id, with: nil)
+        library.transcriptWasReplaced(bookID: book.id, with: nil)
         if let incomplete {
             notice = TranscriptionNotice(
                 title: TranscriptionWording.deleteNoticeTitle,
@@ -599,7 +599,7 @@ final class TranscriptionPresenter: ObservableObject {
             return
         }
         services.transcribedBooks.record(book.id, isTranscribed: true)
-        library.bookUpdates.transcriptReplaced(bookID: book.id, with: installation.text)
+        library.transcriptWasReplaced(bookID: book.id, with: installation.text)
         // The sentences the transcript holds; those of a file longer than 100
         // hours past its hundredth hour are left out, and told as passages
         // left out (`OutsideTranscript.withinTheLimitOfAFile(_:)`).

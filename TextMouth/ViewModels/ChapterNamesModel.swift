@@ -168,7 +168,10 @@ final class ChapterNamesModel: ObservableObject {
         }
         switch result {
         case .success(let saved):
-            if let saved { library.publishConvertedTracks(saved.edit) }
+            if let saved {
+                library.publishConvertedTracks(saved.edit)
+                library.workKept(book.id)
+            }
             // A newer name wins. Count only the names actually written,
             // and say the original names are back only if all were restored.
             if var naming {

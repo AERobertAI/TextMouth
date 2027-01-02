@@ -243,6 +243,7 @@ extension LibraryViewModel {
                     return try PictureDescriptionStore.writeDescribed(record, since: existing, for: current, after: previous)
                 }
             }
+            self.workKept(book.id)
         }
         describer.checkpoint = save
         let outcome: PictureDescriber.Outcome

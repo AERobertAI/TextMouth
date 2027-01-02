@@ -446,7 +446,7 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
             let result = try await OffMainWork.runThrowing {
                 try TranscriptStore.cleanUp(book, expecting: expected, with: ruleSet, from: source)
             }
-            library.bookUpdates.transcriptReplaced(bookID: book.id, with: result.installation.text)
+            library.transcriptWasReplaced(bookID: book.id, with: result.installation.text)
             finish(saying: TranscriptCleanupWording.applied(bookTitle: book.title, corrections: result.corrections))
         } catch {
             if wasEditing { await services.resumeTextEdit(book) }
@@ -472,7 +472,7 @@ final class TranscriptCleanupSheetModel: ObservableObject, Identifiable {
             let installation = try await OffMainWork.runThrowing {
                 try TranscriptStore.undoCleanup(of: book, expecting: expected)
             }
-            library.bookUpdates.transcriptReplaced(bookID: book.id, with: installation.text)
+            library.transcriptWasReplaced(bookID: book.id, with: installation.text)
             finish(saying: TranscriptCleanupWording.undone(bookTitle: book.title))
         } catch {
             if wasEditing { await services.resumeTextEdit(book) }

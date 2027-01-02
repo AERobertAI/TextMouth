@@ -469,6 +469,10 @@ final class LibraryViewModel: ObservableObject {
     var readerOpener: @MainActor (UUID) -> Void = { bookID in
         NotificationCenter.default.post(name: .openBookWindow, object: bookID)
     }
+    /// Hears that the listener's work was kept in the book named where its row shows nothing of it, as in a transcript, in
+    /// described pictures or in edited audio. The registry of the open temporary books sets it for theirs, since a changed
+    /// one is asked about before it goes (`TemporaryBookSessions.noteChanged(_:)`, FR131).
+    var workKept: @MainActor (UUID) -> Void = { _ in }
     /// Shows the changed temporary books that came back as the app started (FR131), by their IDs. Nil opens a reader
     /// for each, as the Mac does; the iPhone's session asks about each instead, since it shows one reader.
     var temporaryBookReturner: (@MainActor ([UUID]) -> Void)?

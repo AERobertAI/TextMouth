@@ -632,6 +632,7 @@ extension LibraryViewModel {
             row.webSource = source
             if let checksum { row.md5Hash = checksum }
         }
+        workKept(book.id)
         return updated(book, adding: clauses)
     }
 
