@@ -147,8 +147,10 @@ enum LibraryPersistenceService {
         }
     }
     /// Each book's record waiting for its debounced write, with the number of
-    /// its save, so that only the latest save's debounce writes. Confined to
-    /// bookInfoSaveQueue.
+    /// its save, so that only the latest save's debounce writes. A record
+    /// whose write failed with a new index waits here too, as number 0, which
+    /// no debounce has, until something else writes the book (B510). Confined
+    /// to bookInfoSaveQueue.
     nonisolated(unsafe) private static var pendingBookInfos: [UUID: (book: Book, contentIndex: BookContentIndex?, save: UInt)] = [:]
     /// The number of the latest save of any book's record. One count for all
     /// books, so nothing of a save outlasts it (FU160). Confined to
@@ -1275,7 +1277,9 @@ enum LibraryPersistenceService {
 
     private static func enqueueBookInfoSave(book: Book, contentIndex: BookContentIndex?) {
         bookInfoSaveQueue.async {
-            let retainedIndex = contentIndex ?? pendingBookInfos[book.id]?.contentIndex
+            // An index that waits goes with the newer row, unless a sync has given that another file.
+            let waiting = pendingBookInfos[book.id].flatMap { $0.book.md5Hash == book.md5Hash && $0.book.format == book.format ? $0 : nil }
+            let retainedIndex = contentIndex ?? waiting?.contentIndex
             latestBookInfoSave &+= 1
             let save = latestBookInfoSave
             pendingBookInfos[book.id] = (book, retainedIndex, save)
@@ -1292,8 +1296,9 @@ enum LibraryPersistenceService {
     /// do, and reports the outcome to the failure center without holding up
     /// the queue (TODO S09). A record written settles any earlier failure of
     /// the book; a failure is reported with the book's title, the record's
-    /// path, and a retry of this same write. A package retired by Remove
-    /// from Library Only is skipped quietly, as `writeBookInfo` decides.
+    /// path, and a retry of this same write, and a new index waits for the
+    /// book's next save. A package retired by Remove from Library Only is
+    /// skipped quietly, as `writeBookInfo` decides.
     ///
     /// A write that fails because the book's package is gone, while the
     /// library folder is still there, is dropped with one debug log line
@@ -1323,12 +1328,14 @@ enum LibraryPersistenceService {
                 return
             }
             if holdsMergedPlace(book) { unwrittenMerges[book.id.uuidString] = ReadingPosition.savedSecond(of: book.readingPosition) }
+            // The next save has no index of its own, and would settle this failure without this one (B510).
+            if let contentIndex { pendingBookInfos[book.id] = (book, contentIndex, 0) }
             failureCenter.recordFailure(
                 .bookRecord(bookID: book.id, title: book.title),
                 path: TextMouthPaths.bookInfoPath(in: book.tmbDirectory).path,
                 error: error
             ) { failureID in
-                retryBookInfoWrite(book, contentIndex: contentIndex, failureID: failureID)
+                retryBookInfoWrite(book, failureID: failureID)
             }
             // The record did not take the book's state, so library.json
             // takes it now rather than at a checkpoint's deadline (PERF15).
@@ -1365,9 +1372,9 @@ enum LibraryPersistenceService {
         if unwrittenMerges[id.uuidString] != nil { unwrittenMerges[id.uuidString] = nil }
     }
 
-    /// Forgets the marks of this session, as a quit does. Tests use it to stand for a new launch.
+    /// Forgets the marks of this session and the records that wait, as a quit does. Tests use it to stand for a new launch.
     static func _forgetMergesForTesting() {
-        bookInfoSaveQueue.sync { mergedBookIDs = [] }
+        bookInfoSaveQueue.sync { (mergedBookIDs, pendingBookInfos) = ([], [:]) }
     }
 
     /// Tells the library model when a write failed because a custom data
@@ -1387,13 +1394,10 @@ enum LibraryPersistenceService {
     /// written when a later write of the book has settled that failure
     /// meanwhile, and a newer row that waits for its debounce is written in
     /// place of `book`: a merge's mark is that row's, and an older one would
-    /// use it up (B433). A book whose package has moved or left the library
-    /// since has no record left to write there, so its failure is withdrawn.
-    private static func retryBookInfoWrite(
-        _ book: Book,
-        contentIndex: BookContentIndex?,
-        failureID: PersistenceFailure.ID
-    ) {
+    /// use it up (B433). An index that waits is written too. A book whose
+    /// package has moved or left the library since has no record left to
+    /// write there, so its failure is withdrawn.
+    private static func retryBookInfoWrite(_ book: Book, failureID: PersistenceFailure.ID) {
         bookInfoSaveQueue.sync {
             guard failureCenter.isOutstanding(failureID) else { return }
             let waiting = pendingBookInfos.removeValue(forKey: book.id)
@@ -1402,7 +1406,7 @@ enum LibraryPersistenceService {
                 failureCenter.withdraw(.book(book.id))
                 return
             }
-            writeQueuedBookInfo(newest, contentIndex: waiting?.contentIndex ?? contentIndex)
+            writeQueuedBookInfo(newest, contentIndex: waiting?.contentIndex)
         }
     }
 

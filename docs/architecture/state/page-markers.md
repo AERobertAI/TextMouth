@@ -139,7 +139,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   That changes the text of HTML books and of no EPUB.
   [Braille](imports-braille.md#the-reader-version) is at "1.6.2", pictures and comics at "1.1.0", [PDF](#checking-a-printed-pdf) at "1.1.1", DAISY at "1.0.7", and KFX at "1.0.1".
   Plain text at "1.1.1" reads a "1.1.0" book again only if a line could be a numbered Chinese, Japanese or Korean chapter heading (`PlainTextParser.hasNumberedChapter(in:)`).
-  DOCX is at "1.6.3", RTFD at "1.5.1", RTF and WordML at "1.4.1", ODT at "1.3.2", and DOC at "1.4.2", which reads a "1.4.1" book again only for a numbered list in its text (B378).
+  DOCX is at "1.6.3", RTFD at "1.5.1", RTF and WordML at "1.4.1", ODT at "1.3.3" (B506, which reads only a document whose table hides something), and DOC at "1.4.2", which reads a "1.4.1" book again only for a numbered list in its text (B378).
   Only a picture description ending in a known localized Office note needs the source for FU118, also in slide decks and iWork books.
   Slide decks are at "1.1.2"; "1.1.1" (FU127) needs the file only of a legacy PowerPoint deck with bullets in its stored text, for the automatic numbers of its lists.
   The preceding RTF, RTFD and ODT versions keep links, tables and list numbers (FR125), so each earlier book is read again once.

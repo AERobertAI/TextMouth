@@ -1627,14 +1627,15 @@ final class PagesUpgradeTests: XCTestCase {
             $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "Picture: $1", options: .regularExpression)
                 .replacingOccurrences(of: "Speaker notes:\\s+", with: "Notes: ", options: .regularExpression)
         }
-        let stock = odsRow(odsCell("Cut length"))
+        // A place follows its words for certain where four or more in a row are as before; in a text of six words it would be guessed.
+        let stock = odsRow(odsCell("Cut length of every board"))
             + #"<table:table-row-group table:display="false">"# + odsRow(odsCell("Cost")) + "</table:table-row-group>"
-            + odsRow(odsCell("Finished length"))
+            + odsRow(odsCell("Finished length of every board"))
         let outline = try makeODSPackage(content: odsContentXML(odsTable("Stock", stock)))
         let letter = try makeODT(body: """
-            <text:h text:outline-level="1">Stock</text:h><text:p>Cut length</text:p>\
+            <text:h text:outline-level="1">Stock</text:h><text:p>Cut length of every board</text:p>\
             <table:table><table:table-row table:visibility="collapse"><table:table-cell><text:p>Cost</text:p></table:table-cell></table:table-row>\
-            </table:table><text:p>Finished length</text:p>
+            </table:table><text:p>Finished length of every board</text:p>
             """)
         /// What the earlier readers wrote of the hidden row.
         let earlierCost: @Sendable (String) -> String = { $0.replacingOccurrences(of: "Finished length", with: "Cost\n\nFinished length") }

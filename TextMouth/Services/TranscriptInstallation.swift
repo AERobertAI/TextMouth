@@ -57,6 +57,9 @@ extension TranscriptStore {
     /// - Parameter reviewed: A listener's command may replace only this
     ///   revision. For a first transcript pass .missing. Other writers have
     ///   their own checks, such as a podcast's keepingExisting below.
+    /// - Parameter fillsEmptyPlace: Whether a book that has no transcript any
+    ///   more takes this one. A conversion's only follows the one the book
+    ///   has, so what the listener deleted meanwhile stays deleted (B509).
     /// - Parameter keepingExisting: Keeps a transcript the book has already:
     ///   when its package holds a transcript.json, on this Mac or only in
     ///   iCloud (`hasTranscript(of:)`, a look that never downloads), nothing
@@ -92,6 +95,7 @@ extension TranscriptStore {
         _ transcript: Transcript,
         for book: Book,
         reviewed: Revision? = nil,
+        fillsEmptyPlace: Bool = true,
         keepingExisting: Bool = false,
         givingWayToAnUntouchedPodcastTranscript: Bool = false,
         hasher: FingerprintHasher = .md5,
@@ -150,6 +154,7 @@ extension TranscriptStore {
             let earlier = transcriptBefore.keptFile
             // installText below checks these same bytes during the exchange.
             try reviewed?.requireUnchanged(earlier?.bytes)
+            guard fillsEmptyPlace || earlier != nil else { throw OutsideTranscriptError.changedMeanwhile }
             if keepingExisting, let earlier,
                !(givingWayToAnUntouchedPodcastTranscript
                  && holdsUntouchedPodcastTranscript(in: book.tmbDirectory, using: { _ in earlier.bytes })) {

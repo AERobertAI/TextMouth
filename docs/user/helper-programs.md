@@ -21,9 +21,10 @@ When you leave TextMouth on the iPhone, a conversion that Play asked for can go 
 Any other pauses after a moment and goes on when you return.
 
 Bookmarks and positions stay where they were.
+So does the transcript, with whatever was edited, cleaned up, transcribed or synced meanwhile.
 A book needs room for its converted copy plus TextMouth's one-gigabyte reserve; one that doesn't fit waits, and an alert says how much space it needs.
 A book whose files are only in the cloud waits until they are on this device.
-When part of a file's sound can't be decoded, an alert says so in [the import's words](reads-audiobooks.md#sound-that-is-damaged-or-too-large), and the book keeps that original file, except in a feed's episode.
+When part of a file's sound can't be decoded, or it has more than 4,096 chapters, an alert says so in [the import's words](reads-audiobooks.md#sound-that-is-damaged-or-too-large), and the book keeps that original file, except in a feed's episode.
 Any other original goes once the converted file is safely on the disk and the library names it, unless Keep originals of converted audio is on in the Storage tab of Settings.
 An original that changed while it was being converted stays, and the book is converted once more.
 If TextMouth stops in the middle of a conversion, as when the Mac loses power, the next launch clears up.
