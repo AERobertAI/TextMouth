@@ -287,8 +287,8 @@ package struct RTFInterpreter {
     /// Whether `token` may be the last of a whole document although its groups
     /// are still open: the end of a group, or of a paragraph or what holds it.
     /// Some programs leave out the last brace, or one before it. A file that
-    /// broke off ends so only by chance: 1 or 2 in a hundred cuts of the sample
-    /// documents do (B505).
+    /// broke off ends so only by chance: about 4 in a hundred cuts of the
+    /// sample documents do, and up to 16 in a very short one (B505).
     private static func mayEndDocument(_ token: RTFToken?) -> Bool {
         switch token {
         case .groupEnd: true
