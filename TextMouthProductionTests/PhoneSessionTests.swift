@@ -2170,7 +2170,8 @@ final class PhoneSessionTests: XCTestCase {
         autoreleasepool {
             let session = PhoneSession(
                 library: world.library, settings: world.settings, soundEffects: makeSounds(),
-                notificationCenter: world.notifications, preferences: makeSandboxedPreferences("PhoneReadersModel")
+                notificationCenter: world.notifications, preferences: makeSandboxedPreferences("PhoneReadersModel"),
+                makeReader: { world.openReader(for: $0) }
             )
             model = PhoneReaderModel.attached(to: session)
             XCTAssertNotNil(model)
