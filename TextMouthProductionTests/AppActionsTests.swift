@@ -382,6 +382,29 @@ final class AppActionsTests: XCTestCase {
         await waitFor("the page is imported", timeout: 60) { shelf.library.books.count == 1 }
     }
 
+    /// A shortcut that is stopped while it fetches adds no book after all.
+    func testStoppingTheShortcutStopsTheFetch() async throws {
+        let shelf = shelve([])
+        let server = FeedStubServer()
+        let network = makeNetwork(of: server)
+        let gate = WorkGate()
+        gate.arm()
+        var page = StubResponse(headers: ["Content-Type": "text/html"], body: Data(WebTestPages.article().utf8))
+        page.answerGate = gate
+        server.serve("/tide", page)
+        let sheet = try await AppActions.addFromURLSheet(for: server.url("/tide"), network: network)
+        let action = Task { await refusal { _ = try await AppActions.pressAdd(in: sheet) } }
+        await waitFor("the server is asked") { gate.wasReached }
+
+        action.cancel()
+        await waitFor("the fetch stops") { !sheet.isWorking }
+        gate.release()
+        let words = await action.value
+        XCTAssertEqual(words, "CancellationError()")
+        XCTAssertFalse(sheet.isAdded)
+        XCTAssertTrue(shelf.library.books.isEmpty)
+    }
+
     // MARK: - Set Sleep Timer
 
     /// Sets a sleep timer of `minutes` as the system does, and returns what the

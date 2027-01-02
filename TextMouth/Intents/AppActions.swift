@@ -239,9 +239,11 @@ enum AppActions {
     }
 
     /// Presses Add in `sheet`. Once the file is fetched and the library has it
-    /// to import, returns what the iPhone says as an import begins.
+    /// to import, returns what the iPhone says as an import begins. Stopping
+    /// the shortcut meanwhile stops the fetch, as the sheet's Cancel does.
     static func pressAdd(in sheet: AddFromURLModel) async throws -> String {
-        await sheet.add()?.value
+        let fetch = sheet.add()
+        await withTaskCancellationHandler { await fetch?.value } onCancel: { fetch?.cancel() }
         guard sheet.isAdded, let url = sheet.url, let words = ImportProgressWording.importing([FeedHost.of(url)]) else {
             throw sheet.failureMessage.map(ActionRefusal.init(words:)) ?? CancellationError()
         }
