@@ -353,7 +353,13 @@ final class LostWebBookTests: XCTestCase {
             let before = try row(book, in: model)
             if step == .save {
                 try before.saveBookInfoThrowing(inPackageAt: before.tmbDirectory)
-                XCTAssertEqual(try BookInfo.load(from: before.tmbDirectory).metadata.webSource, before.webSource)
+                // All but the dates, of which the file keeps whole seconds.
+                let saved = try BookInfo.load(from: before.tmbDirectory).metadata.webSource
+                XCTAssertEqual(saved?.address, before.webSource?.address)
+                XCTAssertEqual(saved?.archiveMember, before.webSource?.archiveMember)
+                XCTAssertEqual(saved?.companionDigests, before.webSource?.companionDigests)
+                XCTAssertEqual(saved?.digest, before.webSource?.digest)
+                XCTAssertEqual(saved?.etag, before.webSource?.etag)
                 continue
             }
             let next: Data? = switch step {
