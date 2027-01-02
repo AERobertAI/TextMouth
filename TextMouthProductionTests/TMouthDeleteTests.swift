@@ -1,4 +1,3 @@
-import TextMouthBase
 import XCTest
 @testable import TextMouth
 
@@ -11,13 +10,7 @@ import XCTest
 /// Nothing looks for the real TextMouth, and nothing reaches the real Trash.
 @MainActor
 final class TMouthDeleteTests: XCTestCase {
-    /// What one run of the command gave.
-    private struct Result: Equatable {
-        var status: Int32 = 0
-        var output = ""
-        var errors = ""
-        var questions: [String] = []
-    }
+    private typealias Result = TMouthRun
 
     /// Where the stand-in listens, a new folder for each test.
     private var folder = FileManager.default.temporaryDirectory
@@ -244,14 +237,11 @@ final class TMouthDeleteTests: XCTestCase {
         let packaged = try ["Kegs", "Crates", "Barrels", "Sacks"].map { try makePackagedBook($0) }
         model.library = Library(books: packaged)
         answer = { request, command in
-            // Only a command reads without writing, not the app it asks.
-            TextMouthRuntime.$isTerminalCommand.withValue(false) {
-                model.answer(request, trash: { url in
-                    let place = bin.appendingPathComponent(url.lastPathComponent)
-                    try FileManager.default.moveItem(at: url, to: place)
-                    return place
-                }, isWanted: { command.isOpen })
-            }
+            model.answer(request, trash: { url in
+                let place = bin.appendingPathComponent(url.lastPathComponent)
+                try FileManager.default.moveItem(at: url, to: place)
+                return place
+            }, isWanted: { command.isOpen })
         }
         let isThere = { packaged.map { FileManager.default.fileExists(atPath: $0.filePath) } }
 
@@ -334,40 +324,10 @@ final class TMouthDeleteTests: XCTestCase {
     /// - Parameter lines: What the listener types at each question; nil
     ///   where there is no terminal.
     private func call(_ arguments: [String], typing lines: [String?]? = nil) throws -> Result {
-        let listener = try XCTUnwrap(AppChannelListener(in: folder) { [self] request, command in
+        try runTMouth(["delete"] + arguments, listeningIn: folder, typing: lines) { [self] request, command in
             requests.append(request)
             return answer(request, command) ?? standIn(request)
-        })
-        defer { listener.stop() }
-        var result = Result()
-        var command = TMouth(
-            output: { result.output += String(decoding: $0, as: UTF8.self) }, diagnostic: { result.errors += $0 }, input: nil
-        )
-        command.ask = lines.map { lines in
-            var left = lines
-            return { question in
-                result.questions.append(question)
-                return left.isEmpty ? nil : left.removeFirst()
-            }
         }
-        let caller = AppCaller()
-        caller.folder = folder
-        caller.presence = { .open }
-        caller.openApp = { _ in XCTFail("opened TextMouth") }
-        // On a busy Mac no "Waiting for TextMouth." gets among the lines to
-        // compare. After half a minute the wait is over all the same.
-        let start = ProcessInfo.processInfo.systemUptime
-        caller.clock = { ProcessInfo.processInfo.systemUptime - start < 30 ? 0 : AppCaller.patience }
-        // Both sides share this process, so a wait gives the app its turn.
-        caller.pause = { [self] in spinMainRunLoop(for: 0.01) }
-        caller.hasAnswer = { [self] app in
-            spinMainRunLoop(for: 0.005)
-            return app.isReady(within: 0)
-        }
-        command.caller = { caller }
-        let status = command.run(["delete"] + arguments)
-        result.status = status
-        return result
     }
 
     /// Types `text` at the terminal whose other end is `master` once it shows

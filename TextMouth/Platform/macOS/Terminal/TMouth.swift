@@ -13,8 +13,13 @@ struct TMouth {
     var jsonInArray = false
     /// Asks a question and returns the line typed. Nil: nobody can answer.
     var ask: ((String) -> String?)? = TMouth.terminalQuestion()
+    /// Whether somebody reads the diagnostics as they come.
+    var isWatched = isatty(STDERR_FILENO) == 1
     /// What reaches the TextMouth that runs.
     var caller: @MainActor () -> AppCaller = { AppCaller() }
+
+    /// The status of a command that Control-C ended.
+    static let interrupted: Int32 = 128 + SIGINT
 
     /// Keep every command read-only towards preferences, the saved
     /// library and import caches, including calls made by file readers.
@@ -40,6 +45,7 @@ struct TMouth {
                 return 0
             }
             if request.command == "delete" { return try delete(request) }
+            if request.command == "import" { return try TMouthImport(self, request).run(request.words) }
             let files = try request.files()
             let run: (TMouth, Input) throws -> Void
             switch request.command {
@@ -136,6 +142,9 @@ struct TMouth {
         }
         try entry("feed", TMouthWording.feed, "\(file) [--json]") // l10n: no (shell syntax)
         try entry("delete", TMouthWording.delete, "BOOK ... [--force | --keep-files] [--yes] [--json]") // l10n: no (shell syntax)
+        let answers = all ? "" : ImportChoice.pairs.map { "[" + $0.map(\.option).joined(separator: " | ") + "] " }.joined()
+        try entry("import", TMouthWording.importFiles, "FILE ... [--folder NAME] \(answers)[--json]") // l10n: no (shell syntax)
+        if request.command == "import" { try TMouthWording.importOptions.forEach(line) }
         if ["read", "info", "convert"].contains(request.command) { try line("- [--from txt|md|html]") } // l10n: no (shell syntax)
         if !all { try line(request.flagNames) }
     }
@@ -214,8 +223,11 @@ struct TMouth {
             "read": ["--chapter", "--headings", "--from"], "info": ["--json", "--from"], "feed": ["--json"],
             "list": libraryFlags, "search": libraryFlags, "convert": ["--to", "--out", "--force", "--from"],
             "archive": ["--json", "--out"], "archive list": ["--json"], "archive extract": ["--out"], // l10n: no (shell syntax)
-            "delete": ["--force", "--keep-files", "--yes", "--json"]
+            "delete": ["--force", "--keep-files", "--yes", "--json"],
+            "import": ["--folder"] + ImportChoice.allCases.map(\.option) + ["--json"]
         ]
+        /// The running app does these, in its own library alone.
+        private static let ofTheApp: Set = ["delete", "import"]
         private let allowed: [String]
 
         /// Keep each short form beside its long form in a stable order.
@@ -289,8 +301,7 @@ struct TMouth {
             self.options = options
             let topic = command == "archive" ? "archive " + (self.words.first ?? "") : command // l10n: no (shell syntax)
             let local = Self.commands[topic] ?? Self.commands[command] ?? []
-            // A removal is the running app's, in its own library alone.
-            allowed = local + (command == "delete" ? [] : ["--data-dir"]) + ["--help"] + (words.isEmpty ? ["--version"] : [])
+            allowed = local + (Self.ofTheApp.contains(command) ? [] : ["--data-dir"]) + ["--help"] + (words.isEmpty ? ["--version"] : [])
             if let bad = flags.first(where: { !allowed.contains($0.name) }) {
                 let flag = String(TMouth.field(bad.typed).prefix { !$0.isWhitespace })
                 throw Failure(message: TMouthWording.unknownOption(flag, choices: flagNames), status: 2)

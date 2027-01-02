@@ -87,3 +87,37 @@ extension TMouth {
         }
     }
 }
+
+/// Control-C, for a command that first has the app end what it does for it.
+/// Only the first press is caught. The next ends the command at once.
+enum TerminalInterrupt {
+    /// Whether it was pressed since this was first asked.
+    static var hasCome: Bool {
+        guard isCaught else { return false }
+        var entry = pollfd(fd: bell.read, events: Int16(POLLIN), revents: 0)
+        return poll(&entry, 1, 0) > 0
+    }
+
+    /// The handler of a signal may do little more than write a byte, and it
+    /// writes it here.
+    private static let bell: (read: Int32, write: Int32) = {
+        var ends: [Int32] = [-1, -1]
+        return pipe(&ends) == 0 ? (ends[0], ends[1]) : (-1, -1)
+    }()
+
+    /// Sets the handler. `SA_RESTART` is missing, so that a wait for a typed
+    /// line ends too.
+    private static let isCaught: Bool = {
+        // The handler finds the pipe made.
+        guard bell.write >= 0 else { return false }
+        var action = sigaction()
+        action.__sigaction_u.__sa_handler = { _ in
+            let error = errno
+            var byte: UInt8 = 0
+            _ = write(bell.write, &byte, 1)
+            errno = error
+        }
+        action.sa_flags = SA_RESETHAND
+        return sigaction(SIGINT, &action, nil) == 0
+    }()
+}

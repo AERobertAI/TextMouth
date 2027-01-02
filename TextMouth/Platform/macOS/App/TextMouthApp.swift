@@ -30,7 +30,10 @@ enum TextMouthEntry {
             exit(command.report(error)) // quit-ok: the tmouth command's own status, no app runs
         }
         LaunchSeams.installReaders()
-        exit(command.run(Array(CommandLine.arguments.dropFirst()))) // quit-ok: the tmouth command's own status, no app runs
+        let status = command.run(Array(CommandLine.arguments.dropFirst()))
+        // A loop in the shell ends only if Control-C ended its command.
+        if status == TMouth.interrupted { raise(SIGINT) }
+        exit(status) // quit-ok: the tmouth command's own status, no app runs
     }
 
     /// Match the last path component byte for byte, without decoding argv.

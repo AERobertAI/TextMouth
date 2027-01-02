@@ -174,6 +174,46 @@ final class TerminalImportTests: XCTestCase {
         XCTAssertEqual(try savedIDs(), model.library.books.map(\.id))
     }
 
+    /// The whole way, from what is typed to the book in the library: two files,
+    /// the same once more in a pipe and with an answer, and a name that isn't
+    /// there.
+    func testTheCommandAndTheAppTogether() throws {
+        let files = try ["Crates", "Barrels"].map(text)
+        let before = try files.map { try Data(contentsOf: $0) }
+        /// Runs the command for `files`.
+        func run(_ options: [String] = [], typing lines: [String?]? = nil) throws -> TMouthRun {
+            let arguments = ["import", "--folder", shelf.fullPath.uppercased() + "/"] + options + files.map(\.path)
+            let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+            return try runTMouth(arguments, listeningIn: folder, typing: lines) { [model] request, command in
+                model.answer(request, of: command)
+            }
+        }
+        let first = try run()
+        let ids = model.library.books.map(\.id.uuidString)
+        XCTAssertEqual(ids.count, 2)
+        XCTAssertEqual(model.library.books.map(\.folderPath), [shelf.fullPath, shelf.fullPath])
+        XCTAssertEqual(first.output, zip(["Crates", "Barrels"], ids).map { "Added “\($0)”.\n\($1)\n" }.joined())
+        XCTAssertEqual(first.status, 0, first.errors)
+        XCTAssertEqual(first.errors, "")
+
+        XCTAssertEqual(try run(), TMouthRun(status: 1, errors: zip(["Crates", "Barrels"], ids)
+            .map { "“\($0).txt” is already in your library, as “\($0)”.\n\($1)\n" }.joined()
+            + "For a book that is in the library already, add --keep-both or --replace.\n"))
+        XCTAssertEqual(model.library.books.map(\.id.uuidString), ids)
+
+        let asked = try run(typing: ["r\n", "\n"])
+        XCTAssertEqual(asked.status, 1)
+        XCTAssertEqual(asked.output, "Replaced “Crates”.\n\(ids.first ?? "")\n")
+        XCTAssertEqual(asked.questions.count, 2)
+        XCTAssertEqual(Set(model.library.books.map(\.id.uuidString)), Set(ids))
+
+        let both = try run(["--keep-both"])
+        XCTAssertEqual(both.status, 0, both.errors)
+        XCTAssertEqual(model.library.books.count, 4)
+        XCTAssertEqual(try files.map { try Data(contentsOf: $0) }, before)
+        assertOnlyListedPackages()
+    }
+
     // MARK: - Several Books in One
 
     /// An archive brings the books that are new, and names the others. An

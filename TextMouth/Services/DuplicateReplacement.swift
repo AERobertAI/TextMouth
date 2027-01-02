@@ -233,11 +233,13 @@ enum DuplicateReplacement {
     /// titled `title` and the old copy's text was kept beside the new text,
     /// with where it is, as a re-read in another encoding says it too.
     static func keptTextAnnouncement(title: String) -> String {
-        SentenceWording.joined([
-            // Translators: First sentence announced after Replace Existing keeps old text. %@: book title. Followed by where old text is kept.
-            InterfaceText.line("duplicateReplacement.keptTextAnnouncement", "Replaced “\(title)”."),
-            KeptCopyWording.kept,
-        ])
+        SentenceWording.joined([replaced(title: title), KeptCopyWording.kept])
+    }
+
+    /// That the new copy took the place of the book titled `title`.
+    static func replaced(title: String) -> String {
+        // Translators: Said after Replace Existing. %@: book title. Where the old text is kept can follow.
+        InterfaceText.line("duplicateReplacement.keptTextAnnouncement", "Replaced “\(title)”.")
     }
 
     /// What the library's alert says when the package of the copy titled

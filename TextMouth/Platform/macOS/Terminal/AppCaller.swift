@@ -25,6 +25,8 @@ final class AppCaller {
     var pause: @MainActor () -> Void = AppCaller.letTimePass
     /// Waits a moment for an answer, and tells whether one can be read.
     var hasAnswer: @MainActor (AppConnection) -> Bool = { $0.isReady(within: 0.1) }
+    /// Whether Control-C was pressed since this was first asked.
+    var isInterrupted: @MainActor () -> Bool = { TerminalInterrupt.hasCome }
 
     /// How long the listener waits without a word, and how long in all.
     static let silence: TimeInterval = 2
