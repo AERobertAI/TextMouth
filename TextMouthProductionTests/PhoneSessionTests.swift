@@ -2158,6 +2158,27 @@ final class PhoneSessionTests: XCTestCase {
         session.closeReader()
     }
 
+    // MARK: - The Model of Its Readers
+
+    /// A session has one model for its readers, which goes with it. Kept by
+    /// the session's address, it outlived the session and answered for the
+    /// next one made there, whose book it didn't know: now and then a test of
+    /// the iPhone's keys heard nothing.
+    func testTheReadersModelGoesWithItsSession() throws {
+        let world = try makeIntegrationWorld("PhoneReadersModel")
+        weak var model: PhoneReaderModel?
+        autoreleasepool {
+            let session = PhoneSession(
+                library: world.library, settings: world.settings, soundEffects: makeSounds(),
+                notificationCenter: world.notifications, preferences: makeSandboxedPreferences("PhoneReadersModel")
+            )
+            model = PhoneReaderModel.attached(to: session)
+            XCTAssertNotNil(model)
+            XCTAssertTrue(model === PhoneReaderModel.attached(to: session), "Two screens of one session have two models")
+        }
+        XCTAssertTrue(eventually(within: 5) { model == nil }, "The model outlived its session")
+    }
+
     // MARK: - Support
 
     /// The seconds left on a timer `startTimer(in:)` starts.
