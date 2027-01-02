@@ -77,6 +77,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         let talk = SaveTalk()
         sessions.saveBooks(to: library)
         sessions.dialogs = talk.dialogs
+        sessions.takesAlong = PhoneFileEditorDrafts.shared.takeDrafts(ofBook:from:)
         return (sessions, talk)
     }
 

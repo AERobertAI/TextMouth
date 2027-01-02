@@ -402,6 +402,24 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertEqual(ended, 1, "the conversion's hold outlived it")
     }
 
+    /// An edit that the iPhone's editor kept unsaved goes along as a temporary book becomes the library's (FR131). Nothing
+    /// but the app's start tells the registry of it.
+    func testAnUnsavedEditOfATemporaryBookGoesAlongIntoTheLibrary() async throws {
+        let parts = try makeParts("PhoneModelDrafts")
+        _ = makeModel(parts)
+        let home = try LibraryHome.temporary()
+        let drafts = PhoneFileEditorDrafts.shared, id = UUID(), text = PhoneFileEditorDocument.Kind.bookText(id)
+        addTeardownBlock {
+            drafts.remove(text, waiting: true)
+            home.remove()
+        }
+        XCTAssertNil(drafts.forHome(home).keepNow("Unsaved words.", openedDigest: "opened", for: text))
+
+        parts.session.temporaryBooks.takesAlong(id, home)
+        let draft = await drafts.draft(for: text)
+        XCTAssertEqual(draft, PhoneFileEditorDraft(text: "Unsaved words.", openedDigest: "opened"))
+    }
+
     // MARK: - Support
 
     /// What a model is made over.

@@ -70,6 +70,10 @@ final class TemporaryBookSessions {
     /// device awake, and on the iPhone what lets work go on behind the lock.
     var equip: @MainActor (LibraryViewModel) -> Void = { _ in }
 
+    /// Brings along what a device keeps beside a book, as the book leaves the home given for the library: on the iPhone an
+    /// edit its editors never saved.
+    var takesAlong: @MainActor (_ book: UUID, _ home: LibraryHome) -> Void = { _, _ in }
+
     /// What the setting for closing says now: config.json's, unless a test gives its own. No control of Settings
     /// changes it yet.
     var closing: @MainActor () -> TemporaryBookClosing = { ConfigService.shared.config.temporaryBookClosing }

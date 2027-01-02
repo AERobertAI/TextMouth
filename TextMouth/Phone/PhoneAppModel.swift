@@ -189,6 +189,7 @@ final class PhoneAppModel: ObservableObject {
         }
         equip(library)
         session.temporaryBooks.equip = equip
+        session.temporaryBooks.takesAlong = PhoneFileEditorDrafts.shared.takeDrafts(ofBook:from:)
         // Files from other apps go to the library once it has started. The
         // import slice replaces this with its holding and its copying: a file
         // opened in place is security-scoped, and must be copied in its scope.
