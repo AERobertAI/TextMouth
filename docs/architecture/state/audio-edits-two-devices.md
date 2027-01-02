@@ -9,8 +9,8 @@ Two Macs can have the editor open on one book of a shared data folder.
   If its edits aren't those the session knows (`AudioEditList.isUnchanged(since:)`; markers don't count), the command does nothing and throws `AudioEditError.editedElsewhere`.
   The session takes the other edits over (`takeOver`), and `onTakenOver` gives the editor the way there, so its cursor and selection stay at their sound.
   After a save there is no such way, and the selection is cleared.
-- Export, Copy, Punch In and a filter's preview change no list, but they read the book's file anew under the edits known here.
-  After a save elsewhere that is another file, so they look first too (`requireAudioAsHeard`, in the editor `isAudioAsHeard`).
+- Export, Copy, Punch In and a filter's preview change no list, so each looks by itself first (`AudioEditSession.requireAudioAsHeard`).
+  After a save on the other Mac they would otherwise read the new file as if this session's edits still belonged to it.
 - Save takes them over too (`catchUp`) and goes on, except in a book with sections, whose listener hears them first (DR30).
 - A save moves places from the file that the book's row names, through every save since (`AudioEditPlaces.Edition`), not only through its own.
 - `AudioEditedFile.wayBack` leads from the file to a list that has dropped one of its edits, as when a saved edit is undone and another made.
