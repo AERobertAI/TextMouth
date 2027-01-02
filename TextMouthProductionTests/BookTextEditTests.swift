@@ -1460,6 +1460,34 @@ final class BookTextEditTests: XCTestCase {
         XCTAssertTrue(taken, "the edit was not taken once the hold ended")
     }
 
+    /// A check that is still at work when its session ends, as when a new
+    /// copy takes the book's place, gives the library nothing: what it found
+    /// was in the old copy's files.
+    func testACheckThatOutlivesItsSessionChangesNothing() async throws {
+        let world = try makeIntegrationWorld("Edit Text Ended")
+        let book = try world.importBook(from: writeSource(named: "Harbour Pilots.md", Self.twoChapters))
+        let boundary = StorageBoundary(root: TextMouthPaths.root)
+        let editor = makeEditor(boundary: boundary)
+        defer { editor.endAll() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        await waitForChecks(of: editor.sessions)
+        let wordsBefore = world.library.bookByID(book.id)?.totalWordCount
+        let hold = try boundary.holdWork(for: .movingBooksBetweenFolders)
+        defer { hold.release() }
+
+        try Self.editedChapters.write(to: MarkdownCacheService.cacheURL(for: book), atomically: true, encoding: .utf8)
+        editor.editor.appBecameActive()
+        // The check has its session and waits for the hold.
+        try await Task.sleep(for: .milliseconds(300))
+        editor.editor.endBecauseBookWasReplaced(book.id, title: book.title)
+        hold.release()
+        await waitForChecks(of: editor.sessions)
+        // What a check found would reach the library a turn of the main actor later.
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(world.library.bookByID(book.id)?.totalWordCount, wordsBefore)
+        XCTAssertNil(world.library.bookByID(book.id)?.editedText)
+    }
+
     // MARK: - Edits Saved While TextMouth Was Closed
 
     /// content.md saved in an editor while TextMouth was closed, beside an

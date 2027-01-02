@@ -24,4 +24,36 @@ extension LibraryViewModel {
         else { return nil }
         return worded(RecentlyDeletedWording.busy)
     }
+
+    /// Stops what is about to copy `book` as a whole while something works on it.
+    /// - Throws: What works on it (`workInTheWay(of:namingBook:)`), in words for a dialog that names the book itself.
+    func checkNothingWorks(on book: Book) throws {
+        if let work = workInTheWay(of: book, namingBook: false) { throw LibraryEditFailure(message: work) }
+    }
+
+    // MARK: - Files open in another app
+
+    /// Takes what the listener saved for Edit Text or Edit Manifest of `book` and no check has found yet. The book's row has
+    /// it once this returns.
+    /// - Throws: `BookTextEditPending` while the text holds an edit that can't be taken.
+    func takePendingEdits(of book: Book) async throws {
+        let (texts, manifests, current) = (textEditSessions, BookManifestEditor.shared.sessions, bookByID(book.id) ?? book)
+        let text = await OffMainWork.run {
+            manifests.settlePendingEdit(of: current)
+            return texts.settlePendingEdit(of: current)
+        }
+        if case .hold(let pending) = text { throw pending }
+    }
+
+    /// Ends Edit Text and Edit Manifest of `book`, since a copy takes its place and the other app has the old files open.
+    /// - Returns: What the listener has to hear about it, a text for each of the two that was going on.
+    func endFileEdits(ofReplaced book: Book) -> [String] {
+        let manifests = BookManifestEditor.shared
+        let editsManifest = manifests.sessions.isEditing(book.id)
+        manifests.end(book.id)
+        return [
+            bookTextEditor().stopForNewCopy(of: book.id, title: book.title),
+            editsManifest ? BookManifestEditWording.stoppedBookReplaced(bookTitle: book.title) : nil,
+        ].compactMap { $0 }
+    }
 }

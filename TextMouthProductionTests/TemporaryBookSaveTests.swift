@@ -502,6 +502,111 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         sessions.endAll()
     }
 
+    // MARK: - While the book is worked on
+
+    /// What works on the book writes into the private copy, so a save waits for the listener to let it finish: it says what
+    /// it is before it asks or copies anything. Work that begins while the copy is made leaves no copy behind.
+    @MainActor
+    func testABookIsNotSavedWhileSomethingWorksOnIt() async throws {
+        let library = makeLibrary()
+        let (sessions, talk) = makeSessions(savingTo: library)
+        let source = try note()
+        library.library.books.append(try FileImportService.importFile(from: source, toFolder: shelf))
+        talk.keepsBoth = true
+        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: source)))
+        let own = try XCTUnwrap(sessions.library(ofBook: id))
+        let folder = try inLibraryFolder()
+
+        let activity = own.audioEditActivity
+        let editing = activity.lease(id)
+        var saved = await sessions.save(id)
+        XCTAssertFalse(saved)
+        XCTAssertEqual(talk.askedAbout, [], "a question was asked that no answer could help")
+        editing.end()
+
+        let begun = LockedValue<AudioEditActivity.Lease?>(nil)
+        library.importOperationQueue.stepObserver = { step, _ in
+            guard step == .copying else { return }
+            begun.value = activity.lease(id)
+        }
+        saved = await sessions.save(id)
+        library.importOperationQueue.stepObserver = nil
+        XCTAssertFalse(saved)
+        XCTAssertEqual(talk.reasons, [RecentlyDeletedWording.busy, RecentlyDeletedWording.busy])
+        XCTAssertNil(library.bookByID(id))
+        XCTAssertEqual(try inLibraryFolder(), folder)
+        XCTAssertTrue(sessions.holds(id))
+
+        begun.value?.end()
+        saved = await sessions.save(id)
+        XCTAssertTrue(saved, "\(talk.reasons)")
+        XCTAssertEqual(try packages(of: id).count, 1)
+    }
+
+    /// The listener has the book's text open in another app. What they save there while the library's copy is made is in the
+    /// copy that the library keeps, and VoiceOver says with the save that Edit Text has stopped, since the other app still
+    /// has the old file.
+    @MainActor
+    func testATextThatIsEditedDuringTheSaveComesAlong() async throws {
+        let library = makeLibrary()
+        let (sessions, talk) = makeSessions(savingTo: library)
+        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: note())))
+        let own = try XCTUnwrap(sessions.library(ofBook: id))
+        let book = try XCTUnwrap(own.bookByID(id))
+        let editor = EditorRecorder().textEditor(of: own.textEditSessions, preferences: makeSandboxedPreferences("Temporary Text"))
+        editor.files.temporaryBooks = sessions
+        own.bookTextEditor = { editor }
+        defer { editor.endAll() }
+        await editor.edit(book, choosingApp: false, in: own, from: nil)
+        XCTAssertTrue(own.textEditSessions.isEditing(id))
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+
+        let copies = LockedValue(0)
+        let file = MarkdownCacheService.cacheURL(for: book)
+        let text = "The night ferry waits for nobody."
+        library.importOperationQueue.stepObserver = { step, _ in
+            guard step == .copying else { return }
+            copies.value += 1
+            if copies.value == 1 { try Data(text.utf8).write(to: file, options: .atomic) }
+        }
+        let saved = await sessions.save(id)
+        XCTAssertTrue(saved, "\(talk.reasons)")
+        XCTAssertEqual(copies.value, 2)
+        let row = try XCTUnwrap(library.bookByID(id))
+        XCTAssertNotNil(try row.asStored().editedText)
+        XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), text)
+        XCTAssertFalse(try MarkdownCacheService.loadFromCache(for: row).chapters.isEmpty)
+        XCTAssertEqual(try packages(of: id).count, 1)
+        XCTAssertFalse(own.textEditSessions.isEditing(id))
+        XCTAssertEqual(announcements.messages.last, SentenceWording.joined([
+            TemporaryBookWording.saved, BookTextEditWording.stoppedBookReplaced(bookTitle: book.title),
+        ]))
+    }
+
+    /// Something writes into the package each time it is copied. No copy of a book that changes under the copy is kept, and
+    /// after the third the listener hears why.
+    @MainActor
+    func testABookThatKeepsChangingIsNotSaved() async throws {
+        let library = makeLibrary()
+        let (sessions, talk) = makeSessions(savingTo: library)
+        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: note())))
+        let text = MarkdownCacheService.cacheURL(for: try XCTUnwrap(sessions.library(ofBook: id)?.bookByID(id)))
+        let copies = LockedValue(0)
+        library.importOperationQueue.stepObserver = { step, _ in
+            guard step == .copying else { return }
+            copies.value += 1
+            // The same bytes, in a new file.
+            try Data(contentsOf: text).write(to: text, options: .atomic)
+        }
+        let saved = await sessions.save(id)
+        XCTAssertFalse(saved)
+        XCTAssertEqual(copies.value, 3)
+        XCTAssertEqual(talk.reasons, [TemporaryBookWording.changedWhileSaving])
+        XCTAssertEqual(try inLibraryFolder(), before)
+        XCTAssertTrue(sessions.holds(id))
+    }
+
     // MARK: - Quitting
 
     /// Save to Library as TextMouth quits: a save that fails says why, and TextMouth stays open with the book. The next

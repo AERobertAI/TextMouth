@@ -221,7 +221,10 @@ final class BookTextEditor: PackageFileEditor {
             baseline: baseline,
             report: { [weak self] bookID, found in
                 Task { @MainActor in
-                    self?.handle(found, for: bookID)
+                    // A check can end after its session. What it found in the
+                    // old files is not for the copy that took their place.
+                    guard let self, self.sessions.isEditing(bookID) else { return }
+                    self.handle(found, for: bookID)
                 }
             }
         ))
@@ -270,9 +273,16 @@ final class BookTextEditor: PackageFileEditor {
     /// into it would never be taken. Says nothing, and ends nothing, when the
     /// book had no session.
     func endBecauseBookWasReplaced(_ bookID: UUID, title: String) {
-        guard sessions.isEditing(bookID) || files.watchedBookIDs.contains(bookID) else { return }
-        files.announce(BookTextEditWording.stoppedBookReplaced(bookTitle: sessionTitles[bookID] ?? title))
-        end(bookID)
+        if let words = stopForNewCopy(of: bookID, title: title) { files.announce(words) }
+    }
+
+    /// Ends the session of the book `bookID` as `endBecauseBookWasReplaced(_:title:)`
+    /// does, for a caller that has more to say than that.
+    /// - Returns: What to say of it; nil when the book had no session.
+    func stopForNewCopy(of bookID: UUID, title: String) -> String? {
+        guard sessions.isEditing(bookID) || files.watchedBookIDs.contains(bookID) else { return nil }
+        defer { end(bookID) }
+        return BookTextEditWording.stoppedBookReplaced(bookTitle: sessionTitles[bookID] ?? title)
     }
 
     /// Ends the session of the book `bookID`: its watcher stops, and no

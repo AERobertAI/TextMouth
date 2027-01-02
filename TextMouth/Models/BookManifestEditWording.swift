@@ -99,6 +99,18 @@ enum BookManifestEditWording {
         InterfaceText.line("bookManifestEdit.notTaken", "Manifest not updated: \(problem) Fix it in your editor and save again; until then, \(bookTitle) keeps its headings.")
     }
 
+    /// Edit Manifest has ended because a copy took the book's place, as a
+    /// temporary book's does in the library (FR131): what is saved in the
+    /// old file from now on would never be taken. With what to do instead.
+    static func stoppedBookReplaced(bookTitle: String) -> String {
+        SentenceWording.joined([
+            // Translators: Edit Manifest stopped announcement (book replaced), sentence 1. %@: book title. Edit Manifest: menu item.
+            InterfaceText.line("bookManifestEdit.stoppedBookReplaced.since", "Edit Manifest has stopped for \(bookTitle), since a new copy replaced it."),
+            // Translators: Edit Manifest stopped announcement, sentence 2. Edit Manifest: menu item.
+            InterfaceText.line("bookManifestEdit.stoppedBookReplaced.choose", "Choose Edit Manifest again to edit the new copy's manifest."),
+        ])
+    }
+
     /// The book is not an audiobook of tracks, so it has no manifest to edit.
     static func noManifest(bookTitle: String) -> String {
         // Translators: Message when book has no manifest. %@: book title.

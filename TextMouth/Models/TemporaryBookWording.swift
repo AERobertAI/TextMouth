@@ -47,6 +47,12 @@ enum TemporaryBookWording {
         InterfaceText.line("temporaryBook.notSaved", "“\(title)” was not saved to the library.")
     }
 
+    /// Why a book was not saved that changed each time it was copied, as the alert's text under `notSaved(title:)`.
+    static var changedWhileSaving: String {
+        // Translators: Alert text under "… was not saved to the library": its files changed each time TextMouth copied them.
+        InterfaceText.line("temporaryBook.changedWhileSaving", "The book was still changing while it was copied. Try again in a moment.")
+    }
+
     /// What the question says when the library has a copy of the same file, with the titles of both books. Its title is the
     /// library's own question's, and so is the name of its button.
     static func keepBothQuestion(title: String, existing: String) -> String {

@@ -769,6 +769,14 @@ final class BookManifestEditSessions: Sendable {
         }
     }
 
+    /// Checks `book` for an edit now and waits for it, off the main thread,
+    /// before its package is copied (FR131). Nothing for a book that isn't
+    /// being edited.
+    func settlePendingEdit(of book: Book) {
+        guard isEditing(book.id) else { return }
+        _ = queue.sync { check(book) }
+    }
+
     /// Checks `book` for an edit as storage work, with its paths under the
     /// data directory in use, reports what it found to the session, and
     /// keeps the baseline the check leaves. Runs on the queue.

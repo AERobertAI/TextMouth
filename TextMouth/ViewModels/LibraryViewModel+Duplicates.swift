@@ -271,13 +271,13 @@ extension LibraryViewModel {
         }
     }
 
-    /// Removes the package of `book`, a typed book, a recording or a saved
-    /// temporary book the index did not take. Not to the Trash: the text,
-    /// the take or the temporary book is still there, and each try on a
-    /// full disk would leave one more copy. A package that
+    /// Removes the package of `book`, a typed book, a recording or a
+    /// temporary book's copy the index did not take. Not to the Trash: the
+    /// text, the take or the temporary book is still there, and each try on
+    /// a full disk would leave one more copy. A package that
     /// can't be removed is logged; the next launch lists it, as it does an
     /// interrupted import's.
-    private func removePackage(ofUnsaved book: Book) {
+    func removePackage(ofUnsaved book: Book) {
         do {
             try DuplicateReplacement.removeReplacedPackage(of: book, movesToTrash: false)
         } catch {

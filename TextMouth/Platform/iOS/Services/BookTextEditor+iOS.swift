@@ -49,4 +49,9 @@ final class BookTextEditor {
     func endBecauseBookWasReplaced(_ bookID: UUID, title: String) {
         PhoneBookTextEditing.shared.endBecauseBookWasReplaced(bookID, title: title)
     }
+
+    /// Ends it in the same way and leaves the words to the caller.
+    func stopForNewCopy(of bookID: UUID, title: String) -> String? {
+        PhoneBookTextEditing.shared.stopForNewCopy(of: bookID, title: title)
+    }
 }

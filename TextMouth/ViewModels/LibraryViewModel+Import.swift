@@ -1279,7 +1279,7 @@ extension LibraryViewModel {
             }
             // What the listener did while the library's copy was made is only in the private record. Once the library's
             // book has been opened, its own state counts.
-            if (listed.lastOpened ?? .distantPast) <= (left.lastOpened ?? .distantPast) { takeOver(left, since: listed) }
+            if (listed.lastOpened ?? .distantPast) <= (left.lastOpened ?? .distantPast) { takeOver(left) }
             owner.end()
             return false
         })
@@ -1291,12 +1291,12 @@ extension LibraryViewModel {
         }
     }
 
-    /// Lays over the library's row of a temporary book what the listener did in it between `start` and `latest`, and
-    /// nothing else.
-    private func takeOver(_ latest: Book, since start: Book) {
+    /// Lays over the library's row of a temporary book what the listener did in it after the library's copy was made:
+    /// `latest` is the book as its own library had it last. Everything else came with the copy.
+    private func takeOver(_ latest: Book) {
         updateBook(id: latest.id) { row in
-            if latest.readingState != start.readingState { row.readingState = latest.readingState }
-            if latest.editableMetadata != start.editableMetadata { row.editableMetadata = latest.editableMetadata }
+            if row.readingState != latest.readingState { row.readingState = latest.readingState }
+            if row.editableMetadata != latest.editableMetadata { row.editableMetadata = latest.editableMetadata }
         }
     }
 
@@ -1311,12 +1311,18 @@ extension LibraryViewModel {
     ///
     /// Whether to keep both, when the library has a copy of the same file, is asked first and where the listener is
     /// (`TemporaryBookSessions.dialogs`). The library's own question can't be: it shows in a Library window, and none may
-    /// be open, and its Replace Existing would let go of what was done in this book. A failure is told there too.
+    /// be open, and its Replace Existing would let go of what was done in this book. A failure is told there too, and so is
+    /// what works on the book just now (`workInTheWay(of:namingBook:)`): what comes of it would be the private copy's alone.
+    ///
+    /// Edit Text and Edit Manifest stop for the book, with words, since the files that the other app has open are those of
+    /// the private copy.
     /// - Returns: Whether the library now has the book.
     func saveTemporaryBook(_ id: UUID, sessions: TemporaryBookSessions = .shared) async -> Bool {
         guard home == .shared, let own = sessions.library(ofBook: id), let start = own.bookByID(id) else { return false }
-        if let existing = duplicateMatch(for: start), await sessions.dialogs?.keepsBoth(start, existing) != true { return false }
         do {
+            // Said before the question, not after its answer.
+            try own.checkNothingWorks(on: start)
+            if let existing = duplicateMatch(for: start), await sessions.dialogs?.keepsBoth(start, existing) != true { return false }
             try await listCopy(of: start, from: own)
         } catch is ImportCancelled {
             // The Cancel of the import's progress, which stops a save as it stops an import.
@@ -1329,15 +1335,20 @@ extension LibraryViewModel {
         // The copy took a while, and what the listener did meanwhile comes along.
         let readers = own.openReaders.readers(of: id)
         readers.forEach { $0.savePositionIfMoved() }
-        if let latest = own.bookByID(id) { takeOver(latest, since: start) }
+        if let latest = own.bookByID(id) { takeOver(latest) }
         readers.forEach { $0.turn(to: self) }
+        let stopped = own.endFileEdits(ofReplaced: start)
         sessions.finishSaved(id, in: self)
-        VoiceOverAnnouncer.announce(TemporaryBookWording.saved)
+        // One announcement: a second would cut off the first.
+        VoiceOverAnnouncer.announce(SentenceWording.joined([TemporaryBookWording.saved] + stopped))
         return true
     }
 
     /// Copies the package of the temporary book `book`, which its library `own` has written to the disk first, into this
     /// library and lists the copy. When that takes longer than two seconds, VoiceOver hears what it is waiting for.
+    ///
+    /// The book can be edited while it is copied. So the package is looked at before and after, and a copy of one that
+    /// changed is thrown away and made again, up to three times.
     private func listCopy(of book: Book, from own: LibraryViewModel) async throws {
         // Said at once, not after a long copy.
         if dataDirectoryUnavailability != nil || LibraryPersistenceService.areIndexWritesSuspended {
@@ -1349,15 +1360,38 @@ extension LibraryViewModel {
             VoiceOverAnnouncer.announce(TemporaryBookWording.saving)
         }
         defer { patience.cancel() }
-        // What the readers and the queue still hold reaches the book's record. Where a save of the private book failed, a
-        // copy made now could lack what the listener did last.
-        own.openReaders.readers(of: book.id).forEach { $0.savePositionIfMoved() }
         let (home, package) = (own.home, book.tmbDirectory)
-        try await OffMainWork.runThrowing { try home.waitForSaves() }
-        let copy = try await importApart(named: book.title) { observer in
-            try FileImportService.importTMBPackageWithReport(from: package, alwaysCopies: true, observer: observer)
-        }.get().book
-        try listOnceSaved(copy)
+        // Looks where the record is written, so that it finds no half-made one.
+        let look = { try await OffMainWork.runThrowing(on: home.writes) { try PackageStamps(of: package) } }
+        // The record changes with the place, all the time. `takeOver(_:)` brings what the copy's lacks.
+        let record = "/" + TextMouthPaths.bookInfoFileName
+        for isLastTry in [false, false, true] {
+            // An edit that was saved in another app a moment ago is taken first, and once more after the look, so that
+            // the look shows no text that the book's record doesn't know.
+            try await own.takePendingEdits(of: book)
+            let before = try await look()
+            try await own.takePendingEdits(of: book)
+            // What the readers and the queue still hold reaches the book's record. Where a save of the private book
+            // failed, a copy made now could lack what the listener did last.
+            own.openReaders.readers(of: book.id).forEach { $0.savePositionIfMoved() }
+            try await OffMainWork.runThrowing { try home.waitForSaves() }
+            let made = await importApart(named: book.title) { observer in
+                try FileImportService.importTMBPackageWithReport(from: package, alwaysCopies: true, observer: observer).book
+            }
+            let after = try? await look()
+            switch made {
+            case .success(let copy):
+                if after?.leavingOut(record) == before.leavingOut(record), own.workInTheWay(of: book) == nil {
+                    return try listOnceSaved(copy)
+                }
+                removePackage(ofUnsaved: copy)
+                try own.checkNothingWorks(on: book)
+            case .failure(let error):
+                // Where nothing changed, another try would fail as well.
+                if isLastTry || after == before || error is ImportCancelled { throw error }
+            }
+        }
+        throw LibraryEditFailure(message: TemporaryBookWording.changedWhileSaving)
     }
 
     /// Runs `work`, an import whose result the caller takes and the library doesn't, on the import queue, after whatever waits

@@ -572,12 +572,19 @@ final class PhoneBookTextEditing {
     /// its Save says the same and takes nothing. Nothing for a book not open
     /// in the editor.
     func endBecauseBookWasReplaced(_ bookID: UUID, title: String) {
-        guard let edit = edits[bookID] else { return }
+        if let words = stopForNewCopy(of: bookID, title: title) { announce(words) }
+    }
+
+    /// Ends the session of the book `bookID` as `endBecauseBookWasReplaced(_:title:)`
+    /// does, for a caller that has more to say than that.
+    /// - Returns: What to say of it; nil for a book not open in the editor.
+    func stopForNewCopy(of bookID: UUID, title: String) -> String? {
+        guard let edit = edits[bookID] else { return nil }
         let words = BookTextEditWording.stoppedBookReplaced(bookTitle: edit.title.isEmpty ? title : edit.title)
         edits[bookID]?.stopped = words
         // The new copy's text is in content.md: nothing of the editor's is put back over it.
         edits[bookID]?.refusedDigest = nil
         edit.sessions.end(bookID)
-        announce(words)
+        return words
     }
 }

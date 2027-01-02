@@ -85,6 +85,42 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(1)], ofItemAtPath: place.url.path)
     }
 
+    /// A manifest that was saved in another app a moment before Save to Library is taken first, and the library's book has
+    /// the new order. Edit Manifest stops with words, as Edit Text does.
+    @MainActor
+    func testAManifestSavedAMomentBeforeComesIntoTheLibrary() async throws {
+        let world = try makeIntegrationWorld("TemporaryManifestSave")
+        let opened = try open(tracks())
+        let book = try opened.book()
+        let reasons = LockedValue<[String]>([])
+        opened.sessions.saveBooks(to: world.library)
+        opened.sessions.dialogs = TemporaryBookSaveDialogs(keepsBoth: { _, _ in false }, tellsFailure: { reasons.value.append($1) })
+        // The save asks the app's own editor, which opens no other app here.
+        let sessions = BookManifestEditor.shared.sessions
+        defer { sessions.end(opened.id) }
+        let ready = try BookManifestFile.prepare(book, sessions: sessions).get()
+        sessions.begin(opened.id, .init(baseline: ready.fingerprint, report: { [library = opened.library] _, found in
+            Task { @MainActor in
+                if case .adopted(let edit) = found { library.commitManifestEdit(edit) }
+            }
+        }))
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+
+        try writeManifest(#"{"title": "Three Nights", "tracks": ["02 Second Evening.wav", "01 First Evening.wav"]}"#, of: book)
+        let isSaved = await opened.sessions.save(opened.id)
+        XCTAssertTrue(isSaved, "\(reasons.value)")
+        let row = try XCTUnwrap(world.library.bookByID(opened.id))
+        addTeardownBlock { try? FileManager.default.removeItem(at: row.tmbDirectory) }
+        XCTAssertEqual(row.title, "Three Nights")
+        let files = try BookContentAnalysisService.load(book: row).audioFilePaths ?? []
+        XCTAssertEqual(files.map { URL(fileURLWithPath: $0).lastPathComponent }, ["02 Second Evening.wav", "01 First Evening.wav"])
+        XCTAssertFalse(sessions.isEditing(opened.id))
+        XCTAssertEqual(announcements.messages.last, SentenceWording.joined([
+            TemporaryBookWording.saved, BookManifestEditWording.stoppedBookReplaced(bookTitle: book.title),
+        ]))
+    }
+
     // MARK: - The audio editor
 
     /// A cut goes into the temporary book's own file, and its record knows the new length and checksum at once, so that the

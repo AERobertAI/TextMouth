@@ -142,7 +142,9 @@ final class BookManifestEditor: PackageFileEditor {
             baseline: baseline,
             report: { [weak self] bookID, found in
                 Task { @MainActor in
-                    self?.handle(found, for: bookID)
+                    // Nothing for a session that has ended, as in Edit Text.
+                    guard let self, self.sessions.isEditing(bookID) else { return }
+                    self.handle(found, for: bookID)
                 }
             }
         ))
