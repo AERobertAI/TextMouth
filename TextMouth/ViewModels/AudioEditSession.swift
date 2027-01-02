@@ -374,7 +374,7 @@ final class AudioEditSession: ObservableObject {
             reverted = try await Self.changeHistory(place: place) { history in
                 // A second editor may have changed the track or left new
                 // markers since this listener agreed to remove theirs.
-                guard var current = history.list(for: before.audioFile), current.isUnchanged(since: before),
+                guard var current = history.list(for: before.audioFile), current.matchesPreview(before),
                       known.contains(current.markers) else { throw AudioEditError.editedElsewhere }
                 let now = Date()
                 while current.canUndo { current.undo(at: now) }

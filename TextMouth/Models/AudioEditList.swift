@@ -505,12 +505,10 @@ struct AudioEditList: Hashable, Sendable {
     }
 
     /// Whether nobody has saved since the list was `known`, here or on another device (B503): the file in place and the
-    /// original are the same. A checksum measured since doesn't count. Nor does an original kept since, while the file holds
-    /// none of the edits and so has the same sound: a save keeps one before it renders, and may then have failed (B512).
+    /// original are the same. A checksum measured since doesn't count.
     func hasSameAudio(as known: AudioEditList) -> Bool {
         file.path == known.file.path && file.renderedAt == known.file.renderedAt
-            && (known.file.checksum ?? file.checksum) == file.checksum
-            && (original?.file == known.original?.file || (known.original == nil && renderedCursor == 0))
+            && (known.file.checksum ?? file.checksum) == file.checksum && original?.file == known.original?.file
     }
 
     /// Whether nobody has changed the sound since the list was `known`: nobody has saved, and the edits made and undone are

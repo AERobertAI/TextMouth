@@ -369,16 +369,13 @@ extension AudioEditorModel {
     func discardUnsavedEdits() async -> Bool {
         guard let saved = session.list.renderedCursor else { return false }
         stopPlayingForEdit()
-        let known = session.list
         do {
             while session.list.cursor > saved, try await session.undo() != nil {}
             while session.list.cursor < saved, try await session.redo() != nil {}
         } catch {
-            await refuse(error, since: known)
+            announceFailure(error)
             return false
         }
-        // The window may stay open, as when the listener then cancels quitting at the next editor's question.
-        await reloadPreview(ifChangedSince: known)
         return !session.hasUnsavedEdits
     }
 
