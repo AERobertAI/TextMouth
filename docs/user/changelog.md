@@ -4,7 +4,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## 0.6.22 (January <<DAY>>, 2027)
+## 0.6.22 (January 2, 2027)
 
 Stats and Storage in Settings open again with VoiceOver on, and every author of a book is kept and can be edited.
 
