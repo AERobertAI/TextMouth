@@ -9439,13 +9439,41 @@ mend_hungarian_endings(const widechar *cells, int n, translation *t) {
    with no such clue keeps the letter chosen by ITALIAN_WORDS_READ. */
 static void
 mend_italian_slashes(translation *t) {
-	int path = 0;
+	int path = 0, pending = -1;
 	for (int i = 0; i < t->length; i++) {
 		widechar c = t->chars[i];
-		if (is_print_blank(c)) path = 0;
-		else if (c == '/' || (c == '.' && i > 0 && i + 2 < t->length && is_print_letter(t->chars[i - 1]) &&
-				is_print_letter(t->chars[i + 1]) && is_print_letter(t->chars[i + 2]))) path = 1;
-		else if (path && c == 0xEC) t->chars[i] = '/';
+		if (is_print_blank(c)) {
+			path = 0;
+			pending = -1;
+			continue;
+		}
+		/* A slash ending a liblouis escape such as \56/ belongs to the escape. */
+		if (c == '\\') {
+			while (i + 1 < t->length && is_print_digit(t->chars[i + 1])) i++;
+			if (i + 1 < t->length && t->chars[i + 1] == '/') i++;
+			continue;
+		}
+		if (c == '.' && i > 0 && i + 2 < t->length && is_print_letter(t->chars[i - 1]) &&
+				is_print_letter(t->chars[i + 1]) && is_print_letter(t->chars[i + 2])) path = 1;
+		if (c != '/' && c != 0xEC) continue;
+		widechar next = i + 1 < t->length ? t->chars[i + 1] : 0;
+		/* In "sì/no" the two ⠌ are a letter and a slash. In "https://" both are slashes. */
+		if (!path && i > 0 && is_print_letter(t->chars[i - 1]) && (next == '/' || next == 0xEC)) {
+			t->chars[i] = 0xEC;
+			t->chars[++i] = '/';
+			pending = -1;
+			continue;
+		}
+		/* The older table can read both slashes in "/tmp/" as ì.
+		   Wait for the second before deciding about the first. */
+		if (pending >= 0) {
+			t->chars[pending] = '/';
+			path = 1;
+			pending = -1;
+		}
+		if (c == '/' || is_print_digit(next)) path = 1;
+		if (path) t->chars[i] = '/';
+		else pending = i;
 	}
 }
 
@@ -9816,6 +9844,9 @@ static const char *const ITALIAN_CAPITALS[] = {
 /* Italian's quotation marks, opening ⠦ and closing ⠴ whether print has « », " " or “ ” (the same code, sign 22), and a dash
    inside a word, the table's own ⠤⠤, for ⠸⠤ ends its underlining. The tables wrote a blank for each. */
 static const char *const ITALIAN_MARKS[] = {
+	/* macOS's older table wrote the slash as a full stop. Use the same
+	   cell as the pack, so either device can read the other's paths. */
+	"noback always / 34",
 	"noback always \\x201C 236",
 	"noback always \\x201D 356",
 	"noback always \\x00AB 236",

@@ -652,6 +652,9 @@ final class BrailleExportSignsTests: XCTestCase {
             "è così, sì.", "di lì a un po' di tempo", "un po'", "disse (così) adesso", "l'amico di mercoledì",
             "COSÌ", "È LÌ IL CAFFÈ", "DÌ, dì", "Ì", "vai a https://example.org/docs/", "il sito example.it/",
             "il file /tmp/", "il sentiero audio/libri/", "www.italia.it/ e così",
+            // The older Mac table wrote slashes as full stops. Dots 3 and
+            // 4 can also stand for the final letter of the word before one.
+            "rispondi sì/no", "il giorno 12/09", "1/2", "lunedì/martedì",
         ]
         let braille = try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), prints)
