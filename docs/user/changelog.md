@@ -15,6 +15,7 @@ At its first start TextMouth reads the details of EPUB, DAISY, FictionBook, Kind
 Your own changes to titles and authors stay.
 It also reads again the text of books that still hold pronunciation notes, of braille books that the cures below change, and, where needed, of Word books and OpenDocument texts and spreadsheets.
 Your places stay.
+The Mac app takes about 0.5 MB more space, and the iPhone app about 0.4 MB more.
 
 ### Settings
 
