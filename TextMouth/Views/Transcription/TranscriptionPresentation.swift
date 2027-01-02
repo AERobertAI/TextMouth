@@ -731,8 +731,9 @@ struct TranscriptionPresentation: ViewModifier {
 struct LibraryTranscriptionSupport: ViewModifier {
     /// The window's dialogs.
     @ObservedObject var presenter: TranscriptionPresenter
-    /// The library whose books are looked at.
-    let library: LibraryViewModel
+    /// The library whose books are looked at. Observed, as SwiftUI would
+    /// otherwise not ask here again when the number of books changes.
+    @ObservedObject var library: LibraryViewModel
     /// The Library window, which asks the questions of the imports started
     /// in it, and which announcements come from.
     let hostWindow: PlatformWindow?
