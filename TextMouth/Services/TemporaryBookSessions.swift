@@ -139,6 +139,19 @@ final class TemporaryBookSessions {
         end(id)
     }
 
+    /// The iPhone's way, where a reader closes before anybody could be asked, by Back or because another book took its
+    /// place: the reader of `id` has closed. A book that the setting has no question for goes, as in
+    /// `readerClosed(ofBook:)`. One that it has a question for stays, on the disk and here, until its answer ends it
+    /// (`end(_:)`), saves it, or opens it again.
+    /// - Returns: The book to ask about, or nil when there is no question.
+    func readerClosedAskingAfterwards(ofBook id: UUID) -> Book? {
+        guard let session = sessions[id], asksBeforeClosing(id) else {
+            readerClosed(ofBook: id)
+            return nil
+        }
+        return session.library.isBookOpenNow(id) ? nil : session.library.bookByID(id)
+    }
+
     // MARK: - Save to Library
 
     /// The open temporary book `id` is in the library now, as the book `savedID` there. The registry lets go of it at

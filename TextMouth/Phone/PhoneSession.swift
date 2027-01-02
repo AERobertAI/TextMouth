@@ -99,6 +99,10 @@ final class PhoneSession: ObservableObject {
     /// test's, whose readers use its own notification center and media session.
     typealias ReaderMaker = @MainActor (Book) -> ReaderViewModel
 
+    /// The temporary books whose readers have closed and that the setting has a question for (FR131), the one to ask
+    /// about first. Each stays on the disk until its answer (`answerTemporaryBookQuestion(about:_:)`).
+    @Published private(set) var temporaryBookQuestions: [Book] = []
+
     /// The library the books come from.
     let library: LibraryViewModel
     /// The open temporary books, each in a library of its own that the listener's never holds (FR131).
@@ -508,6 +512,33 @@ final class PhoneSession: ObservableObject {
         rememberForReopening()
     }
 
+    // MARK: - The Question About a Temporary Book
+
+    /// Whether the listener changed something in the temporary book `id`, which its question says (FR131).
+    func temporaryBookIsChanged(_ id: UUID) -> Bool { temporaryBooks.isChanged(id) }
+
+    /// Whether a temporary book's question offers Save to Library.
+    var savesTemporaryBooks: Bool { temporaryBooks.saver != nil }
+
+    /// Takes the answer to the question about the temporary book `id`, whose reader has closed (FR131): Delete takes the
+    /// book off the disk, Cancel opens it again on screen where it was left, and Save to Library makes it a book of the
+    /// library. A save that fails says why, and the question comes again.
+    func answerTemporaryBookQuestion(about id: UUID, _ choice: TemporaryBookCloseChoice) {
+        guard let index = temporaryBookQuestions.firstIndex(where: { $0.id == id }) else { return }
+        let book = temporaryBookQuestions.remove(at: index)
+        switch choice {
+        case .delete:
+            temporaryBooks.end(id)
+        case .cancel:
+            if open(book) != nil { showReaderRequests.send(id) }
+        case .save:
+            guard let saver = temporaryBooks.saver else { return temporaryBookQuestions.insert(book, at: index) }
+            Task { @MainActor [weak self] in
+                if await !saver(id) { self?.temporaryBookQuestions.insert(book, at: 0) }
+            }
+        }
+    }
+
     /// A temporary book that is open here was saved to the library as the book `savedID` (FR131). Its reader gives way to
     /// one of the library's book, on screen or behind as it was. The new reader is made first, as when a book goes on to
     /// the next one, so that TextMouth stays the Now Playing app.
@@ -703,7 +734,13 @@ final class PhoneSession: ObservableObject {
         if opened.latest.isHeard { library.bringWhatWaitsOnceClosed() }
         // A temporary book goes with its reader (FR131), and one that was saved to the library lets its private copy go.
         // Neither leaves anything to put back in the listener's library.
-        guard opened.reader.libraryViewModel === library else { return temporaryBooks.readerClosed(ofBook: opened.bookID) }
+        guard opened.reader.libraryViewModel === library else {
+            // Whatever closed it, nothing that the listener changed goes without the question that the setting asks for.
+            if let asked = temporaryBooks.readerClosedAskingAfterwards(ofBook: opened.bookID) {
+                temporaryBookQuestions.append(asked)
+            }
+            return
+        }
         guard !opened.isEngaged else { return }
         if library.bookByID(opened.bookID)?.lastOpened != opened.lastOpenedBefore {
             library.updateBook(id: opened.bookID) { $0.lastOpened = opened.lastOpenedBefore }

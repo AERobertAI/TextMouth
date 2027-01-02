@@ -3,6 +3,12 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 
+/// How often a test's stand-in for Save to Library was asked.
+@MainActor
+private final class SaveCount {
+    var value = 0
+}
+
 /// A temporary book in the iPhone's one session (FR131): it opens from its own library, is never the book to open again,
 /// goes on after Back while it plays, and is gone once it is left paused.
 final class TemporaryBookPhoneTests: TemporaryBookTestCase {
@@ -107,5 +113,67 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
         XCTAssertTrue(eventually(within: 30) { session.snapshot?.isPlaying == false && !usual.isHeard })
         session.leaveReader()
         XCTAssertFalse(usual.hasClosed)
+    }
+
+    /// A changed book that is left paused closes its reader and stays on the disk until the listener has answered:
+    /// Cancel goes back into the book, a save that fails brings the question again, and Delete takes the book away.
+    @MainActor
+    func testAChangedBookWaitsForItsAnswerAfterBack() async throws {
+        let world = try makeIntegrationWorld("TemporaryPhoneQuestion")
+        let temporary = TemporaryBookSessions()
+        let (session, _) = makeSession(in: world, temporary: temporary)
+        var shown: [UUID] = []
+        session.showReaderRequests.sink { shown.append($0) }.store(in: &subscriptions)
+        let owner = try TemporaryBook.make(from: note())
+        let folder = try directory(of: owner.imported.book)
+        let id = try XCTUnwrap(temporary.begin(owner))
+        let own = try XCTUnwrap(temporary.library(ofBook: id))
+        world.library.readerOpener(id)
+        let first = try XCTUnwrap(session.reader)
+        waitForReaderToLoad(first)
+        XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 3, label: "the tide"))
+        XCTAssertTrue(session.temporaryBookIsChanged(id))
+        XCTAssertFalse(session.savesTemporaryBooks)
+
+        session.leaveReader()
+        XCTAssertTrue(first.hasClosed)
+        XCTAssertNil(session.reader)
+        XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [id])
+        XCTAssertTrue(temporary.holds(id))
+        TemporaryBook.waitForRemovals()
+        XCTAssertTrue(isThere(folder), "the book went before its answer")
+
+        // Cancel: back into the book, which has its bookmark.
+        session.answerTemporaryBookQuestion(about: id, .cancel)
+        XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [])
+        let second = try XCTUnwrap(session.reader)
+        XCTAssertFalse(second === first)
+        XCTAssertEqual(second.book.bookmarks.map(\.label), ["the tide"])
+        XCTAssertEqual(shown, [id, id])
+        waitForReaderToLoad(second)
+
+        // Save to Library that fails: the question comes again, and the book is still there.
+        let saves = SaveCount()
+        temporary.saver = { _ in
+            saves.value += 1
+            return false
+        }
+        XCTAssertTrue(session.savesTemporaryBooks)
+        session.leaveReader()
+        XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [id])
+        session.answerTemporaryBookQuestion(about: id, .save)
+        XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [])
+        let askedAgain = await eventually { session.temporaryBookQuestions.map(\.id) == [id] }
+        XCTAssertTrue(askedAgain)
+        XCTAssertEqual(saves.value, 1)
+        XCTAssertTrue(isThere(folder))
+
+        // Delete: the book goes. An answer about a book that isn't asked about does nothing.
+        session.answerTemporaryBookQuestion(about: UUID(), .delete)
+        session.answerTemporaryBookQuestion(about: id, .delete)
+        XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [])
+        XCTAssertFalse(temporary.holds(id))
+        TemporaryBook.waitForRemovals()
+        XCTAssertFalse(isThere(folder))
     }
 }

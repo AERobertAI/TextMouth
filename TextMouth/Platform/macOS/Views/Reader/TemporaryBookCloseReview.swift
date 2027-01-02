@@ -1,16 +1,6 @@
 import AppKit
 import TextMouthBase
 
-/// What the listener answered when asked about a temporary book that is about to go (FR131).
-enum TemporaryBookCloseChoice: Equatable {
-    /// Make it a book of the library.
-    case save
-    /// Let it go, with what was done in it.
-    case delete
-    /// Leave the book open.
-    case cancel
-}
-
 /// The question before a temporary book goes (FR131), on the Mac: Delete and Cancel, and Save to Library once something
 /// can save (`TemporaryBookSessions.saver`). Cancel is what Return and Escape choose while there is nothing to save with,
 /// so a key pressed too soon deletes nothing; with Save to Library, Return saves.

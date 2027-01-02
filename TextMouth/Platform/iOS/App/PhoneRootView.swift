@@ -55,6 +55,7 @@ struct PhoneRootView: View {
         // Once for the app, over whichever screen shows.
         .modifier(PhoneIndexRecoveryPresenter(library: model.library, sheet: $model.indexRecoverySheet) { model.indexRecoverySheetClosed() })
         .phoneImportPresentations(model)
+        .modifier(PhoneTemporaryBookQuestion(session: session))
         .phoneFeedPresentations(model)
         .phoneRecordingPresentations(model)
         .phoneAudioEditorPresentations()
