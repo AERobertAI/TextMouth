@@ -66,29 +66,35 @@ enum AppActions {
 
     // MARK: - The Library
 
-    /// How long an action waits for the library, in seconds. The iPhone ends
-    /// an action in the background after 30.
-    static let longestWaitForTheLibrary: TimeInterval = 20
+    /// How long an action waits in all, in seconds: for the library, and for
+    /// a book to open and load. The iPhone ends an action in the background
+    /// after 30.
+    static let longestWait: TimeInterval = 20
+
+    /// Looks every tenth of a second whether `isOver`, until it is or the
+    /// `deadline` has come.
+    private static func wait(until deadline: Date, or isOver: () -> Bool) async throws {
+        while !isOver(), Date.now < deadline { try await Task.sleep(for: .milliseconds(100)) }
+    }
 
     /// The library. TextMouth may have been started for this action, and the
     /// library comes a moment later: on the Mac with its first window, and on
-    /// either once it is fetched from the cloud. Throws why it can't be used.
-    static func library(within limit: TimeInterval = longestWaitForTheLibrary) async throws -> LibraryViewModel {
-        let deadline = Date(timeIntervalSinceNow: limit)
+    /// either once it is fetched from the cloud. One that TextMouth is about to
+    /// leave, opening again with another, is not taken: what an action began
+    /// there would end with it. Throws why there is none to use.
+    static func library(by deadline: Date = Date(timeIntervalSinceNow: longestWait)) async throws -> LibraryViewModel {
         // One that was shut as TextMouth started, as an iPhone's is until its
         // first unlock (B98), opens as TextMouth comes to the screen, which an
         // action in the background never has it do.
         app.library()?.openLibraryIfItIsBack()
-        while true {
-            let library = app.library()
-            let trouble = library?.dataDirectoryUnavailability
-            if let library, trouble == nil { return library }
-            let mayStillCome = trouble?.isGettingFromCloud ?? true
-            guard mayStillCome, Date.now < deadline else {
-                throw ActionRefusal(words: trouble?.explanation ?? ReaderViewModel.noBookIsLoaded)
-            }
-            try await Task.sleep(for: .milliseconds(100))
+        try await wait(until: deadline) {
+            app.library().map { !$0.librarySwitchPending && $0.dataDirectoryUnavailability?.isGettingFromCloud != true } ?? false
         }
+        guard let library = app.library(), !library.librarySwitchPending else {
+            throw ActionRefusal(words: DataDirectoryUnavailableText.title)
+        }
+        if let trouble = library.dataDirectoryUnavailability { throw ActionRefusal(words: trouble.explanation) }
+        return library
     }
 
     /// Refuses to open a book while `library` moves to another place (FR02),

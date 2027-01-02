@@ -55,7 +55,7 @@ final class DataDirectoryLaunchTests: XCTestCase {
         XCTAssertFalse(model.hasStartedLibrary)
 
         try fixture.bringBack()
-        let found = try await AppActions.library(within: 0)
+        let found = try await AppActions.library(by: .now)
 
         XCTAssertTrue(found === model)
         XCTAssertEqual(found.library.folders.map(\.fullPath), [LibraryFixture.folderName])

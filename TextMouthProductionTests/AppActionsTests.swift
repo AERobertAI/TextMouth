@@ -148,20 +148,24 @@ final class AppActionsTests: XCTestCase {
         XCTAssertEqual(opened, [last.id])
     }
 
-    /// The system may run an action before the app it started has its library.
+    /// The system may run an action before the app it started has its library,
+    /// or while TextMouth leaves it for another.
     func testAnActionWaitsForTheLibraryAndNotForEver() async throws {
         let late = LibraryViewModel(initializeServices: false)
         let arrival = Task { @MainActor in
             try await Task.sleep(for: .milliseconds(50))
             library = late
         }
-        let found = try await AppActions.library(within: 30)
+        let found = try await AppActions.library()
         try await arrival.value
         XCTAssertTrue(found === late)
 
+        late.librarySwitchPending = true
+        let leaving = await refusal { _ = try await AppActions.library(by: .now) }
+        XCTAssertEqual(leaving, "Library Not Available")
         library = nil
-        let words = await refusal { _ = try await AppActions.library(within: 0) }
-        XCTAssertEqual(words, "No book is loaded.")
+        let missing = await refusal { _ = try await AppActions.library(by: .now) }
+        XCTAssertEqual(missing, "Library Not Available")
     }
 
     // MARK: - Open Book
