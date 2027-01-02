@@ -28,7 +28,7 @@ heading ranges 0
 title heading 1 #corpus-book ["Corpus Book"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n</body>\n</html>\n"
 markdown ""
-rtf fa745219e85d4749
+rtf 92f25687c576af96
 braille blocks baa8c4fc311f4f31
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -64,7 +64,7 @@ heading ranges 0
 title heading 1 #corpus-book ["Corpus Book"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n</body>\n</html>\n"
 markdown ""
-rtf fa745219e85d4749
+rtf 92f25687c576af96
 braille blocks baa8c4fc311f4f31
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -101,7 +101,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["Plain words in one paragraph."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Plain words in one paragraph.</p>\n</body>\n</html>\n"
 markdown "Plain words in one paragraph.\n"
-rtf 91eb6488145d7cb3
+rtf 0c8397e29aeea115
 braille blocks f9c7188a5a4a11df
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -140,7 +140,7 @@ paragraph ["First paragraph."]
 paragraph ["Second paragraph."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>First paragraph.</p>\n<p>Second paragraph.</p>\n</body>\n</html>\n"
 markdown "First paragraph.\n\nSecond paragraph.\n"
-rtf 4b01d44bc5f3d84d
+rtf b42b3f9b330470a5
 braille blocks b42d4883a491643d
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -179,7 +179,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["A line that wraps onto a second line and a third."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>A line that wraps onto a second line and a third.</p>\n</body>\n</html>\n"
 markdown "A line that wraps onto a second line and a third.\n"
-rtf 1d5b08b0ecb88f30
+rtf e468b1c17464d8f8
 braille blocks cd053e50f5d8c556
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -217,7 +217,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["First line\nsecond line"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>First line<br/>second line</p>\n</body>\n</html>\n"
 markdown "First line\\\nsecond line\n"
-rtf 2aede1564ac47373
+rtf d674db9f3a76f2a1
 braille blocks c8cfbeac5e292b16
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -255,7 +255,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["First line\nsecond line"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>First line<br/>second line</p>\n</body>\n</html>\n"
 markdown "First line\\\nsecond line\n"
-rtf 2aede1564ac47373
+rtf d674db9f3a76f2a1
 braille blocks c8cfbeac5e292b16
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -294,7 +294,7 @@ paragraph ["Words"]
 paragraph ["Next\\"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Words</p>\n<p>Next\\</p>\n</body>\n</html>\n"
 markdown "Words\n\nNext\\\\\n"
-rtf a20a4a89bb4ddc3c
+rtf c1a384bb7f3c7090
 braille blocks 70c744e67996bf18
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -333,7 +333,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["soft break" emphasis] [" and "] ["hard\nbreak" strong]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><em>soft break</em> and <strong>hard<br/>break</strong></p>\n</body>\n</html>\n"
 markdown "*soft break* and **hard**\\\n**break**\n"
-rtf 6d5036f1f16a2dac
+rtf f9599dc7434a737d
 braille blocks 92b8c5718a83cc6f
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -371,7 +371,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["Words after blank lines."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Words after blank lines.</p>\n</body>\n</html>\n"
 markdown "Words after blank lines.\n"
-rtf 1e81a0b972cc6712
+rtf 704e92e204b262fd
 braille blocks 5dfdee8efc4c7212
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -410,7 +410,7 @@ paragraph ["One Two Three"]
 paragraph ["Four"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>One Two Three</p>\n<p>Four</p>\n</body>\n</html>\n"
 markdown "One Two Three\n\nFour\n"
-rtf 4ce17de644d4d6b1
+rtf b69d9e5dcf2c8c23
 braille blocks 0e7778372e79a115
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -454,7 +454,7 @@ heading 1 #h ["h"]
 paragraph ["c"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#h\">h</a></li>\n</ol>\n</nav>\n<p>a</p>\n<p>b</p>\n<h1 id=\"h\">h</h1>\n<p>c</p>\n</body>\n</html>\n"
 markdown "a\n\nb\n\n# h\n\nc\n"
-rtf b920204097e17115
+rtf 19a827443aeb173f
 braille blocks 079059e94484fae5
 -- export structure
 chapter starts at block 0 ""
@@ -499,7 +499,7 @@ heading 1 #h ["h"]
 paragraph ["c"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#h\">h</a></li>\n</ol>\n</nav>\n<p>é</p>\n<p>b</p>\n<h1 id=\"h\">h</h1>\n<p>c</p>\n</body>\n</html>\n"
 markdown "é\n\nb\n\n# h\n\nc\n"
-rtf 1fa15cd56db8f610
+rtf c02c7b504067e203
 braille blocks 49b541b6bc969c8e
 -- export structure
 chapter starts at block 0 ""
@@ -542,7 +542,7 @@ code "more code"
 paragraph ["last"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<pre><code>code</code></pre>\n<p>after</p>\n<pre><code>more code</code></pre>\n<p>last</p>\n</body>\n</html>\n"
 markdown "```\ncode\n```\n\nafter\n\n```\nmore code\n```\n\nlast\n"
-rtf f4f4c6c6ab22480f
+rtf df6951b4f19a2dbe
 braille blocks 47c8dfb977acf57e
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -586,7 +586,7 @@ code "more"
 paragraph ["last"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<pre><code>code</code></pre>\n<p>after é</p>\n<pre><code>more</code></pre>\n<p>last</p>\n</body>\n</html>\n"
 markdown "```\ncode\n```\n\nafter é\n\n```\nmore\n```\n\nlast\n"
-rtf 8d368ef5396bde59
+rtf 04b3a3993c328a52
 braille blocks c698e29f2e6a2898
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -636,7 +636,7 @@ quote
 paragraph ["end"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>a</th></tr>\n</thead>\n<tbody>\n<tr><td>b</td></tr>\n</tbody>\n</table>\n<p>after</p>\n<ul>\n<li>item</li>\n</ul>\n<blockquote>\n<p>quote</p>\n</blockquote>\n<p>end</p>\n</body>\n</html>\n"
 markdown "| a |\n| --- |\n| b |\n\nafter\n\n- item\n\n> quote\n\nend\n"
-rtf bcab1d2141eb028d
+rtf b808bdc755f3b0ac
 braille blocks 43538bfb14387a82
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -686,7 +686,7 @@ paragraph ["c"]
 paragraph ["d"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>a</p>\n<p>b</p>\n<p>c</p>\n<p>d</p>\n</body>\n</html>\n"
 markdown "a\n\nb\n\nc\n\nd\n"
-rtf a62620bb71baeb59
+rtf c0dd7c0889d78910
 braille blocks 99f914e76d82c9f3
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -727,7 +727,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["One\u{2028}Two\u{2029}Three\u{85}Four\u{c}Five\u{b}Six"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>One\u{2028}Two\u{2029}Three\u{85}Four Five Six</p>\n</body>\n</html>\n"
 markdown "One\u{2028}Two\u{2029}Three\u{85}Four\u{c}Five\u{b}Six\n"
-rtf a2723eff03282ac1
+rtf 4e4c77780105cdcb
 braille blocks a46e456eb3070c52
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -766,7 +766,7 @@ paragraph ["A\tB C D"]
 code "indented by a tab"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>A\tB C D</p>\n<pre><code>indented by a tab</code></pre>\n</body>\n</html>\n"
 markdown "A\tB C D\n\n```\nindented by a tab\n```\n"
-rtf 6bf0ca65fde88338
+rtf 3e626d30e6d43dcd
 braille blocks 1b6e538bbf05a862
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -805,7 +805,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["Before�after"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Before�after</p>\n</body>\n</html>\n"
 markdown "Before�after\n"
-rtf 9d396f60fd14d069
+rtf 3088da6b698ba31f
 braille blocks da96cde52e7430c0
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -843,7 +843,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["Café 👩\u{200d}👩\u{200d}👧 naïve שלום مرحبا 🏳️\u{200d}🌈"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Café 👩\u{200d}👩\u{200d}👧 naïve שלום مرحبا 🏳️\u{200d}🌈</p>\n</body>\n</html>\n"
 markdown "Café 👩\u{200d}👩\u{200d}👧 naïve שלום مرحبا 🏳️\u{200d}🌈\n"
-rtf 8ea59e67e8aa05a2
+rtf ce25a0be2ee8576d
 braille blocks dc5a40600eabaa8e
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -885,7 +885,7 @@ heading 1 #label ["\u{200b}Label\u{200b}"]
 paragraph ["\u{feff}Mark"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#label\">\u{200b}Label\u{200b}</a></li>\n</ol>\n</nav>\n<p>\u{200b}Edge\u{200b}</p>\n<h1 id=\"label\">\u{200b}Label\u{200b}</h1>\n<p>\u{feff}Mark</p>\n</body>\n</html>\n"
 markdown "\u{200b}Edge\u{200b}\n\n# \u{200b}Label\u{200b}\n\n&#xFEFF;Mark\n"
-rtf 335924c3056cdb61
+rtf 4237ee697312ff2a
 braille blocks 19c9b4432032e31e
 -- export structure
 chapter starts at block 0 ""
@@ -947,7 +947,7 @@ heading 6 #six ["Six"]
 paragraph ["####### Seven"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#one\">One</a>\n<ol>\n<li><a href=\"#two\">Two</a>\n<ol>\n<li><a href=\"#three\">Three</a>\n<ol>\n<li><a href=\"#four\">Four</a>\n<ol>\n<li><a href=\"#five\">Five</a>\n<ol>\n<li><a href=\"#six\">Six</a></li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n</nav>\n<h1 id=\"one\">One</h1>\n<h2 id=\"two\">Two</h2>\n<h3 id=\"three\">Three</h3>\n<h4 id=\"four\">Four</h4>\n<h5 id=\"five\">Five</h5>\n<h6 id=\"six\">Six</h6>\n<p>####### Seven</p>\n</body>\n</html>\n"
 markdown "# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six\n\n####### Seven\n"
-rtf 1662d86db30cd169
+rtf a94668b730d8a6c0
 braille blocks ef77c2cb6b5b57bd
 -- export structure
 chapter starts at block 0 ""
@@ -997,7 +997,7 @@ heading 2 #section ["Section"]
 paragraph ["Body"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#title\">Title</a>\n<ol>\n<li><a href=\"#section\">Section</a></li>\n</ol>\n</li>\n</ol>\n</nav>\n<h1 id=\"title\">Title</h1>\n<h2 id=\"section\">Section</h2>\n<p>Body</p>\n</body>\n</html>\n"
 markdown "# Title\n\n## Section\n\nBody\n"
-rtf 52216b3b4c70c4fd
+rtf dacffb968d581502
 braille blocks 1e169fcfc467732f
 -- export structure
 chapter starts at block 0 ""
@@ -1043,7 +1043,7 @@ heading 1 #trailing-space ["Trailing space"]
 paragraph ["#NoSpace"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#closed\">Closed</a></li>\n<li><a href=\"#trailing-space\">Trailing space</a></li>\n</ol>\n</nav>\n<h2 id=\"closed\">Closed</h2>\n<h1 id=\"trailing-space\">Trailing space</h1>\n<p>#NoSpace</p>\n</body>\n</html>\n"
 markdown "## Closed\n\n# Trailing space\n\n#NoSpace\n"
-rtf be933a1041320fa3
+rtf 4aa4b21d420b13f2
 braille blocks 983823155b9fd90e
 -- export structure
 chapter starts at block 0 ""
@@ -1082,7 +1082,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["Body"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Body</p>\n</body>\n</html>\n"
 markdown "Body\n"
-rtf 2ec165357d447758
+rtf 51fb75667b1fb6ec
 braille blocks aceea215f72a22d1
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -1128,7 +1128,7 @@ heading 2 #next ["Next"]
 paragraph ["More"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#head\">Head</a>\n<ol>\n<li><a href=\"#next\">Next</a></li>\n</ol>\n</li>\n</ol>\n</nav>\n<h1 id=\"head\">Head</h1>\n<p>Body right after</p>\n<h2 id=\"next\">Next</h2>\n<p>More</p>\n</body>\n</html>\n"
 markdown "# Head\n\nBody right after\n\n## Next\n\nMore\n"
-rtf 208195b63b39ade6
+rtf 2e9ceaca24a2ee1c
 braille blocks 1b67e4db78761646
 -- export structure
 chapter starts at block 0 ""
@@ -1170,7 +1170,7 @@ heading ranges 0
 heading 1 #a-slanted-and-strong-and-both-head ["A "] ["slanted" emphasis] [" and "] ["strong" strong] [" and "] ["both" emphasis strong] [" head"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#a-slanted-and-strong-and-both-head\">A slanted and strong and both head</a></li>\n</ol>\n</nav>\n<h1 id=\"a-slanted-and-strong-and-both-head\">A <em>slanted</em> and <strong>strong</strong> and <strong><em>both</em></strong> head</h1>\n</body>\n</html>\n"
 markdown "# A *slanted* and **strong** and ***both*** head\n"
-rtf 9ebe1039099b6e8d
+rtf 05f1768583972770
 braille blocks 842fc58f6951be66
 -- export structure
 chapter starts at block 0 ""
@@ -1214,7 +1214,7 @@ heading 2 #use-code-here ["Use "] ["code" code] [" here"]
 heading 3 #a-b ["a ` b" code]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#use-code-here\">Use code here</a>\n<ol>\n<li><a href=\"#a-b\">a ` b</a></li>\n</ol>\n</li>\n</ol>\n</nav>\n<h2 id=\"use-code-here\">Use <code>code</code> here</h2>\n<h3 id=\"a-b\"><code>a ` b</code></h3>\n</body>\n</html>\n"
 markdown "## Use `code` here\n\n### ``a ` b``\n"
-rtf d47eb84b638a2e7f
+rtf e61de84250085aad
 braille blocks f6cddac7ddc47e17
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -1256,7 +1256,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 heading 2 #a-struck-word-and-one-tilde ["A struck word and one tilde"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#a-struck-word-and-one-tilde\">A struck word and one tilde</a></li>\n</ol>\n</nav>\n<h2 id=\"a-struck-word-and-one-tilde\">A struck word and one tilde</h2>\n</body>\n</html>\n"
 markdown "## A struck word and one tilde\n"
-rtf 00dd551361679765
+rtf 9fca8479cfce6c37
 braille blocks 089be45065d3b2cf
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -1296,7 +1296,7 @@ heading ranges 0
 heading 1 #see-the-page-and-a-picture ["See "] ["the page" link "https://example.org"] [" and a picture"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#see-the-page-and-a-picture\">See the page and a picture</a></li>\n</ol>\n</nav>\n<h1 id=\"see-the-page-and-a-picture\">See <a href=\"https://example.org\">the page</a> and a picture</h1>\n</body>\n</html>\n"
 markdown "# See [the page](<https://example.org>) and a picture\n"
-rtf f4f7692156d9d696
+rtf 05a3c82567504efb
 braille blocks fcf0533258176681
 -- export structure
 chapter starts at block 0 ""
@@ -1335,7 +1335,7 @@ heading ranges 0
 heading 1 #setext-with-a-soft-break-and-a-hard-one ["Setext with a soft break\nand a hard one"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#setext-with-a-soft-break-and-a-hard-one\">Setext with a soft break\nand a hard one</a></li>\n</ol>\n</nav>\n<h1 id=\"setext-with-a-soft-break-and-a-hard-one\">Setext with a soft break<br/>and a hard one</h1>\n</body>\n</html>\n"
 markdown "# Setext with a soft break and a hard one\n"
-rtf ee1714cd1a2f3aa7
+rtf 3278279829f064f1
 braille blocks 18d0b209fbb17491
 -- export structure
 chapter starts at block 0 ""
@@ -1374,7 +1374,7 @@ heading ranges 0
 heading 1 #head-tail ["Head  tail"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#head-tail\">Head  tail</a></li>\n</ol>\n</nav>\n<h1 id=\"head-tail\">Head  tail</h1>\n</body>\n</html>\n"
 markdown "# Head  tail\n"
-rtf 70562692cc78e9f0
+rtf ca1bd1f55924d324
 braille blocks 9a89229f8c52d7de
 -- export structure
 chapter starts at block 0 ""
@@ -1415,7 +1415,7 @@ heading 1 #head-tail ["Head  tail"]
 paragraph ["Body"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#head-tail\">Head  tail</a></li>\n</ol>\n</nav>\n<h1 id=\"head-tail\">Head  tail</h1>\n<p>Body</p>\n</body>\n</html>\n"
 markdown "# Head  tail\n\nBody\n"
-rtf d569b70f1493e5ba
+rtf 8fea00bea4bce4fe
 braille blocks 7fcbc804a9e33a3b
 -- export structure
 chapter starts at block 0 ""
@@ -1458,7 +1458,7 @@ heading 2 #head-tail ["Head  tail"]
 paragraph ["Body"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#head-tail\">Head  tail</a></li>\n</ol>\n</nav>\n<h2 id=\"head-tail\">Head  tail</h2>\n<p>Body</p>\n</body>\n</html>\n"
 markdown "## Head  tail\n\nBody\n"
-rtf 46a5d24af8af7bf2
+rtf 3cc9e675443bab32
 braille blocks a82ad81887fc7482
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -1500,7 +1500,7 @@ paragraph ["Body"]
 paragraph ["More"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Body</p>\n<p>More</p>\n</body>\n</html>\n"
 markdown "Body\n\nMore\n"
-rtf cd8a1c3a96e4632b
+rtf 7cc0c055e703e790
 braille blocks 985edab2fc494c69
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -1550,7 +1550,7 @@ heading 2 #in-code ["<!--" code] [" in code"]
 heading 3 #entity ["<!– entity"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#about-comments\">About &lt;!– comments</a>\n<ol>\n<li><a href=\"#in-code\">&lt;!-- in code</a>\n<ol>\n<li><a href=\"#entity\">&lt;!– entity</a></li>\n</ol>\n</li>\n</ol>\n</li>\n</ol>\n</nav>\n<h1 id=\"about-comments\">About &lt;!– comments</h1>\n<h2 id=\"in-code\"><code>&lt;!--</code> in code</h2>\n<h3 id=\"entity\">&lt;!– entity</h3>\n</body>\n</html>\n"
 markdown "# About \\<!– comments\n\n## `<!--` in code\n\n### \\<!– entity\n"
-rtf 10aac0bb29824299
+rtf 7810fb92e14574f8
 braille blocks d45c870cccbee962
 -- export structure
 chapter starts at block 0 ""
@@ -1591,7 +1591,7 @@ heading ranges 0
 heading 1 #a-bold-head-end ["A bold head  end"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#a-bold-head-end\">A bold head  end</a></li>\n</ol>\n</nav>\n<h1 id=\"a-bold-head-end\">A bold head  end</h1>\n</body>\n</html>\n"
 markdown "# A bold head  end\n"
-rtf fa7607c3f75f3928
+rtf 512ce2cca093003e
 braille blocks a2d5cec5a12a2ebf
 -- export structure
 chapter starts at block 0 ""
@@ -1630,7 +1630,7 @@ heading ranges 0
 heading 1 #fish-chips-nosuch ["Fish & Chips © — &nosuch;"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#fish-chips-nosuch\">Fish &amp; Chips © — &amp;nosuch;</a></li>\n</ol>\n</nav>\n<h1 id=\"fish-chips-nosuch\">Fish &amp; Chips © — &amp;nosuch;</h1>\n</body>\n</html>\n"
 markdown "# Fish & Chips © — \\&nosuch;\n"
-rtf 49c0aee4a8200a57
+rtf 9edda6eaa9fead61
 braille blocks 6ec56ded729737ba
 -- export structure
 chapter starts at block 0 ""
@@ -1669,7 +1669,7 @@ heading ranges 0
 heading 1 #quoted-and-single-dots ["“Quoted” – and ‘single’ — dots…"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#quoted-and-single-dots\">“Quoted” – and ‘single’ — dots…</a></li>\n</ol>\n</nav>\n<h1 id=\"quoted-and-single-dots\">“Quoted” – and ‘single’ — dots…</h1>\n</body>\n</html>\n"
 markdown "# “Quoted” – and ‘single’ — dots…\n"
-rtf 5112b584b64ddddd
+rtf ea2130ed25a7d0ad
 braille blocks a6b7229a5cccf58d
 -- export structure
 chapter starts at block 0 ""
@@ -1718,7 +1718,7 @@ paragraph ["text"]
 heading 1 #same-3 ["Same"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#same\">Same</a></li>\n<li><a href=\"#same-2\">Same</a></li>\n<li><a href=\"#same-3\">Same</a></li>\n</ol>\n</nav>\n<h1 id=\"same\">Same</h1>\n<p>text</p>\n<h1 id=\"same-2\">Same</h1>\n<p>text</p>\n<h1 id=\"same-3\">Same</h1>\n</body>\n</html>\n"
 markdown "# Same\n\ntext\n\n# Same\n\ntext\n\n# Same\n"
-rtf 270a3e886baa3d47
+rtf 83162ae148a56d31
 braille blocks 56bc9da35fd5d8eb
 -- export structure
 chapter starts at block 0 ""
@@ -1770,7 +1770,7 @@ list bullets start 1 depth 0
     paragraph ["body"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#quoted-head\">Quoted head</a>\n<ol>\n<li><a href=\"#item-head\">Item head</a></li>\n</ol>\n</li>\n</ol>\n</nav>\n<blockquote>\n<h1 id=\"quoted-head\">Quoted head</h1>\n<p>body</p>\n</blockquote>\n<ul>\n<li>\n<h2 id=\"item-head\">Item head</h2>\n<p>body</p>\n</li>\n</ul>\n</body>\n</html>\n"
 markdown "> # Quoted head\n>\n> body\n\n- ## Item head\n\n  body\n"
-rtf 7a2bd4a15c924a0c
+rtf 21dd8835ef571d6d
 braille blocks 753e629e47805137
 -- export structure
 chapter starts at block 0 ""
@@ -1813,7 +1813,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["a" emphasis] [" "] ["b" emphasis] [" "] ["c" strong] [" "] ["d" strong] [" "] ["e" emphasis strong] [" f g "] ["nested " emphasis] ["strong" emphasis strong] [" inside" emphasis]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><em>a</em> <em>b</em> <strong>c</strong> <strong>d</strong> <strong><em>e</em></strong> f g <em>nested </em><strong><em>strong</em></strong><em> inside</em></p>\n</body>\n</html>\n"
 markdown "*a* *b* **c** **d** ***e*** f g *nested* ***strong*** *inside*\n"
-rtf 8e83319deb6595fb
+rtf dd944fc22cee5a1e
 braille blocks b6f26d67ba4be73a
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -1851,7 +1851,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["*open and **more and _under and ~~tilde and `tick"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>*open and **more and _under and ~~tilde and `tick</p>\n</body>\n</html>\n"
 markdown "\\*open and \\*\\*more and \\_under and \\~\\~tilde and \\`tick\n"
-rtf e76b69438d262cd5
+rtf 4c1c65b0b47c80bb
 braille blocks 5e6923ee90f41cf5
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -1889,7 +1889,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["snake_case_word and star"] ["in" emphasis] ["word and 2"] ["3" emphasis] ["4"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>snake_case_word and star<em>in</em>word and 2<em>3</em>4</p>\n</body>\n</html>\n"
 markdown "snake_case_word and star*in*word and 2*3*4\n"
-rtf d3556d6303064248
+rtf aeabe301278165f2
 braille blocks 4df86f739a17d782
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -1927,7 +1927,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["*not* _not_ # > - [x] \\ ` <b> & !"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>*not* _not_ # &gt; - [x] \\ ` &lt;b&gt; &amp; !</p>\n</body>\n</html>\n"
 markdown "\\*not\\* \\_not\\_ # > - \\[x\\] \\ \\` \\<b> & !\n"
-rtf f5396a4dc18473c0
+rtf b3354477cdc83d35
 braille blocks 846c999ab3f8eae4
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -1965,7 +1965,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>!\"#$%&amp;'()*+,-./:;&lt;=&gt;?@[\\]^_`{|}~</p>\n</body>\n</html>\n"
 markdown "!\"#$%&'()\\*+,-./:;\\<=>?@\\[\\\\\\]^\\_\\`{\\|}\\~\n"
-rtf be7e92b9960d5800
+rtf 87d784e665833d3b
 braille blocks 76ea9cae95bb2a17
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2003,7 +2003,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["“Double” and ‘single’ and it’s and ’90s and “nested ‘inner’ quote”"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>“Double” and ‘single’ and it’s and ’90s and “nested ‘inner’ quote”</p>\n</body>\n</html>\n"
 markdown "“Double” and ‘single’ and it’s and ’90s and “nested ‘inner’ quote”\n"
-rtf 9dfd19594b808715
+rtf c695882c37471fc6
 braille blocks 98ee5c952c8ecfe2
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2041,7 +2041,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["a–b c—d e––f g—–h i… j…. k . . ."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>a–b c—d e––f g—–h i… j…. k . . .</p>\n</body>\n</html>\n"
 markdown "a–b c—d e––f g—–h i… j…. k . . .\n"
-rtf 1f3fd5a5c45220b0
+rtf 5b2fd20a9a109e20
 braille blocks dc93c36edf91a1a6
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2079,7 +2079,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["& < > \" '   © A A � � &nosuch; &amp"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>&amp; &lt; &gt; \" '   © A A � � &amp;nosuch; &amp;amp</p>\n</body>\n</html>\n"
 markdown "& \\< > \" '   © A A � � \\&nosuch; &amp\n"
-rtf bb7812909a79ce3f
+rtf 8169ac9b449bbcf7
 braille blocks ed68a85023c3347f
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2117,7 +2117,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["code" code] [" and "] ["a ` b" code] [" and "] ["spaced" code] [" and `` and `unclosed"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><code>code</code> and <code>a ` b</code> and <code>spaced</code> and `` and `unclosed</p>\n</body>\n</html>\n"
 markdown "`code` and ``a ` b`` and `spaced` and \\`\\` and \\`unclosed\n"
-rtf 93a1ef5c25108a06
+rtf 82fb46b4814b30c8
 braille blocks f60f82c9c297f1f4
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2155,7 +2155,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["*not emphasis*" code] [" "] ["<!-- not a comment -->" code] [" "] ["&amp;" code] [" "] ["[x](y)" code]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><code>*not emphasis*</code> <code>&lt;!-- not a comment --&gt;</code> <code>&amp;amp;</code> <code>[x](y)</code></p>\n</body>\n</html>\n"
 markdown "`*not emphasis*` `<!-- not a comment -->` `&amp;` `[x](y)`\n"
-rtf fdc834aa75031b49
+rtf 7c299318ad383f67
 braille blocks 2199a47f01510874
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2193,7 +2193,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["styled words and more and "] ["slanted" emphasis]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>styled words and more and <em>slanted</em></p>\n</body>\n</html>\n"
 markdown "styled words and more and *slanted*\n"
-rtf fdabe455ccd8a58c
+rtf ed875bdd1e264c04
 braille blocks d0dc25773b8366c8
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2232,7 +2232,7 @@ paragraph ["@Directive { inside }"]
 paragraph ["@mention and \\param name text"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>@Directive { inside }</p>\n<p>@mention and \\param name text</p>\n</body>\n</html>\n"
 markdown "@Directive { inside }\n\n@mention and \\param name text\n"
-rtf 956ed9bff82a18d5
+rtf 7104f1b0439b6526
 braille blocks 3d57f14d456ef650
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2271,7 +2271,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["text" link "https://example.org"] [" "] ["mail" link "mailto:a@example.org"] [" local empty script"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><a href=\"https://example.org\">text</a> <a href=\"mailto:a@example.org\">mail</a> local empty script</p>\n</body>\n</html>\n"
 markdown "[text](<https://example.org>) [mail](<mailto:a@example.org>) local empty script\n"
-rtf 04e77e962a4f88ed
+rtf 0c2f65a29f0073b9
 braille blocks b21b30ea37b20cec
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2309,7 +2309,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["text" link "https://example.org"] [" "] ["text" link "https://example.org/a b"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><a href=\"https://example.org\">text</a> <a href=\"https://example.org/a b\">text</a></p>\n</body>\n</html>\n"
 markdown "[text](<https://example.org>) [text](<https://example.org/a b>)\n"
-rtf 5f484344387f842b
+rtf b4080e1b9e1ad625
 braille blocks c4098319b5fa99c2
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2347,7 +2347,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["text" link "https://example.org/ref"] [" and "] ["ref" link "https://example.org/ref"] [" and [missing][nowhere]"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><a href=\"https://example.org/ref\">text</a> and <a href=\"https://example.org/ref\">ref</a> and [missing][nowhere]</p>\n</body>\n</html>\n"
 markdown "[text](<https://example.org/ref>) and [ref](<https://example.org/ref>) and \\[missing\\]\\[nowhere\\]\n"
-rtf 5ac5e2f71d7e4483
+rtf 2c0118101a8a1e88
 braille blocks 00b57d17141a9ae1
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2385,7 +2385,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["https://example.org/auto" link "https://example.org/auto"] [" "] ["mailto:b@example.org" link "mailto:b@example.org"] ["  https://example.org/bare www.example.org"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><a href=\"https://example.org/auto\">https://example.org/auto</a> <a href=\"mailto:b@example.org\">mailto:b@example.org</a>  https://example.org/bare www.example.org</p>\n</body>\n</html>\n"
 markdown "[https://example.org/auto](<https://example.org/auto>) [mailto:b@example.org](<mailto:b@example.org>)  https://example.org/bare www.example.org\n"
-rtf 0c51b194cf30cc06
+rtf d631baf9c9119035
 braille blocks f86a25925881c1a5
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2423,7 +2423,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["slanted" emphasis link "https://example.org"] [" and " link "https://example.org"] ["code" code link "https://example.org"] [" and " link "https://example.org"] ["strong" strong link "https://example.org"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><a href=\"https://example.org\"><em>slanted</em> and <code>code</code> and <strong>strong</strong></a></p>\n</body>\n</html>\n"
 markdown "[*slanted* and `code` and **strong**](<https://example.org>)\n"
-rtf 5e7fff1b6fdae0c2
+rtf 61294faf9b6c00e7
 braille blocks 8d8dadf9b32178e2
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2461,7 +2461,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["text" link "https://example.org/spaced"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><a href=\"https://example.org/spaced\">text</a></p>\n</body>\n</html>\n"
 markdown "[text](<https://example.org/spaced>)\n"
-rtf 4a17250163275192
+rtf a1fb29dae66cf53d
 braille blocks 94f7086b7ad085ab
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2499,7 +2499,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["alt words  "] ["slanted" emphasis] [" alt ref alt"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>alt words  <em>slanted</em> alt ref alt</p>\n</body>\n</html>\n"
 markdown "alt words  *slanted* alt ref alt\n"
-rtf d153a47068e064e4
+rtf 5ef9f17651dbafe3
 braille blocks df8cb0cc3723b68d
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2537,7 +2537,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["alt" link "https://example.org"] [" and "] ["text alt more" link "https://example.org"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><a href=\"https://example.org\">alt</a> and <a href=\"https://example.org\">text alt more</a></p>\n</body>\n</html>\n"
 markdown "[alt](<https://example.org>) and [text alt more](<https://example.org>)\n"
-rtf 10b4b810ab2e8ff3
+rtf 5f54c1c1325fa948
 braille blocks 50a638b977c0fd3b
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2575,7 +2575,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["first second" link "https://example.org"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><a href=\"https://example.org\">first second</a></p>\n</body>\n</html>\n"
 markdown "[first second](<https://example.org>)\n"
-rtf 892b0b6b7e3c7c7d
+rtf 1f2b5f39d03aae1a
 braille blocks f1a5a2f5a5b492a5
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2619,7 +2619,7 @@ list bullets start 1 depth 0
     paragraph ["three"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>one</li>\n<li>two</li>\n<li>three</li>\n</ul>\n</body>\n</html>\n"
 markdown "- one\n- two\n- three\n"
-rtf 6f0aa0cb5007b41d
+rtf 8d1b6b7b68bc0251
 braille blocks 9d1c73a00cbe9e07
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2669,7 +2669,7 @@ list ordered start 1 depth 0
     paragraph ["three"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ol>\n<li>one</li>\n<li>two</li>\n<li>three</li>\n</ol>\n</body>\n</html>\n"
 markdown "1. one\n2. two\n3. three\n"
-rtf b319374b41e32095
+rtf e22dad71495485e1
 braille blocks 1e10a441191c27a3
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2727,7 +2727,7 @@ paragraph ["text"]
 paragraph ["1234567890. no list"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ol start=\"7\">\n<li>seven</li>\n<li>eight</li>\n</ol>\n<p>text</p>\n<ol start=\"0\">\n<li>zero</li>\n</ol>\n<p>text</p>\n<ol start=\"999999999\">\n<li>large</li>\n</ol>\n<p>text</p>\n<p>1234567890. no list</p>\n</body>\n</html>\n"
 markdown "7. seven\n8. eight\n\ntext\n\n0. zero\n\ntext\n\n999999999. large\n\ntext\n\n1234567890. no list\n"
-rtf 0dd8aa4f9b7754b1
+rtf fc7e53ed6afb4e09
 braille blocks 291150067a4d54a0
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2783,7 +2783,7 @@ list ordered start 1 depth 0
     paragraph ["two"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ol>\n<li>one</li>\n<li>two</li>\n</ol>\n</body>\n</html>\n"
 markdown "1. one\n2. two\n"
-rtf e3b62bc0cd2ba582
+rtf 7e819259e0a76a41
 braille blocks 1bc09f470f52f901
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2832,7 +2832,7 @@ list bullets start 1 depth 0
     paragraph ["three"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>one</li>\n<li>two\n<p>second paragraph</p>\n</li>\n<li>three</li>\n</ul>\n</body>\n</html>\n"
 markdown "- one\n- two\n\n  second paragraph\n- three\n"
-rtf 80ceb5303895ef64
+rtf d099ad82a8dc2121
 braille blocks 4f9b427a19b77066
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2894,7 +2894,7 @@ list bullets start 1 depth 0
     paragraph ["g"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>a\n<ul>\n<li>b\n<ul>\n<li>c\n<ol>\n<li>d</li>\n<li>e</li>\n</ol>\n</li>\n</ul>\n</li>\n<li>f</li>\n</ul>\n</li>\n<li>g</li>\n</ul>\n</body>\n</html>\n"
 markdown "- a\n\n  - b\n\n    - c\n\n      1. d\n      2. e\n  - f\n- g\n"
-rtf a9a89c4865aa5b66
+rtf 55803e1018041333
 braille blocks f1ec6107d6d9e283
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -2959,7 +2959,7 @@ list bullets start 1 depth 0
     paragraph ["next"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>item\n<blockquote>\n<p>quote in item</p>\n</blockquote>\n<pre><code>code in item</code></pre>\n<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td>c</td><td>d</td></tr>\n</tbody>\n</table>\n</li>\n<li>next</li>\n</ul>\n</body>\n</html>\n"
 markdown "- item\n\n  > quote in item\n\n  ```\n  code in item\n  ```\n\n  | a | b |\n  | --- | --- |\n  | c | d |\n- next\n"
-rtf d1d94785e6031f61
+rtf 3c470b06536f1279
 braille blocks 918591b212c646f5
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3019,7 +3019,7 @@ list bullets start 1 depth 0
     paragraph ["[x]no space"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>open</li>\n<li>done</li>\n<li>done too</li>\n<li>[y] not a task</li>\n<li>[ ]</li>\n<li>[x]no space</li>\n</ul>\n</body>\n</html>\n"
 markdown "- open\n- done\n- done too\n- \\[y\\] not a task\n- \\[ \\]\n- \\[x\\]no space\n"
-rtf e6afafcc79047d94
+rtf 021ed5bcb222d3bc
 braille blocks c3eb23d218ba32dc
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3076,7 +3076,7 @@ list ordered start 1 depth 0
   item
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li></li>\n<li></li>\n<li>words</li>\n</ul>\n<ol>\n<li></li>\n<li></li>\n</ol>\n</body>\n</html>\n"
 markdown "-\n-\n- words\n\n1.\n2.\n"
-rtf 6276ed63331ef731
+rtf efb2f6646ffc83bb
 braille blocks 00689a476c3c0144
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3134,7 +3134,7 @@ list bullets start 1 depth 0
     paragraph ["star again"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>star</li>\n</ul>\n<ul>\n<li>plus</li>\n</ul>\n<ul>\n<li>dash</li>\n<li>dash two</li>\n</ul>\n<ul>\n<li>star again</li>\n</ul>\n</body>\n</html>\n"
 markdown "- star\n\n- plus\n\n- dash\n- dash two\n\n- star again\n"
-rtf 854bb97aaf7492b5
+rtf ef31a49c253fbedf
 braille blocks e758b55ec75e91f2
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3193,7 +3193,7 @@ list ordered start 1 depth 0
     paragraph ["two"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>item continues lazily</li>\n</ul>\n<p>paragraph</p>\n<ol>\n<li>not interrupting</li>\n<li>two</li>\n</ol>\n</body>\n</html>\n"
 markdown "- item continues lazily\n\nparagraph\n\n1. not interrupting\n2. two\n"
-rtf a414d809bf21a779
+rtf a78ef8de44992855
 braille blocks 90080da7ed72bacc
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3264,7 +3264,7 @@ list bullets start 1 depth 0
                                 paragraph ["level 9"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>level 0\n<ul>\n<li>level 1\n<ul>\n<li>level 2\n<ul>\n<li>level 3\n<ul>\n<li>level 4\n<ul>\n<li>level 5\n<ul>\n<li>level 6\n<ul>\n<li>level 7\n<p>level 8</p>\n<p>level 9</p>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</body>\n</html>\n"
 markdown "- level 0\n\n  - level 1\n\n    - level 2\n\n      - level 3\n\n        - level 4\n\n          - level 5\n\n            - level 6\n\n              - level 7\n\n                level 8\n\n                level 9\n"
-rtf e5214a7347a58302
+rtf ae0b63cd94202848
 braille blocks 2c19a959535a2c36
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3329,7 +3329,7 @@ quote
 paragraph ["after"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n<p>quoted words on two lines</p>\n</blockquote>\n<p>after</p>\n</body>\n</html>\n"
 markdown "> quoted words on two lines\n\nafter\n"
-rtf db60ccd11e804816
+rtf 6eba82011f9b9f45
 braille blocks a64f335357052e4e
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3375,7 +3375,7 @@ quote
   paragraph ["back to one"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n<p>one</p>\n<blockquote>\n<p>two</p>\n<blockquote>\n<p>three</p>\n</blockquote>\n</blockquote>\n<p>back to one</p>\n</blockquote>\n</body>\n</html>\n"
 markdown "> one\n>\n> > two\n> >\n> > > three\n>\n> back to one\n"
-rtf d1f29f8b5042848e
+rtf fcd0248c8a29955d
 braille blocks 64a93c9703b11a12
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3431,7 +3431,7 @@ quote
     row "c" | "d"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#head\">head</a></li>\n</ol>\n</nav>\n<blockquote>\n<h1 id=\"head\">head</h1>\n<ul>\n<li>a</li>\n<li>b</li>\n</ul>\n<pre><code>code</code></pre>\n<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td>c</td><td>d</td></tr>\n</tbody>\n</table>\n</blockquote>\n</body>\n</html>\n"
 markdown "> # head\n>\n> - a\n> - b\n>\n> ```\n> code\n> ```\n>\n> | a | b |\n> | --- | --- |\n> | c | d |\n"
-rtf c49a95ae7931a3a6
+rtf 878ec82794677f0c
 braille blocks 975e64b97e17d203
 -- export structure
 chapter starts at block 0 ""
@@ -3481,7 +3481,7 @@ quote
   paragraph ["another"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n<p>quoted continues lazily</p>\n</blockquote>\n<blockquote>\n<p>another</p>\n</blockquote>\n</body>\n</html>\n"
 markdown "> quoted continues lazily\n\n> another\n"
-rtf c6469222d838f92a
+rtf 0bed058ee8b14eae
 braille blocks ae103b71a58a469a
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3530,7 +3530,7 @@ quote
             paragraph ["deep item"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n<ul>\n<li>item\n<blockquote>\n<p>inner quote</p>\n<ul>\n<li>deep item</li>\n</ul>\n</blockquote>\n</li>\n</ul>\n</blockquote>\n</body>\n</html>\n"
 markdown "> - item\n>\n>   > inner quote\n>   >\n>   > - deep item\n"
-rtf 0bca3eb1a51ab781
+rtf 6fec2985a796c52b
 braille blocks 4669f18a7519e504
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3584,7 +3584,7 @@ quote
                 paragraph ["deep"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<p>deep</p>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</body>\n</html>\n"
 markdown "> > > > > > > > deep\n"
-rtf fe05152bfdaeffbc
+rtf 5f33c23cb949ea24
 braille blocks d2c80e4eb3832f21
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3630,7 +3630,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 code "line one\n\nline three"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<pre><code>line one\n\nline three</code></pre>\n</body>\n</html>\n"
 markdown "```\nline one\n\nline three\n```\n"
-rtf a874188e7c05defd
+rtf a6d202a1e9c62533
 braille blocks 91621fb77c7c95d5
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3669,7 +3669,7 @@ code "let x = 1 // *not* emphasis"
 code "tildes"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<pre><code>let x = 1 // *not* emphasis</code></pre>\n<pre><code>tildes</code></pre>\n</body>\n</html>\n"
 markdown "```\nlet x = 1 // *not* emphasis\n```\n\n```\ntildes\n```\n"
-rtf b71e398b3ace0447
+rtf 7806815d6df397c6
 braille blocks 7ed2d43b4f46d227
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3709,7 +3709,7 @@ code "indented code\n  keeps spaces\n\nafter a blank line"
 paragraph ["text"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<pre><code>indented code\n  keeps spaces\n\nafter a blank line</code></pre>\n<p>text</p>\n</body>\n</html>\n"
 markdown "```\nindented code\n  keeps spaces\n\nafter a blank line\n```\n\ntext\n"
-rtf c4048a1f2f60cf67
+rtf 80b3188e5c35d9d4
 braille blocks 7bd71df51c15b730
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3750,7 +3750,7 @@ paragraph ["text"]
 code "\n"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>text</p>\n<p>text</p>\n<pre><code>\n</code></pre>\n</body>\n</html>\n"
 markdown "text\n\ntext\n\n```\n\n\n```\n"
-rtf 1fe10f2b3067e4f6
+rtf a4c9ba8d57e0c42b
 braille blocks 94485ea20b66048c
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3791,7 +3791,7 @@ paragraph ["text"]
 code "never closed\nmore"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>text</p>\n<pre><code>never closed\nmore</code></pre>\n</body>\n</html>\n"
 markdown "text\n\n```\nnever closed\nmore\n```\n"
-rtf eb183937b8c6ffb3
+rtf 2330683cbe01b64e
 braille blocks e953e75122402d24
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3830,7 +3830,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 code "<!-- page: 7 -->\n<!-- comment -->\n# not a heading"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<pre><code>&lt;!-- page: 7 --&gt;\n&lt;!-- comment --&gt;\n# not a heading</code></pre>\n</body>\n</html>\n"
 markdown "```\n<!-- page: 7 -->\n<!-- comment -->\n# not a heading\n```\n"
-rtf 7dcfb167b05fd69f
+rtf 697c92f9ff4bb3ce
 braille blocks 6e003669c931b140
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3868,7 +3868,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 code "code"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<pre><code>code</code></pre>\n</body>\n</html>\n"
 markdown "```\ncode\n```\n"
-rtf eb032a96405dc53c
+rtf b0fa4dada85c909e
 braille blocks 2fe02ba59bc4c1f7
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3911,7 +3911,7 @@ list ordered start 1 depth 0
     paragraph ["next"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ol>\n<li>item\n<pre><code>code</code></pre>\n</li>\n<li>next</li>\n</ol>\n</body>\n</html>\n"
 markdown "1. item\n\n   ```\n   code\n   ```\n2. next\n"
-rtf 8896b4506ce857ff
+rtf cb4221693b8c0f6b
 braille blocks bc29ba0a7ac1d5fb
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -3959,7 +3959,7 @@ break
 paragraph ["below"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>above</p>\n<hr/>\n<hr/>\n<hr/>\n<hr/>\n<p>below</p>\n</body>\n</html>\n"
 markdown "above\n\n---\n\n---\n\n---\n\n---\n\nbelow\n"
-rtf 1b2fac26151e71f4
+rtf a6be2cd189604219
 braille blocks 1d5e0ef5ae478b71
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4002,7 +4002,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["after"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>after</p>\n</body>\n</html>\n"
 markdown "after\n"
-rtf 81e08a5ccf8a5778
+rtf c93c94ee10d374bf
 braille blocks a4749a254bd66919
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4040,7 +4040,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["A bold word, a  break, a span, and ."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>A bold word, a  break, a span, and .</p>\n</body>\n</html>\n"
 markdown "A bold word, a  break, a span, and .\n"
-rtf 1e90e247cf2ded00
+rtf 069f72e372409bb6
 braille blocks 9b2c17eb8e7f91c0
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4078,7 +4078,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["text after the blank line"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>text after the blank line</p>\n</body>\n</html>\n"
 markdown "text after the blank line\n"
-rtf a13774bccaa2b0e5
+rtf 06bc8fdf1d37abe4
 braille blocks a7557596799951c1
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4116,7 +4116,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["text"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>text</p>\n</body>\n</html>\n"
 markdown "text\n"
-rtf b97d3c63c09768e8
+rtf 5d6164847b1bbbee
 braille blocks 94f7086b7ad085ab
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4155,7 +4155,7 @@ paragraph ["before"]
 paragraph ["after"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>before</p>\n<p>after</p>\n</body>\n</html>\n"
 markdown "before\n\nafter\n"
-rtf bbd008870ebeb22b
+rtf 3424a7f8bd390c0b
 braille blocks 9309a52ab22a6a92
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4195,7 +4195,7 @@ paragraph ["before"]
 paragraph ["after"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>before</p>\n<p>after</p>\n</body>\n</html>\n"
 markdown "before\n\nafter\n"
-rtf bbd008870ebeb22b
+rtf 3424a7f8bd390c0b
 braille blocks 9309a52ab22a6a92
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4234,7 +4234,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["before  after"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>before  after</p>\n</body>\n</html>\n"
 markdown "before  after\n"
-rtf 506c585930c45624
+rtf 2e8bc0bf88495052
 braille blocks 3f802605a3577d31
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4272,7 +4272,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["before"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>before</p>\n</body>\n</html>\n"
 markdown "before\n"
-rtf c55d553a1e690485
+rtf 9c955c2028e90a2c
 braille blocks b83a4262ead5a893
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4312,7 +4312,7 @@ paragraph ["before"]
 paragraph ["after"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>before</p>\n<p>after</p>\n</body>\n</html>\n"
 markdown "before\n\nafter\n"
-rtf bbd008870ebeb22b
+rtf 3424a7f8bd390c0b
 braille blocks 9309a52ab22a6a92
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4354,7 +4354,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["before  after andinside a word"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>before  after andinside a word</p>\n</body>\n</html>\n"
 markdown "before  after andinside a word\n"
-rtf 6612d82a3824c06c
+rtf 1cd2e50a2fa9fc0b
 braille blocks 4ef197d1b2763a80
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4393,7 +4393,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["First words"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>First words</p>\n</body>\n</html>\n"
 markdown "First words\n"
-rtf 0ba3f503afdefd3b
+rtf 22e1c35a9b11addd
 braille blocks 41bb1b8947a7882a
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4433,7 +4433,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["Last words"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Last words</p>\n</body>\n</html>\n"
 markdown "Last words\n"
-rtf 198ba8ea28ffed5d
+rtf 9f370891b639ba87
 braille blocks 04ebac36167e6d34
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4476,7 +4476,7 @@ heading 1 #head ["Head"]
 paragraph ["Body"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#head\">Head</a></li>\n</ol>\n</nav>\n<h1 id=\"head\">Head</h1>\n<p>Body</p>\n</body>\n</html>\n"
 markdown "# Head\n\nBody\n"
-rtf 6472a79651430b39
+rtf d51c695293b113e1
 braille blocks 896ae1f21a16ea3c
 -- export structure
 chapter starts at block 0 ""
@@ -4517,7 +4517,7 @@ paragraph ["Words on the marker’s line."]
 paragraph ["Next"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Words on the marker’s line.</p>\n<p>Next</p>\n</body>\n</html>\n"
 markdown "Words on the marker’s line.\n\nNext\n"
-rtf 8ab9e4efce6b6c23
+rtf 2ccafda09f647514
 braille blocks 858b195c45bc2c4a
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4559,7 +4559,7 @@ paragraph ["slanted" emphasis] [" and "] ["strong" strong] [" "] ["link" link "h
 paragraph ["Next"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><em>slanted</em> and <strong>strong</strong> <a href=\"https://example.org\">link</a></p>\n<p>Next</p>\n</body>\n</html>\n"
 markdown "*slanted* and **strong** [link](<https://example.org>)\n\nNext\n"
-rtf 02e9b8cd18de3336
+rtf 0837d6d1997abde8
 braille blocks 7ed7acb3d0344780
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4603,7 +4603,7 @@ heading 1 #head-on-the-marker-s-line ["Head on the marker’s line"]
 paragraph ["Body"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#head-on-the-marker-s-line\">Head on the marker’s line</a></li>\n</ol>\n</nav>\n<h1 id=\"head-on-the-marker-s-line\">Head on the marker’s line</h1>\n<p>Body</p>\n</body>\n</html>\n"
 markdown "# Head on the marker’s line\n\nBody\n"
-rtf c323b146a20f2be7
+rtf 1176b8ae54c3530b
 braille blocks a9c8332b2030f636
 -- export structure
 chapter starts at block 0 ""
@@ -4646,7 +4646,7 @@ list bullets start 1 depth 0
 paragraph ["Next"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>item one</li>\n</ul>\n<p>Next</p>\n</body>\n</html>\n"
 markdown "- item one\n\nNext\n"
-rtf 93ec36e8725abf1b
+rtf 7d057d48bc41d2ed
 braille blocks 7b9f48dd5fc30721
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4691,7 +4691,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["Words after three markers."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Words after three markers.</p>\n</body>\n</html>\n"
 markdown "Words after three markers.\n"
-rtf a859ab9e0011c3a2
+rtf 229b4736806aff50
 braille blocks d61d2a1453f94771
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4732,7 +4732,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["Next"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Next</p>\n</body>\n</html>\n"
 markdown "Next\n"
-rtf 95477d93612110d0
+rtf ba6cf87158141e36
 braille blocks 252a601d6fdc9992
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4772,7 +4772,7 @@ quote
 paragraph ["Next"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n</blockquote>\n<p>Next</p>\n</body>\n</html>\n"
 markdown ">\n\nNext\n"
-rtf 95477d93612110d0
+rtf ba6cf87158141e36
 braille blocks 252a601d6fdc9992
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4815,7 +4815,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["tight"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>tight</p>\n</body>\n</html>\n"
 markdown "tight\n"
-rtf cb73b33278dbfc0f
+rtf 0c0862d27ee6b818
 braille blocks d49c7381ea5f83f5
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4860,7 +4860,7 @@ paragraph ["three spaces"]
 code "<!-- page: 7 --> four spaces is code"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>one space</p>\n<p>three spaces</p>\n<pre><code>&lt;!-- page: 7 --&gt; four spaces is code</code></pre>\n</body>\n</html>\n"
 markdown "one space\n\nthree spaces\n\n```\n<!-- page: 7 --> four spaces is code\n```\n"
-rtf fde83ab1872b3589
+rtf 42fde1d35411edcf
 braille blocks 4daf3ff94786e7fa
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4905,7 +4905,7 @@ paragraph ["second line of the block"]
 paragraph ["Next"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>first line</p>\n<p>second line of the block</p>\n<p>Next</p>\n</body>\n</html>\n"
 markdown "first line\n\nsecond line of the block\n\nNext\n"
-rtf 94e0888c0d00d351
+rtf 619309d8c50887e4
 braille blocks 86ead170c1f2ab9d
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -4957,7 +4957,7 @@ list bullets start 1 depth 0
     paragraph ["item  end"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n<p>quoted</p>\n</blockquote>\n<ul>\n<li></li>\n<li>item words</li>\n<li>item  end</li>\n</ul>\n</body>\n</html>\n"
 markdown "> quoted\n\n-\n- item words\n- item  end\n"
-rtf 73126b0a8ba901be
+rtf 3ca7acc661426362
 braille blocks f5b979075971110f
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5007,7 +5007,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["before  after" emphasis] [" and "] ["text  more" link "https://example.org"] [" and "] ["<!-- page: 7 -->" code]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><em>before  after</em> and <a href=\"https://example.org\">text  more</a> and <code>&lt;!-- page: 7 --&gt;</code></p>\n</body>\n</html>\n"
 markdown "*before  after* and [text  more](<https://example.org>) and `<!-- page: 7 -->`\n"
-rtf b82612c108142621
+rtf 0ac4dffa8f604581
 braille blocks 8502e2438220cc17
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5047,7 +5047,7 @@ paragraph ["before"]
 paragraph ["after"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>before</p>\n<p>after</p>\n</body>\n</html>\n"
 markdown "before\n\nafter\n"
-rtf bbd008870ebeb22b
+rtf 3424a7f8bd390c0b
 braille blocks 9309a52ab22a6a92
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5088,7 +5088,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["before  after"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>before  after</p>\n</body>\n</html>\n"
 markdown "before  after\n"
-rtf 506c585930c45624
+rtf 2e8bc0bf88495052
 braille blocks 3f802605a3577d31
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5130,7 +5130,7 @@ heading 2 #target ["Target"]
 paragraph ["Body"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#target\">Target</a></li>\n</ol>\n</nav>\n<h2 id=\"target\">Target</h2>\n<p>Body</p>\n</body>\n</html>\n"
 markdown "## Target\n\nBody\n"
-rtf ac44d794eddb1436
+rtf f0ebbd7e0282e1fc
 braille blocks 17beabdca7b5dcf8
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5172,7 +5172,7 @@ paragraph ["Body"]
 paragraph ["words"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Body</p>\n<p>words</p>\n</body>\n</html>\n"
 markdown "Body\n\nwords\n"
-rtf 56b86101a3c23ffd
+rtf ec6e854f7a814474
 braille blocks 9a3c3cc689fb184c
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5214,7 +5214,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["Words on the target’s line."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Words on the target’s line.</p>\n</body>\n</html>\n"
 markdown "Words on the target’s line.\n"
-rtf 00a734da709c9ff9
+rtf 427254e1079bd84e
 braille blocks b0078d6bd197d7f0
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5254,7 +5254,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["text"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>text</p>\n</body>\n</html>\n"
 markdown "text\n"
-rtf b97d3c63c09768e8
+rtf 5d6164847b1bbbee
 braille blocks 94f7086b7ad085ab
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5298,7 +5298,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["a  b  c  d  e"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>a  b  c  d  e</p>\n</body>\n</html>\n"
 markdown "a  b  c  d  e\n"
-rtf a5bba4e334264edd
+rtf e8ac2ae56595166c
 braille blocks 01ead7db74617b52
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5359,7 +5359,7 @@ paragraph ["Second chapter has no heading."]
 paragraph ["Third has no title."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#one\">One</a></li>\n<li><a href=\"#two\">Two</a></li>\n</ol>\n</nav>\n<h1 id=\"one\">One</h1>\n<p>First chapter.</p>\n<h1 id=\"two\">Two</h1>\n<p>Second chapter has no heading.</p>\n<p>Third has no title.</p>\n</body>\n</html>\n"
 markdown "# One\n\nFirst chapter.\n\n# Two\n\nSecond chapter has no heading.\n\nThird has no title.\n"
-rtf 2fecd4b931ad95e7
+rtf 988e5ddc8fe70a6b
 braille blocks 74ab8b4950fe437d
 -- export structure
 chapter starts at block 0 "One"
@@ -5402,7 +5402,7 @@ heading 1 #only ["Only"]
 paragraph ["Chapter words  here."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<nav aria-label=\"Contents\">\n<ol>\n<li><a href=\"#only\">Only</a></li>\n</ol>\n</nav>\n<h1 id=\"only\">Only</h1>\n<p>Chapter words  here.</p>\n</body>\n</html>\n"
 markdown "# Only\n\nChapter words  here.\n"
-rtf 9599a0da91420afb
+rtf 2be3b8cc8760453a
 braille blocks cca35fcc71dc76c0
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5444,7 +5444,7 @@ paragraph ["end. The next page. Hyphen-ated word."]
 paragraph ["Late"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>end. The next page. Hyphen-ated word.</p>\n<p>Late</p>\n</body>\n</html>\n"
 markdown "end. The next page. Hyphen-ated word.\n\nLate\n"
-rtf 7afecec2531d60d7
+rtf de9572576eedab4e
 braille blocks c74147943d6af6ee
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5487,7 +5487,7 @@ table with a header row
   row "Quay" | "12"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>Name</th><th>Depth</th></tr>\n</thead>\n<tbody>\n<tr><td>Pier</td><td>4</td></tr>\n<tr><td>Quay</td><td>12</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| Name | Depth |\n| --- | --- |\n| Pier | 4 |\n| Quay | 12 |\n"
-rtf 10e6b4e0128b12d7
+rtf d61910f2db3ba826
 braille blocks 85a71a891c42284e
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5530,7 +5530,7 @@ table with a header row
   row "Pier" | "4"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>Name</th><th>Depth</th></tr>\n</thead>\n<tbody>\n<tr><td>Pier</td><td>4</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| Name | Depth |\n| --- | --- |\n| Pier | 4 |\n"
-rtf de3c0daced53cbf0
+rtf 1f35b9778255e395
 braille blocks 16a4a2642bde8480
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5572,7 +5572,7 @@ table with a header row
   row "1" | "2" | "3"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>l</th><th>c</th><th>r</th></tr>\n</thead>\n<tbody>\n<tr><td>1</td><td>2</td><td>3</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| l | c | r |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n"
-rtf 2e838a464bd61c5a
+rtf c92d63248bdd3e37
 braille blocks 78ba8f92f3674ade
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5613,7 +5613,7 @@ table with a header row
   row "Name" | "Depth"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>Name</th><th>Depth</th></tr>\n</thead>\n</table>\n</body>\n</html>\n"
 markdown "| Name | Depth |\n| --- | --- |\n"
-rtf 5caa88e00542e4ba
+rtf c058505e8663a2f6
 braille blocks 1f7016871d3dd72e
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5656,7 +5656,7 @@ table with a header row
   row "" | "" | "e"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>a</th><th></th><th>c</th></tr>\n</thead>\n<tbody>\n<tr><td></td><td></td><td></td></tr>\n<tr><td>d</td><td></td><td></td></tr>\n<tr><td></td><td></td><td>e</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| a |  | c |\n| --- | --- | --- |\n|  |  |  |\n| d |  |  |\n|  |  | e |\n"
-rtf 5cded3909acd9ae5
+rtf 0377c42429867527
 braille blocks 77d5bef85239be4b
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5699,7 +5699,7 @@ table without a header row
   row "a" | "b"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<tbody>\n<tr><td>a</td><td>b</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "|  |  |\n| --- | --- |\n| a | b |\n"
-rtf f4f24accf299327b
+rtf c3cca2384d434a35
 braille blocks 801087b3ce7486d0
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5741,7 +5741,7 @@ table with a header row
   row "1" | "2" | "3"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>a</th><th>b</th><th>c</th></tr>\n</thead>\n<tbody>\n<tr><td>1</td><td></td><td></td></tr>\n<tr><td>1</td><td>2</td><td>3</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| a | b | c |\n| --- | --- | --- |\n| 1 |  |  |\n| 1 | 2 | 3 |\n"
-rtf 321d85104ea2e8ab
+rtf 66a5b59505d8f06d
 braille blocks 357dd14a12704795
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5784,7 +5784,7 @@ table with a header row
   row "struck" | "ab" | "&" | "“quoted”" | "x – y"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>slanted</th><th>strong</th><th>code</th><th>link</th><th>alt</th></tr>\n</thead>\n<tbody>\n<tr><td>struck</td><td>ab</td><td>&amp;</td><td>“quoted”</td><td>x – y</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| slanted | strong | code | link | alt |\n| --- | --- | --- | --- | --- |\n| struck | ab | & | “quoted” | x – y |\n"
-rtf 990d1befa2633d56
+rtf 27d7e6acec59e156
 braille blocks a766127c1c2ae472
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5826,7 +5826,7 @@ table with a header row
   row "e | f" | "g"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>a | b</th><th>c | d</th></tr>\n</thead>\n<tbody>\n<tr><td>e | f</td><td>g</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| a \\| b | c \\| d |\n| --- | --- |\n| e \\| f | g |\n"
-rtf 4e6208e34f1185e5
+rtf 8cabb50cae6340d3
 braille blocks 69bd04514268e3ed
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5871,7 +5871,7 @@ table with a header row
   row "“" | "q" | "r"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>a</th><th>b</th><th>c</th></tr>\n</thead>\n<tbody>\n<tr><td>wide</td><td></td><td>x</td></tr>\n<tr><td>tall</td><td>y</td><td>z</td></tr>\n<tr><td></td><td>y2</td><td>z2</td></tr>\n<tr><td>“</td><td>q</td><td>r</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| a | b | c |\n| --- | --- | --- |\n| wide |  | x |\n| tall | y | z |\n|  | y2 | z2 |\n| “ | q | r |\n"
-rtf 09417f0f72d2f19e
+rtf 1d05bf1413783114
 braille blocks 1f200f58b92e62c8
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5923,7 +5923,7 @@ table with a header row
   row "" | ""
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>Name</th><th>Depth</th></tr>\n</thead>\n<tbody>\n<tr><td>Pier</td><td>4</td></tr>\n<tr><td></td><td></td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| Name | Depth |\n| --- | --- |\n| Pier | 4 |\n|  |  |\n"
-rtf b5bf7056a131b5ec
+rtf 27944eafcc41da5c
 braille blocks 415decc3cc8f6b0a
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -5972,7 +5972,7 @@ table with a header row
   row "d" | "e"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>| a  \\</p>\n<table>\n<thead>\n<tr><th>b</th><th>c</th></tr>\n</thead>\n<tbody>\n<tr><td>d</td><td>e</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "\\| a  \\\\\n\n| b | c |\n| --- | --- |\n| d | e |\n"
-rtf 58c5f38d5aee5ecd
+rtf 2e328803b345aa67
 braille blocks 0d72572b4c9cb9cb
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6017,7 +6017,7 @@ table with a header row
 paragraph ["Words after."]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>Words before.</p>\n<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td>c</td><td>d</td></tr>\n</tbody>\n</table>\n<p>Words after.</p>\n</body>\n</html>\n"
 markdown "Words before.\n\n| a | b |\n| --- | --- |\n| c | d |\n\nWords after.\n"
-rtf b4a0a1fb5eae05bd
+rtf 4299c0f606a4f661
 braille blocks 3e2cddfda973df2c
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6063,7 +6063,7 @@ table with a header row
 paragraph ["later"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td>c</td><td>d</td></tr>\n<tr><td>text right after</td><td></td></tr>\n</tbody>\n</table>\n<p>later</p>\n</body>\n</html>\n"
 markdown "| a | b |\n| --- | --- |\n| c | d |\n| text right after |  |\n\nlater\n"
-rtf 9dcccd81952629b4
+rtf 3b0baf616e56ea53
 braille blocks 06b6a6c4aebd3fae
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6108,7 +6108,7 @@ table with a header row
   row "c" | "d"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>text right before</p>\n<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td>c</td><td>d</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "text right before\n\n| a | b |\n| --- | --- |\n| c | d |\n"
-rtf 0fb01ab1102c9a86
+rtf 6c35016b0f728318
 braille blocks 43c80ab92955f690
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6154,7 +6154,7 @@ table with a header row
   row "d"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>a</th></tr>\n</thead>\n<tbody>\n<tr><td>b</td></tr>\n</tbody>\n</table>\n<table>\n<thead>\n<tr><th>c</th></tr>\n</thead>\n<tbody>\n<tr><td>d</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| a |\n| --- |\n| b |\n\n| c |\n| --- |\n| d |\n"
-rtf c979ee531ca56750
+rtf 6a6b52c9846bc077
 braille blocks 99f914e76d82c9f3
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6205,7 +6205,7 @@ quote
     row "g" | "h"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>\n<table>\n<thead>\n<tr><th>a</th><th>b</th></tr>\n</thead>\n<tbody>\n<tr><td>c</td><td>d</td></tr>\n</tbody>\n</table>\n</li>\n</ul>\n<blockquote>\n<table>\n<thead>\n<tr><th>e</th><th>f</th></tr>\n</thead>\n<tbody>\n<tr><td>g</td><td>h</td></tr>\n</tbody>\n</table>\n</blockquote>\n</body>\n</html>\n"
 markdown "- | a | b |\n  | --- | --- |\n  | c | d |\n\n> | e | f |\n> | --- | --- |\n> | g | h |\n"
-rtf f4dbe1bf2022e994
+rtf 4cef9e853ac78d4a
 braille blocks 7f093a7c241f384e
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6254,7 +6254,7 @@ table with a header row
   row "" | "wide"
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>end.</th><th>start</th></tr>\n</thead>\n<tbody>\n<tr><td>a</td><td>b</td></tr>\n<tr><td></td><td>wide</td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| end. | start |\n| --- | --- |\n| a | b |\n|  | wide |\n"
-rtf 37a2713bdfd6e177
+rtf bc5e83ce127151df
 braille blocks ebe22c9931b81768
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6298,7 +6298,7 @@ table with a header row
   row ""
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<table>\n<thead>\n<tr><th>only</th></tr>\n</thead>\n<tbody>\n<tr><td>cell</td></tr>\n<tr><td></td></tr>\n</tbody>\n</table>\n</body>\n</html>\n"
 markdown "| only |\n| --- |\n| cell |\n|  |\n"
-rtf 2854acf7f274b8eb
+rtf 17a8c6cd7aace962
 braille blocks 292cfb3d291066be
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6341,7 +6341,7 @@ paragraph ["a | b"]
 paragraph ["|—|—|"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p>| a | b | | c | d |</p>\n<p>a | b</p>\n<p>|—|—|</p>\n</body>\n</html>\n"
 markdown "\\| a \\| b \\| \\| c \\| d \\|\n\na \\| b\n\n\\|—\\|—\\|\n"
-rtf 60908569db8fc508
+rtf 65a2269fbf9eb4a0
 braille blocks a47cb645e50267d5
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6381,7 +6381,7 @@ title heading 1 #corpus-book ["Corpus Book"]
 paragraph ["a " emphasis] ["b c d e f e d c b" emphasis strong] [" a" emphasis]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<p><em>a </em><strong><em>b c d e f e d c b</em></strong><em> a</em></p>\n</body>\n</html>\n"
 markdown "*a* ***b c d e f e d c b*** *a*\n"
-rtf 4b8362a4575c8703
+rtf 04f2c7ed3117b2be
 braille blocks 49af0f2b17e2334a
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6427,7 +6427,7 @@ quote
                 paragraph ["deep"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<p>deep</p>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</body>\n</html>\n"
 markdown "> > > > > > > > deep\n"
-rtf fe05152bfdaeffbc
+rtf 5f33c23cb949ea24
 braille blocks d2c80e4eb3832f21
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6481,7 +6481,7 @@ quote
                 paragraph ["deep"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<blockquote>\n<p>deep</p>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</blockquote>\n</body>\n</html>\n"
 markdown "> > > > > > > > deep\n"
-rtf fe05152bfdaeffbc
+rtf 5f33c23cb949ea24
 braille blocks d2c80e4eb3832f21
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6582,7 +6582,7 @@ list bullets start 1 depth 0
                                 paragraph ["level 39"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<ul>\n<li>level 0\n<ul>\n<li>level 1\n<ul>\n<li>level 2\n<ul>\n<li>level 3\n<ul>\n<li>level 4\n<ul>\n<li>level 5\n<ul>\n<li>level 6\n<ul>\n<li>level 7\n<p>level 8</p>\n<p>level 9</p>\n<p>level 10</p>\n<p>level 11</p>\n<p>level 12</p>\n<p>level 13</p>\n<p>level 14</p>\n<p>level 15</p>\n<p>level 16</p>\n<p>level 17</p>\n<p>level 18</p>\n<p>level 19</p>\n<p>level 20</p>\n<p>level 21</p>\n<p>level 22</p>\n<p>level 23</p>\n<p>level 24</p>\n<p>level 25</p>\n<p>level 26</p>\n<p>level 27</p>\n<p>level 28</p>\n<p>level 29</p>\n<p>level 30</p>\n<p>level 31</p>\n<p>level 32</p>\n<p>level 33</p>\n<p>level 34</p>\n<p>level 35</p>\n<p>level 36</p>\n<p>level 37</p>\n<p>level 38</p>\n<p>level 39</p>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</li>\n</ul>\n</body>\n</html>\n"
 markdown "- level 0\n\n  - level 1\n\n    - level 2\n\n      - level 3\n\n        - level 4\n\n          - level 5\n\n            - level 6\n\n              - level 7\n\n                level 8\n\n                level 9\n\n                level 10\n\n                level 11\n\n                level 12\n\n                level 13\n\n                level 14\n\n                level 15\n\n                level 16\n\n                level 17\n\n                level 18\n\n                level 19\n\n                level 20\n\n                level 21\n\n                level 22\n\n                level 23\n\n                level 24\n\n                level 25\n\n                level 26\n\n                level 27\n\n                level 28\n\n                level 29\n\n                level 30\n\n                level 31\n\n                level 32\n\n                level 33\n\n                level 34\n\n                level 35\n\n                level 36\n\n                level 37\n\n                level 38\n\n                level 39\n"
-rtf 3a195d2fcf8c28c5
+rtf f04b37364599d7f7
 braille blocks 765f76d9a67e2a25
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
@@ -6711,7 +6711,7 @@ quote
                         paragraph ["bottom"]
 html "<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\" xml:lang=\"en\">\n<head>\n<meta charset=\"utf-8\"/>\n<title>Corpus Book</title>\n<meta name=\"author\" content=\"Corpus Author\"/>\n</head>\n<body>\n<h1 id=\"corpus-book\">Corpus Book</h1>\n<blockquote>\n<ul>\n<li>\n<blockquote>\n<ul>\n<li>\n<blockquote>\n<ul>\n<li>\n<blockquote>\n<ul>\n<li>bottom</li>\n</ul>\n</blockquote>\n</li>\n</ul>\n</blockquote>\n</li>\n</ul>\n</blockquote>\n</li>\n</ul>\n</blockquote>\n</body>\n</html>\n"
 markdown "> - > - > - > - bottom\n"
-rtf d2c686565e5d71fa
+rtf f48e6c73b33e757a
 braille blocks d6fe5c33d38cf046
 -- export structure
 title heading 1 #corpus-book ["Corpus Book"]
