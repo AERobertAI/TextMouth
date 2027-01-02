@@ -337,6 +337,23 @@ class TerminalCommandsProbeTests(unittest.TestCase):
         answer = self.at_terminal("echo ready; exec sleep 60", "nothing", "", seconds=1)
         self.assertEqual((answer.status, answer.said), (None, "ready\n"))
 
+    def test_part_of_an_archive_needs_a_row_and_a_package_for_each_book(self):
+        def part(rows, packages):
+            """What the probe says of a library with the texts of these numbers in its list and, as packages, on the disk."""
+            with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+                probe = self.probe.Probe(None, None, Path(folder))
+                names = {number: f"Staves_{number:04}-Unknown-1767312000-{number}.tmb" for number in rows + packages}
+                for number in packages:
+                    (probe.data / "Library" / names[number]).mkdir(parents=True)
+                books = [{"title": f"Staves {number:04}", "id": str(number), "tmbDirectoryName": names[number]} for number in rows]
+                probe.data.mkdir(exist_ok=True)
+                (probe.data / "library.json").write_text(json.dumps({"books": books}), encoding="utf-8")
+                return probe.part_of("Staves")
+        self.assertEqual(part([1, 2], [1, 2]), {"1", "2"})
+        for rows, packages in (([], []), ([1], [1, 2]), ([1, 2], [1]), ([1, 1], [1])):
+            with self.subTest(rows=rows, packages=packages):
+                self.assertIsNone(part(rows, packages))
+
     def test_refuses_off_a_runner_and_in_anyone_elses_home(self):
         with tempfile.TemporaryDirectory() as folder:
             for environment, home in (({}, "runner"), (RUNNER_ENV, "reader"), ({}, "reader")):

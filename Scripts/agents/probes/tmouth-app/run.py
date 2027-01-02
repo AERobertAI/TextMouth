@@ -189,7 +189,8 @@ class Probe(AppProbe):
         """The IDs of the books from the archive `name`. None unless they are a part of it, none of them is there twice, and the
         library's folder has the files of each and nothing else of that name."""
         books = [book for book in self.rows() if book.title.startswith(f"{name} ")]
-        packages = set((self.data / "Library").rglob(f"{name} *.tmb"))
+        # A package is called after its book, with underscores for the spaces.
+        packages = set((self.data / "Library").rglob(f"{name}_*.tmb"))
         is_whole = {book.package for book in books} == packages and len({book.title for book in books}) == len(books)
         print(f"  {len(books)} books of {name}, {len(packages)} packages", flush=True)
         return {book.id for book in books} if is_whole and 0 < len(books) < MANY else None
