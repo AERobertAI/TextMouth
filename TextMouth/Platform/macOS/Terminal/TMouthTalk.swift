@@ -1,0 +1,89 @@
+import Foundation
+import TextMouthBase
+
+// What the commands that work through the running app say on the terminal, ask
+// there and print (FR132).
+
+extension TMouth {
+    /// What became of each thing that a command was given, as soon as it is
+    /// known: with `--json` a row of one list, and in the status whether all
+    /// of it went as it was asked for.
+    final class Results {
+        private var command: TMouth
+        private let prints: Bool
+        private var rows = 0
+        /// 0 as long as nothing failed.
+        private var status: Int32 = 0
+
+        /// Prints to the output of `command`, and only for `json`.
+        init(of command: TMouth, json: Bool) {
+            self.command = command
+            self.command.jsonInArray = true
+            prints = json
+        }
+
+        /// Adds what became of the thing at `index`, which is or was `book`.
+        /// Without an `error` it went well. Output that can't be written ends
+        /// the command here, before it goes on to the next.
+        func add(_ index: Int, _ book: FoundBook?, _ values: [String: Any]) throws {
+            let isDone = values["error"] == nil
+            if !isDone { status = 1 }
+            guard prints else { return }
+            var row = values
+            row["input"] = index + 1
+            row["success"] = isDone
+            row["title"] = book?.title
+            row["id"] = book?.id.uuidString
+            try command.output(Data((rows == 0 ? "[" : ",").utf8))
+            rows += 1
+            try command.json(row)
+        }
+
+        /// Ends the list, and returns the command's status.
+        func end() throws -> Int32 {
+            if prints { try command.line(rows == 0 ? "[]" : "]") }
+            return status
+        }
+    }
+
+    /// Says that `name` can't be used, and which books it fits, each as
+    /// `tmouth list` prints it.
+    func explain(_ name: String, fits: [FoundBook]) {
+        say(Self.labelled(name, TMouthWording.whichBook))
+        for book in fits {
+            say(book.titleAndAuthor)
+            say(book.id.uuidString)
+        }
+    }
+
+    /// Prints a line for the listener beside the command's results.
+    func say(_ words: String) {
+        diagnostic(Self.shown(words) + "\n")
+    }
+
+    /// The app's words as one line of a terminal.
+    static func shown(_ words: String) -> String {
+        field(InterfaceLanguagePickerWording.withoutIsolates(words))
+    }
+
+    /// Asks a question on the terminal and returns the line typed, or nil at
+    /// the end of its input. What was typed before the question could be
+    /// heard doesn't answer it. Nil when there is no terminal to ask on.
+    static func terminalQuestion(input: Int32 = STDIN_FILENO, errors: Int32 = STDERR_FILENO) -> ((String) -> String?)? {
+        guard isatty(input) == 1, isatty(errors) == 1 else { return nil }
+        let terminal = FileHandle(fileDescriptor: errors)
+        return { question in
+            tcflush(input, TCIFLUSH)
+            try? terminal.write(contentsOf: Data(question.utf8))
+            // A terminal hands over one line at a time.
+            var typed = [UInt8](repeating: 0, count: 1024)
+            let count = Darwin.read(input, &typed, typed.count)
+            guard count > 0 else {
+                // Ctrl-D ends no line, and what comes next needs one of its own.
+                try? terminal.write(contentsOf: Data("\n".utf8))
+                return nil
+            }
+            return String(decoding: typed.prefix(count), as: UTF8.self)
+        }
+    }
+}

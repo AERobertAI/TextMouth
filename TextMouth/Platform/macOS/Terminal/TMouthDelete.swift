@@ -32,65 +32,44 @@ extension TMouth {
             fits.allSatisfy { Self.matcher(for: name)($0.title, $0.id) }
         }) else { throw Failure.failed }
 
-        var status: Int32 = 0
-        var rows = 0
-        var command = self
-        command.jsonInArray = true
-        /// With `--json`, prints what became of a name as soon as it is
-        /// known. Output that can't be written ends the command here, before
-        /// the next book goes. Without an `error`, the book has gone.
-        func add(_ index: Int, _ book: FoundBook?, _ values: [String: Any]) throws {
-            let isGone = values["error"] == nil
-            if !isGone { status = 1 }
-            guard request.json else { return }
-            var row = values
-            row["input"] = index + 1
-            row["success"] = isGone
-            row["title"] = book?.title
-            row["id"] = book?.id.uuidString
-            try output(Data((rows == 0 ? "[" : ",").utf8))
-            rows += 1
-            try command.json(row)
-        }
-
+        let results = Results(of: self, json: request.json)
         let isClear = books.allSatisfy { $0.count == 1 }
         var isOver = !isClear
         var seen = Set<UUID>()
         for (index, fits) in books.enumerated() {
             guard fits.count == 1, let book = fits.first else {
                 explain(names[index], fits: fits)
-                try add(index, nil, fits.isEmpty ? ["error": "not-found"] : ["error": "several-books", "candidates": fits.map(\.id.uuidString)])
+                try results.add(index, nil, fits.isEmpty ? ["error": "not-found"] : ["error": "several-books", "candidates": fits.map(\.id.uuidString)])
                 continue
             }
             // A book named twice goes once.
             guard seen.insert(book.id).inserted else { continue }
             guard !isOver else {
-                try add(index, book, ["error": "not-tried"])
+                try results.add(index, book, ["error": "not-tried"])
                 continue
             }
             do {
                 switch try remove(book, way, through: app, asks: asks) {
                 case .removed(let way, let report):
                     if !request.json { try line(Self.shown(report)) }
-                    try add(index, book, ["action": way.rawValue])
+                    try results.add(index, book, ["action": way.rawValue])
                 case .refused(let refusal):
                     say(refusal.words)
-                    try add(index, book, ["error": refusal.code.rawValue])
+                    try results.add(index, book, ["error": refusal.code.rawValue])
                     // The library itself can't be changed, whichever book it is.
                     isOver = refusal.code == .unavailable
-                case nil: try add(index, book, ["error": "declined"])
+                case nil: try results.add(index, book, ["error": "declined"])
                 default: throw Failure.failed
                 }
             } catch let failure as Failure {
                 // Without the app, or its answer, nothing more is asked of it.
                 say(failure.message)
-                try add(index, book, ["error": "no-answer"])
+                try results.add(index, book, ["error": "no-answer"])
                 isOver = true
             }
         }
         if !isClear { say(TMouthWording.noneRemoved) }
-        if request.json { try line("]") }
-        return status
+        return try results.end()
     }
 
     /// Has the app say what the removal of `book` would do, asks the listener
@@ -106,47 +85,6 @@ extension TMouth {
             guard let typed, ["y", "yes"].contains(typed.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) else { return nil }
         }
         return try app.ask(.removeBook(offer), say: say)
-    }
-
-    /// Says that `name` can't be used, and which books it fits, each as
-    /// `tmouth list` prints it.
-    private func explain(_ name: String, fits: [FoundBook]) {
-        say(Self.labelled(name, TMouthWording.whichBook))
-        for book in fits {
-            say(book.titleAndAuthor)
-            say(book.id.uuidString)
-        }
-    }
-
-    /// Prints a line for the listener beside the command's results.
-    private func say(_ words: String) {
-        diagnostic(Self.shown(words) + "\n")
-    }
-
-    /// The app's words as one line of a terminal.
-    private static func shown(_ words: String) -> String {
-        field(InterfaceLanguagePickerWording.withoutIsolates(words))
-    }
-
-    /// Asks a question on the terminal and returns the line typed, or nil at
-    /// the end of its input. What was typed before the question could be
-    /// heard doesn't answer it. Nil when there is no terminal to ask on.
-    static func terminalQuestion(input: Int32 = STDIN_FILENO, errors: Int32 = STDERR_FILENO) -> ((String) -> String?)? {
-        guard isatty(input) == 1, isatty(errors) == 1 else { return nil }
-        let terminal = FileHandle(fileDescriptor: errors)
-        return { question in
-            tcflush(input, TCIFLUSH)
-            try? terminal.write(contentsOf: Data(question.utf8))
-            // A terminal hands over one line at a time.
-            var typed = [UInt8](repeating: 0, count: 1024)
-            let count = Darwin.read(input, &typed, typed.count)
-            guard count > 0 else {
-                // Ctrl-D ends no line, and what comes next needs one of its own.
-                try? terminal.write(contentsOf: Data("\n".utf8))
-                return nil
-            }
-            return String(decoding: typed.prefix(count), as: UTF8.self)
-        }
     }
 }
 
