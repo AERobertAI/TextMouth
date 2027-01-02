@@ -43,10 +43,11 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
     /// session keeps no word of it for the next launch, and Back from the paused book closes it and takes it off the disk.
     @MainActor
     func testAPausedBookOpensAndIsGoneAfterBack() throws {
-        let idle = traces()
         let world = try makeIntegrationWorld("TemporaryPhonePaused")
         let temporary = TemporaryBookSessions()
         let (session, preferences) = makeSession(in: world, temporary: temporary)
+        // Taken once the world has its own folder in the library.
+        let idle = traces()
         var shown: [UUID] = []
         session.showReaderRequests.sink { shown.append($0) }.store(in: &subscriptions)
 
