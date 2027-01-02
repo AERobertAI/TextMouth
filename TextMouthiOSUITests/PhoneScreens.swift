@@ -20,7 +20,7 @@ final class PhoneLibraryScreens: PhoneScreenWalk {
         }
         try read("New Folder", showing: "New Folder", leavingBy: "Cancel") { try tap("Create new folder") }
         try read("Rename Folder", showing: "Rename Folder", leavingBy: "Cancel") { try choose("Rename Folder...", of: Self.folder) }
-        try read("Move Folder", showing: "Move Folder: \(Self.folder)", leavingBy: "Cancel") {
+        try read("Move Folder", showing: "Move \"\(Self.folder)\"", leavingBy: "Cancel") {
             try choose("Move Folder...", of: Self.folder)
         }
         try read("Move to Folder", showing: "New Folder...", leavingBy: "Cancel") {
