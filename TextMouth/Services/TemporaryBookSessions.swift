@@ -37,8 +37,18 @@ final class TemporaryBookSessions {
     nonisolated static let changedMarkName = "Changed" // l10n: no (a file's name on disk)
 
     /// Makes the open temporary book with the given ID a book of the library, and says whether it did; it tells the
-    /// listener itself why not. Nil until Save to Library is built, and the question then offers no such button.
-    var saver: (@MainActor (UUID) async -> Bool)?
+    /// listener itself why not. Its second value says whether the book stays open where it is shown
+    /// (`LibraryViewModel.saveTemporaryBook(_:sessions:goesOn:)`). The library that started sets it; until then nothing
+    /// offers Save to Library (`offersSave`).
+    var saver: (@MainActor (_ id: UUID, _ goesOn: Bool) async -> Bool)?
+
+    /// Whether Save to Library can be offered.
+    var offersSave: Bool { saver != nil }
+
+    /// Save to Library for the open temporary book `id`, through `saver`. False when the book stayed temporary.
+    func save(_ id: UUID, goesOn: Bool) async -> Bool {
+        await saver?(id, goesOn) ?? false
+    }
 
     /// What the setting for closing says now. The app's own default stands until Settings offer the choice.
     var closing: @MainActor () -> TemporaryBookClosing = { .standard }

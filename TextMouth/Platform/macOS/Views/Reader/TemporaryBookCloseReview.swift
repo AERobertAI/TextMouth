@@ -2,7 +2,7 @@ import AppKit
 import TextMouthBase
 
 /// The question before a temporary book goes (FR131), on the Mac: Delete and Cancel, and Save to Library once something
-/// can save (`TemporaryBookSessions.saver`). Cancel is what Return and Escape choose while there is nothing to save with,
+/// can save (`TemporaryBookSessions.offersSave`). Cancel is what Return and Escape choose while there is nothing to save with,
 /// so a key pressed too soon deletes nothing; with Save to Library, Return saves.
 @MainActor
 enum TemporaryBookCloseReview {
@@ -109,9 +109,9 @@ final class TemporaryBookWindowGuard: NSObject, NSWindowDelegate {
         guard !isAsking, sessions.asksBeforeClosingWindow(of: bookID),
               let book = sessions.library(ofBook: bookID)?.bookByID(bookID) else { return !isAsking }
         isAsking = true
-        let saver = sessions.saver
+        let sessions = sessions
         TemporaryBookCloseReview.ask(
-            about: book, changed: sessions.isChanged(bookID), offersSave: saver != nil, in: sender
+            about: book, changed: sessions.isChanged(bookID), offersSave: sessions.offersSave, in: sender
         ) { [weak self, weak sender] choice in
             guard let self else { return }
             self.isAsking = false
@@ -124,8 +124,9 @@ final class TemporaryBookWindowGuard: NSObject, NSWindowDelegate {
             case .save:
                 let bookID = self.bookID
                 Task { @MainActor in
-                    // A save that fails says why itself, and the book stays open.
-                    if await saver?(bookID) == true { sender?.close() }
+                    // A save that fails says why itself, and the book stays open. One that works closes the window,
+                    // so nothing is left to go on playing.
+                    if await sessions.save(bookID, goesOn: false) { sender?.close() }
                 }
             }
         }

@@ -124,7 +124,8 @@ struct ReaderView: View {
     /// The reader's toolbar, in order: Return, while there is a reading
     /// position to return to; Where Am I?; the buttons that open the
     /// Headings, Bookmarks, Sleep Timer, Search (a text book's, or a transcribed
-    /// audiobook's), and Book Settings panels; and the speed in force.
+    /// audiobook's), and Book Settings panels; Save to Library, for a temporary
+    /// book alone (FR131); and the speed in force.
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         ToolbarItemGroup {
@@ -169,6 +170,18 @@ struct ReaderView: View {
                 BookSettingsWording.name, systemImage: LibraryFolderSettingsWording.systemImage, spokenLabel: BookSettingsWording.name
             ) {
                 panels.bookSettings = true
+            }
+
+            // A temporary book can be kept (FR131): the button is there for no other book.
+            if !viewModel.book.belongsToSharedLibrary, TemporaryBookSessions.shared.offersSave {
+                toolbarButton(
+                    TemporaryBookWording.saveToLibrary, systemImage: "tray.and.arrow.down",
+                    spokenLabel: TemporaryBookWording.saveToLibrary
+                ) {
+                    let id = viewModel.book.id
+                    // The book stays open, and goes on playing if it plays.
+                    Task { @MainActor in _ = await TemporaryBookSessions.shared.save(id, goesOn: true) }
+                }
             }
 
             speedCaption

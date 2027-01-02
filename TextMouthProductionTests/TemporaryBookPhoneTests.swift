@@ -156,7 +156,7 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
 
         // Save to Library that fails: the question comes again, and the book is still there.
         let saves = SaveCount()
-        temporary.saver = { _ in
+        temporary.saver = { _, _ in
             saves.value += 1
             return false
         }

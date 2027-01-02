@@ -432,6 +432,13 @@ struct PhoneReaderView: View {
                 presentReaderSheet(item.sheet, for: subject)
             }
         }
+        // A temporary book can be kept (FR131): first of the menu, and there for no other book. It stays open, and goes
+        // on playing if it plays.
+        if !menu.book.belongsToSharedLibrary, TemporaryBookSessions.shared.offersSave {
+            items.insert(menu.action(TemporaryBookWording.saveToLibrary) { book in
+                _ = await TemporaryBookSessions.shared.save(book.id, goesOn: true)
+            }, at: 0)
+        }
         let isTranscribed = TranscribedBooks.shared.contains(menu.book.id)
         items += PhoneBookActionCommand.commands(for: menu.book, isTranscribed: isTranscribed).map { command in
             // Capture this run as the menu opens. If it finishes

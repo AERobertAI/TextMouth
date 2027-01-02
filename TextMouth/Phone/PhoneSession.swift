@@ -524,7 +524,7 @@ final class PhoneSession: ObservableObject {
     func temporaryBookIsChanged(_ id: UUID) -> Bool { temporaryBooks.isChanged(id) }
 
     /// Whether a temporary book's question offers Save to Library.
-    var savesTemporaryBooks: Bool { temporaryBooks.saver != nil }
+    var savesTemporaryBooks: Bool { temporaryBooks.offersSave }
 
     /// Takes the answer to the question about the temporary book `id`, whose reader has closed (FR131): Delete takes the
     /// book off the disk, Cancel opens it again on screen where it was left, and Save to Library makes it a book of the
@@ -538,9 +538,10 @@ final class PhoneSession: ObservableObject {
         case .cancel:
             if open(book) != nil { showReaderRequests.send(id) }
         case .save:
-            guard let saver = temporaryBooks.saver else { return temporaryBookQuestions.insert(book, at: index) }
-            Task { @MainActor [weak self] in
-                if await !saver(id) { self?.temporaryBookQuestions.insert(book, at: 0) }
+            guard temporaryBooks.offersSave else { return temporaryBookQuestions.insert(book, at: index) }
+            Task { @MainActor [weak self, temporaryBooks] in
+                // Its reader has closed, so nothing is left to go on playing.
+                if await !temporaryBooks.save(id, goesOn: false) { self?.temporaryBookQuestions.insert(book, at: 0) }
             }
         }
     }

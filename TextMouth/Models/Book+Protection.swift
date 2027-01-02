@@ -16,7 +16,11 @@ struct BookPasswordRequest: Identifiable {
 
     /// Making a menu must never fetch the book. Keep the command for
     /// audiobooks and cloud-only books so it can explain the restriction.
+    /// None for a temporary book (FR131) yet: a password is set by the
+    /// library's own writer, which takes nothing for a book in a home of
+    /// its own (`BookProtection.checkedPackage(of:)`).
     init?(_ book: Book) {
+        guard book.belongsToSharedLibrary else { return nil }
         let scheme = book.format.isAudio ? nil : ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL)
         guard scheme == nil || scheme == .sealed else { return nil }
         self.book = book
