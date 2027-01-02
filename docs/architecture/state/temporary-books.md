@@ -122,6 +122,7 @@ Edit Text, the audio editor, the transcript commands, Describe Pictures and a pa
 They save through the library's own writer, which takes nothing for a book in a home of its own.
 `BookTextEditSessions.canEditText`, `LibraryAudioCommand.isTranscribable`, `LibraryViewModel.canDescribePictures` and `BookPasswordRequest` say no until each has a way through that home.
 
+Its password panel offers neither to remember the password nor to take it off.
 A locked temporary book is never remembered in the Keychain, and it leaves the password typed for the library's book of the same file where it waits (`ReaderViewModel.openWithRememberedPassword`).
 
 ## Tests of an open temporary book
