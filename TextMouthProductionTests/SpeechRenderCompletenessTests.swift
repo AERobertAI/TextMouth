@@ -50,6 +50,14 @@ final class SpeechRenderCompletenessTests: XCTestCase {
     /// five-sentence text on macOS 27, so this band would fail it widely.
     static let frameBand = 0.03
 
+    /// The longest quiet that a write may hold, in seconds (Q110). Each
+    /// sentence of the text lasts more than two, so one that came out without
+    /// a sound, which its frames don't tell, makes a longer one.
+    static let longestPause: TimeInterval = 1
+
+    /// The level under which nobody hears speech: a hundredth of full scale.
+    static let quietLevel: Float = 0.01
+
     /// The longest any write here is waited for, in seconds: a write of
     /// this text takes about a second, and a render the quiet fallback ends
     /// about eleven. Short enough that a test's two writes, both at their
@@ -96,6 +104,7 @@ final class SpeechRenderCompletenessTests: XCTestCase {
         XCTAssertEqual(writes.count, 1, "the render wrote more than once: \(writes)")
         XCTAssertTrue(write.endedAtFinish, "the write did not end at the synthesizer's finish: \(write)")
         assertWithinTheBand(write.frames, of: reference)
+        assertEverySentenceSounds(try XCTUnwrap(engine._renderedSamplesForTesting()), of: reference, in: "the engine's render")
         XCTAssertEqual(engine._engineBuildCountForTesting, 0, "the render built the audio engine")
     }
 
@@ -114,7 +123,7 @@ final class SpeechRenderCompletenessTests: XCTestCase {
             pitchMultiplier: 1
         )
         let outcome = OSAllocatedUnfairLock<(end: String?, frames: Int, seconds: TimeInterval)>(initialState: (nil, 0, 0))
-        let frames = OSAllocatedUnfairLock(initialState: 0)
+        let samples = OSAllocatedUnfairLock<[Float]>(initialState: [])
         let cancellation = BookExportCancellation()
         SpeechRenderCoordinator.shared.enqueue(
             textLength: utterance.text.utf16.count,
@@ -139,8 +148,8 @@ final class SpeechRenderCompletenessTests: XCTestCase {
                             cancellation: cancellation,
                             onBuffer: { buffer in
                                 // Read outside the lock: the buffer is not Sendable.
-                                let count = Int(buffer.frameLength)
-                                frames.withLock { $0 += count }
+                                let piece = Self.samples(of: buffer)
+                                samples.withLock { $0 += piece }
                             }
                         )
                         end = "\(written)"
@@ -148,7 +157,7 @@ final class SpeechRenderCompletenessTests: XCTestCase {
                         end = "failed: \(error)"
                     }
                     let seconds = Double(DispatchTime.now().uptimeNanoseconds - began.uptimeNanoseconds) / 1_000_000_000
-                    outcome.withLock { $0 = (end, frames.withLock { $0 }, seconds) }
+                    outcome.withLock { $0 = (end, samples.withLock { $0.count }, seconds) }
                     report(true)
                 }
             },
@@ -169,9 +178,40 @@ final class SpeechRenderCompletenessTests: XCTestCase {
             "the export's write took the quiet fallback's time: its synthesizer did not report its finish"
         )
         assertWithinTheBand(written.frames, of: reference)
+        assertEverySentenceSounds(samples.withLock { $0 }, of: reference, in: "the export's write")
+    }
+
+    /// A sentence without a sound counts as one long quiet, whatever sounds
+    /// before and after it.
+    func testASilentStretchIsMeasured() {
+        let tone = (0..<8_000).map { Float(sin(Double($0) / 3)) / 4 }
+        let quiet = ToneMeasurement.longestQuiet(
+            in: tone + [Float](repeating: 0.001, count: 16_000) + tone, below: Self.quietLevel, sampleRate: 8_000
+        )
+        XCTAssertEqual(quiet, 2, accuracy: 0.01)
+        XCTAssertLessThan(ToneMeasurement.longestQuiet(in: tone, below: Self.quietLevel, sampleRate: 8_000), 0.01)
     }
 
     // MARK: - Helpers
+
+    /// The samples of `buffer`'s first channel, from -1 to 1.
+    nonisolated static func samples(of buffer: AVAudioPCMBuffer) -> [Float] {
+        let count = Int(buffer.frameLength)
+        if let floats = buffer.floatChannelData?[0] { return Array(UnsafeBufferPointer(start: floats, count: count)) }
+        guard let integers = buffer.int16ChannelData?[0] else { return [] }
+        return UnsafeBufferPointer(start: integers, count: count).map { Float($0) / Float(Int16.max) }
+    }
+
+    /// Asserts that no sentence of `samples` came out silent, and prints the
+    /// longest pause. `name` says which write they are of.
+    func assertEverySentenceSounds(
+        _ samples: [Float], of reference: Reference, in name: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let pause = ToneMeasurement.longestQuiet(in: samples, below: Self.quietLevel, sampleRate: reference.sampleRate)
+        print("SpeechRenderCompleteness: \(Self.system) the longest pause in \(name) is \(Self.seconds(pause)) s, "
+            + "its loudest sample \(ToneMeasurement.peak(samples))")
+        XCTAssertLessThan(pause, Self.longestPause, "\(name) has \(Self.seconds(pause)) s in which nothing sounds", file: file, line: line)
+    }
 
     /// What the reference write of the text came to.
     struct Reference {

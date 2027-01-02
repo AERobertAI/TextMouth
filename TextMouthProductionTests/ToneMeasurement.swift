@@ -55,6 +55,16 @@ enum ToneMeasurement {
         return (energy > 0 ? moment / energy / sampleRate : time, energy)
     }
 
+    /// The longest stretch of `samples` in which nothing is louder than `level`, in seconds.
+    static func longestQuiet(in samples: [Float], below level: Float, sampleRate: Double) -> TimeInterval {
+        var longest = 0, quiet = 0
+        for sample in samples {
+            quiet = abs(sample) > level ? 0 : quiet + 1
+            longest = max(longest, quiet)
+        }
+        return Double(longest) / sampleRate
+    }
+
     /// The largest magnitude among `samples`.
     static func peak<Samples: Collection>(_ samples: Samples) -> Float where Samples.Element == Float {
         samples.reduce(0) { max($0, abs($1)) }
