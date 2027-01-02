@@ -607,7 +607,8 @@ package enum BraillePageAnalyzer {
                 if edges[0].indent == 0, edges[1].indent == 0 { return [] }
             }
             let widest = zip(edges, edges.reversed()).map { edge, other in
-                edge.runovers > edge.others && (edge.pages > 2 || other.indent > 0) ? edge.indent : 0
+                // The row below a running head and its page number follows a full row, too: one on each page tells nothing.
+                edge.runovers > edge.others + edge.pages && (edge.pages > 2 || other.indent > 0) ? edge.indent : 0
             }.max() ?? 0
             return widest == 0 ? [] : sides.map { min(edges[$0].indent, widest) }
         }
