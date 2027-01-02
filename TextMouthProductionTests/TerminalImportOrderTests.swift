@@ -83,7 +83,7 @@ final class TerminalImportOrderTests: XCTestCase, TerminalImportTesting {
         useAfterImportingBehavior(.deleteAfterImport)
         keepDeletionsOutOfTheTrash()
         channel = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Terminal", isDirectory: true)
-        listener = AppChannelListener(in: channel) { [unowned self] request, command in model.answer(request, of: command) }
+        listener = AppChannelListener(in: channel) { [weak self] request, command in self?.model.answer(request, of: command) }
     }
 
     override func tearDown() async throws {
