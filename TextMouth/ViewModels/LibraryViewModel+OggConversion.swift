@@ -1102,7 +1102,7 @@ extension TranscriptStore {
         /// Has the transcript as it is now follow, then the book's text and record, which a full disk may still refuse.
         func followOnce(of book: Book) throws -> TranscriptInstallation? {
             guard let now = try follow(at: TextMouthPaths.transcriptPath(in: book.tmbDirectory), of: book) else { return nil }
-            _ = try? follow(at: TextMouthPaths.transcriptBeforeCleanupPath(in: book.tmbDirectory), of: book)
+            _ = try follow(at: TextMouthPaths.transcriptBeforeCleanupPath(in: book.tmbDirectory), of: book)
             return try install(now.transcript, for: book, reviewed: now.revision, fillsEmptyPlace: false, hasher: hasher)
         }
         let boundary = StorageBoundary.shared
