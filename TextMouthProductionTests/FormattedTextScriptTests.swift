@@ -269,7 +269,23 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertEqual(caughtUp["currentBlocks"] as? [String], ["b0"])
     }
 
-    /// A page's first paint scrolls to the sentence. After that the view
+    /// VoiceOver arrived on a heading during the load without moving
+    /// keyboard focus. Both the first paint and the next leave it there.
+    func testTheFirstPaintKeepsThePageUnderVoiceOverStill() async throws {
+        let sample = Fixtures.sample(longParagraph: true)
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        host.coordinator.voiceOverIsInView = { true }
+        let offset = sample.mark("second").lowerBound
+        guard await host.load(place(offset)) else { return }
+        for word in [offset, offset + 7] {
+            host.coordinator.show(place(word))
+            let state = await host.coordinator.scriptState()
+            XCTAssertEqual((state["scrollY"] as? NSNumber)?.doubleValue ?? -2, 0, accuracy: 1)
+        }
+    }
+
+    /// A page's first paint scrolls to the sentence when free. The view
     /// scrolls to speech only with focus outside it, and not within five
     /// seconds of the person's own scroll.
     func testTheViewScrollsOnlyWhenItMayMove() async throws {

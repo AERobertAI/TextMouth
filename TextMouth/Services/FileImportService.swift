@@ -5822,11 +5822,18 @@ enum FileImportService {
                     folderPathFixes[orphan.book.id] = orphan.book
                 }
             }
+            var followed: [String: Set<String>] = [:]
             for (row, candidate) in moved where isAstray(library.books[row]) {
                 let book = candidate.book
                 let package = packagePlace(of: book, in: libraryDir)
                 guard recordWrittenTime(inPackageAt: package) == candidate.written,
                       candidate.written != .min else { continue }
+                // The folder may have gone along (B381). TextMouth leaves an empty one where it was, and writes the new place
+                // in the records. In the Finder, books can also be moved out of a folder that stays.
+                let listed = library.books[row]
+                if !candidate.needsFix || access.isGone(packagePlace(of: listed, in: libraryDir).deletingLastPathComponent()) {
+                    followed[listed.folderPath, default: []].insert(book.folderPath)
+                }
                 library.books[row].fileLocation = book.fileLocation
                 adopted += 1
                 if candidate.needsFix { folderPathFixes[book.id] = book }
@@ -5835,6 +5842,7 @@ enum FileImportService {
                     "PACKAGE_FOLLOWED: \(book.tmbDirectoryName): its row named a place it had been moved from"
                 )
             }
+            library.followBooks(followed)
             // Another Mac may have saved a place or notes during the walk.
             // Amend only the folder of the current record in this library.
             for book in folderPathFixes.values {
@@ -6054,6 +6062,61 @@ enum FileImportService {
             }
         }
         return added
+    }
+
+    /// Lists the folders Add Feed made after the last save (B381), under the IDs in the records.
+    /// A repair may already have given one a temporary ID in `adopted`. Only paths found by the
+    /// library scan qualify. Never use a path from a feed record to reach the disk.
+    static func adoptFolders(
+        madeFor records: [FeedRecord], library: inout Library, adopted: Set<UUID> = [],
+        libraryDirectory: URL = TextMouthPaths.libraryDir
+    ) -> Int {
+        guard !records.isEmpty else { return 0 }
+        var onDisk = library
+        adoptLibraryFolders(library: &onDisk, libraryDirectory: libraryDirectory)
+        var listed = Set(library.folders.map(\.id))
+        let scanned = onDisk.folders.dropFirst(library.folders.count)
+        var unlisted = scanned.dictionaryKeepingFirst { ($0.fullPath, $0) }
+        let byName = scanned.grouped(by: \.name)
+        var temporary = library.folders.indices.filter { adopted.contains(library.folders[$0].id) }
+            .dictionaryKeepingFirst { (library.folders[$0].fullPath, $0) }
+        var found = 0
+        for record in records.sortedStably(by: { $0.feed.subscribedDate < $1.feed.subscribedDate }) {
+            let feed = record.feed
+            guard !listed.contains(feed.folderID) else { continue }
+            let path: String
+            if let made = record.createdFolder {
+                guard made.id == feed.folderID else { continue }
+                path = made.path
+            } else {
+                // Earlier records have only the name. Never choose between two groups with that name.
+                let names = FeedFolderNaming.candidates(for: FeedFolderNaming.baseName(for: feed.title))
+                guard let matches = names.firstResult({ name in
+                    let same = byName[name]?.filter { unlisted[$0.fullPath] != nil } ?? []
+                    return same.isEmpty ? nil : same
+                }), matches.count == 1, let match = matches.first else { continue }
+                path = match.fullPath
+            }
+            if let index = temporary.removeValue(forKey: path) {
+                library.folders[index] = library.folders[index].withID(feed.folderID)
+            } else {
+                guard let folder = unlisted.removeValue(forKey: path) else { continue }
+                // Include each missing ancestor once, parents first.
+                var parents: [BookFolder] = []
+                while let parent = unlisted.removeValue(forKey: parents.last?.parentPath ?? folder.parentPath) {
+                    parents.append(parent)
+                }
+                // A parent can itself belong to a feed read later.
+                for parent in parents.reversed() {
+                    temporary[parent.fullPath] = library.folders.count
+                    library.folders.append(parent)
+                }
+                library.folders.append(folder.withID(feed.folderID))
+            }
+            listed.insert(feed.folderID)
+            found += 1
+        }
+        return found
     }
 
     /// Relative paths of the folder directories under `libraryDirectory`:

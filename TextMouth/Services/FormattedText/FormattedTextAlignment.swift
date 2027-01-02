@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 // MARK: - Lining a Book's Own Document Up with Its Reading Text (FR78's phase 5)
 
@@ -32,6 +33,16 @@ enum FormattedTextAlignment {
         var texts: [String]
         /// Each text node's block, numbered by the script.
         var blocks: [Int]
+        /// The pictures that the reading text may have words for, in order.
+        var pictures: [Picture] = []
+    }
+
+    /// A picture of the document.
+    struct Picture: Equatable, Sendable {
+        /// How many of the page's text nodes stand before it.
+        var place: Int
+        /// The book's words for it; none where it has no description.
+        var words: String
     }
 
     /// How a chapter lined up with a page.
@@ -51,6 +62,10 @@ enum FormattedTextAlignment {
         /// the script's number for its element, where its stretch starts,
         /// and the stretch's length.
         var blockMap: [Int] = []
+        /// The document's pictures that the chapter has words for, flat, two
+        /// numbers a picture: its number in `Page.pictures`, and where its
+        /// words start in the reading text (FU146).
+        var pictures: [Int] = []
         /// The length of the page's text, which the script checks its own
         /// count against.
         var pageLength = 0
@@ -210,11 +225,15 @@ enum FormattedTextAlignment {
     /// line of the reading text, unless the page has words of another block
     /// there, whose they can be.
     ///
+    /// `pictures` are the shown chapter's (`Chapter.pictures`).
+    ///
     /// The work is linear in the texts but for the diff's small stretches,
     /// and runs off the main actor (`FormattedTextCoordinator`). A page
     /// whose two lists differ in length, or an index none of `chapters`
     /// has, lines up with nothing.
-    static func align(chapter index: Int, of chapters: [String], names: [[Range<Int>]] = [], page: Page) -> Result {
+    static func align(
+        chapter index: Int, of chapters: [String], names: [[Range<Int>]] = [], pictures: [PictureLine] = [], page: Page
+    ) -> Result {
         var result = Result()
         guard chapters.indices.contains(index), page.texts.count == page.blocks.count else { return result }
         let (text, starts) = pageText(of: page)
@@ -314,6 +333,58 @@ enum FormattedTextAlignment {
             result.blocks.append(FormattedBlock(kind: .paragraph, range: range, spokenStart: spokenStarts[entry.key]))
             result.blockMap += [entry.key, range.lowerBound, range.count]
         }
+
+        // The chapter's pictures stand after the last word of the chapters
+        // before it, and no later than the first of those after it.
+        let end = allPartners[places[index].upperBound...].first { $0 >= 0 }.map { pageWords[$0].start } ?? Int.max
+        let start = index > 0 ? result.chapterEnds[index - 1] : -1
+        let shown = page.pictures.enumerated().compactMap { number, picture in
+            let next = picture.place < starts.count ? starts[picture.place] : result.pageLength
+            return next > start && next <= end ? (number: number, next: next, words: picture.words) : nil
+        }
+        result.pictures = pictureStarts(of: shown, lines: pictures, words: result.words, reading: reading)
         return result
+    }
+
+    /// Which of a document's `pictures` the chapter reads, and where
+    /// (`Result.pictures`). Each has its number, where the text after it
+    /// starts in the page's, and the book's words for it; `lines` are the
+    /// chapter's pictures, and `words` the words that lined up.
+    ///
+    /// Between the same two of those words the document's pictures are the
+    /// chapter's, one for one, where they are as many; a note that pictures
+    /// have no description stands for several (FR62). Otherwise, as where one
+    /// of them is read by nothing, those are that have the same words.
+    private static func pictureStarts(
+        of pictures: [(number: Int, next: Int, words: String)], lines: [PictureLine], words: [Int], reading: NSString
+    ) -> [Int] {
+        var found: [Int] = []
+        var rest = pictures[...]
+        var word = 0
+        while let picture = rest.first, !lines.isEmpty {
+            // The first word that lined up after the picture, and the pictures before that word.
+            while word < words.count, words[word + 2] < picture.next { word += 4 }
+            let group = rest.prefix { word == words.count || $0.next <= words[word + 2] }
+            rest = rest.dropFirst(group.count)
+            let from = word > 0 ? words[word - 4] + words[word - 3] : 0
+            let to = word < words.count ? words[word] : Int.max
+            var between = lines.filter { $0.range.upperBound > from && $0.characterOffset <= to }[...]
+            let each = between.flatMap { line in
+                repeatElement(line, count: line.source == .undescribed ? min(max(1, Int(line.digest ?? "") ?? 1), group.count) : 1)
+            }
+            if each.count == group.count {
+                found += zip(group, each).flatMap { [$0.number, $1.characterOffset] }
+                continue
+            }
+            for picture in group where !picture.words.isEmpty {
+                let words = picture.words.whitespaceCollapsed
+                guard let place = between.firstIndex(where: {
+                    reading.substring(with: NSRange($0.range)).whitespaceCollapsed == words
+                }) else { continue }
+                found += [picture.number, between[place].characterOffset]
+                between = between[(place + 1)...]
+            }
+        }
+        return found
     }
 }

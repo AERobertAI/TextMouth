@@ -897,7 +897,9 @@ final class OnDiskContractTests: XCTestCase {
                     // 1.6.0 also keeps print names on braille pages (FR68). At 1.6.1 a
                     // blank row at a page's foot cuts no sentence, and a PEF's page
                     // numbers are found where its lines end before its page does.
-                    "braille": "1.6.1",
+                    // 1.6.1 shipped in 0.6.21. At 1.6.2 a left margin is no indent, and
+                    // marks before signs and words in Italian are read as written (FU146).
+                    "braille": "1.6.2",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
                     "mobi": "1.1.7", "kfx": "1.0.1",

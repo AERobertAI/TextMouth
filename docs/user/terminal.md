@@ -113,9 +113,10 @@ If you give both `--to` and `--out`, `--to` decides the format.
 For a pipe, `tmouth convert - -t txt` saves `stdin.txt` in Terminal's current folder.
 Each prints the path it saved.
 `tmouth convert -h` lists the formats available in this copy of TextMouth.
-The writers use their starting options in [Export](exporting-books.md), but leave a book's pictures out.
+The writers use their starting options in [Export](exporting-books.md).
 They keep [the book's authors](exporting-books.md#titles-authors-and-links) even when you convert a file outside the Library.
-To keep pictures, use Export… in TextMouth.
+EPUB and tagged PDF keep pictures.
+If the writer leaves any out, `tmouth convert` names up to three in its error output or says why it left them all out.
 
 Choose an existing folder outside the library and any book package.
 For an unpacked book, save the new file outside the original folder.

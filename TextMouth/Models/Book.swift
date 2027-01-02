@@ -313,7 +313,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// It can prompt a duplicate question, never prove a copy is kept.
     var audioImportHash: String? {
         get { storage.audioImportHash }
-        set { makeUnique(); storage.audioImportHash = newValue }
+        set { makeUnique(); storage.audioImportHash = newValue; storage.unknownKeys.unreadable["audioImportHash"] = nil }
     }
 
     /// Keep the first checksum across successive edits, including saves

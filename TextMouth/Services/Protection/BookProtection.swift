@@ -83,7 +83,7 @@ enum BookProtection {
         // Seal or restore the newest set of places once, here.
         let record = try StoredBookRecord.read(from: package)
         var book = book
-        book.takeStandingReadingState(of: record.info)
+        if !LibraryPersistenceService.standsOverItsRecord(book) { book.takeStandingReadingState(of: record.info) }
         let stage = try ImportStaging.forProtection(of: package, reading: false)
         defer { stage.discard() }
         let folder = stage.directory

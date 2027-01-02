@@ -241,6 +241,20 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(host.played, [place(offset(of: "Port: Northquay", in: text))])
     }
 
+    /// A press on a picture that stands by itself plays the description that is read aloud there; it played nothing. One
+    /// without a description has nothing to play (FU146).
+    func testAPressOnAPicturePlaysItsDescription() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        await host.script("document.getElementById('plain').click(); document.getElementById('described').click()")
+        let played = await host.wait { !host.played.isEmpty }
+        XCTAssertTrue(played, "the picture pressed did not play")
+        let chapter = try XCTUnwrap(shown.chapters.first)
+        XCTAssertEqual(host.played, [place(offset(of: "A gull on a post", in: chapter.text))])
+    }
+
     /// A paragraph the book's style hides, whose words the reader reads
     /// aloud, is shown: TextMouth's style sheet has the last word.
     func testASpokenWordTheBooksStyleHidesIsShown() async throws {

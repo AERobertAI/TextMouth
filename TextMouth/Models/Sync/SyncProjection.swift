@@ -317,6 +317,9 @@ struct SyncUnsavedRecords: Equatable, Sendable {
     var index = false
     /// The books and the feeds whose own records couldn't be.
     var books: Set<UUID> = [], feeds: Set<UUID> = []
+    /// The feeds that the listener deleted since the last recording. One that an unsaved merge had brought was here, though
+    /// neither a file nor the baseline says so (B381).
+    var deletedFeeds: Set<UUID> = []
 
     /// Whether the next start finds the old value under `key`. It doesn't use a library.json that is behind: a book is then
     /// where its package is and as the record there has it, and the folders and the Reading List are as the sync's own
@@ -585,6 +588,7 @@ struct SyncProjection: Equatable, Sendable {
         guard !brought.isEmpty else { return onDisk.count != behind }
         var others = Set(SyncMerge.changes(from: taking(brought), to: now, atLaunch: false).keys)
         others.subtract(removed.map { .book($0, .presence) })
+        others.subtract(unsaved.deletedFeeds.map { .feed($0, .presence) })
         // A bookmark goes with the recording it is of, and the reading list goes whole: its keys only say what comes first.
         others.formUnion(others.compactMap(\.audioPlaceKey))
         let isOnList = { (key: SyncKey) in if case .readingList = key { true } else { false } }

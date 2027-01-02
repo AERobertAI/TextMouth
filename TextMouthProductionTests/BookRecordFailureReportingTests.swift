@@ -229,6 +229,23 @@ final class BookRecordFailureReportingTests: XCTestCase {
         XCTAssertFalse(center.hasUnsavedChanges)
     }
 
+    /// Nothing is kept of the writes of a deleted book's record, the one waiting or those done (FU160).
+    @MainActor
+    func testNothingIsKeptOfADeletedBooksWrites() throws {
+        let book = try makePackagedBook("Written and Deleted")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        LibraryPersistenceService.saveBookInfo(for: book)
+        LibraryPersistenceService.flushPendingSave()
+        LibraryPersistenceService.saveBookInfo(for: book)
+        XCTAssertTrue(LibraryPersistenceService._remembersWritesForTesting(of: book.id))
+
+        let outcome = model.removeBooksAndDeleteReturningOutcome([book]) { _ in }
+
+        XCTAssertTrue(outcome.succeeded)
+        XCTAssertFalse(LibraryPersistenceService._remembersWritesForTesting(of: book.id))
+    }
+
     /// Remove from Library Only withdraws the book's failure the same way
     /// when it retires the package.
     @MainActor

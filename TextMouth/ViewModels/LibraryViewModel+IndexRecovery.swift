@@ -22,6 +22,9 @@ struct LibraryIndexRecovery {
     var leftOut = 0
     /// A complete list distinguishes a real empty folder from a directory left by a deletion.
     var hasEveryFolder = false
+
+    /// Whether the folders' IDs or the reading list, which the sync sends to other devices, went with the index.
+    var lostArrangement: Bool { !hasEveryFolder || arrangementNotKept.contains(.readingList) }
 }
 
 /// The parts of a library's arrangement that only its index, library.json,
@@ -167,7 +170,9 @@ enum LibraryIndexRecoveryOutcome: Equatable {
 /// read from its bytes on their own (FR09, B98, V03). A part of the index in
 /// a layout this version cannot read (one folder, or its list of books when
 /// it is not a list) makes the whole index unreadable but leaves these
-/// readable; an index cut short, or not JSON at all, gives none. A single
+/// readable, and so does a cut among the books, which stand last (FU132,
+/// `Library.BooksLast`); an index cut off before them, or not JSON at all,
+/// gives none. A single
 /// book entry this version cannot read, damaged or in a format a later
 /// version wrote, no longer makes the index unreadable: its row is kept as it
 /// is, unshown (V03, `Library.unreadableRows`).
@@ -201,7 +206,10 @@ struct SalvagedLibraryArrangement: Equatable {
     /// or from nothing, when no copy of it could be read, which gives
     /// neither part.
     static func read(from data: Data?) -> SalvagedLibraryArrangement {
-        guard let data, let fields = try? LibraryPersistenceService.makeIndexDecoder().decode(Fields.self, from: data) else {
+        let decoder = LibraryPersistenceService.makeIndexDecoder()
+        guard let data, let fields = [data, Library.BooksLast.arrangement(before: data)].firstResult({ part in
+            part.flatMap { try? decoder.decode(Fields.self, from: $0) }
+        }) else {
             return SalvagedLibraryArrangement(readingList: nil, sortSettings: nil, unread: [.readingList, .sortSettings])
         }
         return SalvagedLibraryArrangement(
@@ -296,13 +304,14 @@ extension LibraryViewModel {
     /// rebuilt from disk and the recovery options are presented.
     func loadLibraryIndex() {
         guard home == .shared else { return }
-        let result = LibraryPersistenceService.load()
+        let result = readLibraryIndex()
         switch result {
         case .loaded(let loaded), .older(let loaded):
             library = loaded
         case .missing:
             // No library.json, but each feed's index may be there (FR11).
             library = Library(feedShelf: LibraryPersistenceService.loadFeedShelf())
+            forgetLostLibraryInSync()
         case .unreadable(let failure):
             beginIndexRecovery(failure)
         }
@@ -314,6 +323,14 @@ extension LibraryViewModel {
         }
         // The file still holds the older index this library replaces.
         if case .older = result { save() }
+    }
+
+    /// Reads library.json, and notes when it had last been saved (`indexSavedDate`), before anything here saves it again.
+    private func readLibraryIndex() -> LibraryLoadResult {
+        adoptedFolderIDs.removeAll()
+        let attributes = try? FileManager.default.attributesOfItem(atPath: TextMouthPaths.libraryIndexFile.path)
+        indexSavedDate = attributes?[.modificationDate] as? Date ?? .distantFuture
+        return LibraryPersistenceService.load()
     }
 
     /// Reads library.json again once the data directory is back after it was
@@ -331,7 +348,7 @@ extension LibraryViewModel {
             retryLibraryIndex()
             return
         }
-        switch LibraryPersistenceService.load() {
+        switch readLibraryIndex() {
         case .loaded(let loaded), .older(let loaded):
             library = Self.carryingRecoverySessionState(from: library, into: loaded)
             resumeStartupWork()
@@ -469,7 +486,8 @@ extension LibraryViewModel {
         var leftOut = 0
         FileImportService.adoptOrphanedTMBPackages(library: &library, access: access) { leftOut += 1 }
         indexRecovery?.leftOut = leftOut
-        FileImportService.adoptLibraryFolders(library: &library, includingFoldersOnDisk: indexRecovery?.hasEveryFolder != true)
+        let added = FileImportService.adoptLibraryFolders(library: &library, includingFoldersOnDisk: indexRecovery?.hasEveryFolder != true)
+        adoptedFolderIDs.formUnion(library.folders.suffix(added).map(\.id))
         let needsList = indexRecovery?.arrangementNotKept.contains(.readingList) == true
         guard takeArrangementFromSync(readingList: needsList), needsList else { return }
         indexRecovery?.arrangementNotKept.remove(.readingList)
@@ -504,6 +522,12 @@ extension LibraryViewModel {
         return true
     }
 
+    /// Keeps a loss from the other devices, should the listener turn sync on again later (FU132): this library was made
+    /// again without what library.json held, and nothing here could give it back.
+    private func forgetLostLibraryInSync() {
+        SyncLocalFiles.forgetLibraryWhileOff(in: TextMouthPaths.root, preferences: TextMouthRuntime.current.preferences)
+    }
+
     // MARK: - Recovery Actions
 
     /// Try Again: reads the index again. When it loads now, reading progress
@@ -513,7 +537,7 @@ extension LibraryViewModel {
     @discardableResult
     func retryLibraryIndex() -> LibraryIndexRecoveryOutcome {
         guard var recovery = indexRecovery else { return .notRecovering }
-        switch LibraryPersistenceService.load() {
+        switch readLibraryIndex() {
         case .unreadable(let failure):
             let outcome = LibraryIndexRecoveryOutcome.stillUnreadable(reason: failure.reason)
             // The library shown keeps the arrangement it began recovery
@@ -543,6 +567,7 @@ extension LibraryViewModel {
             // The damaged file was moved or deleted outside TextMouth, so
             // nothing is left to protect. Keep the provisional library and
             // save it, as a fresh start would.
+            if recovery.lostArrangement { forgetLostLibraryInSync() }
             finishRecovery()
             resumeStartupWork()
             return .savedProvisionalLibrary(
@@ -565,6 +590,7 @@ extension LibraryViewModel {
         guard let recovery = indexRecovery else { return .notRecovering }
         do {
             let replacedCopy = try LibraryPersistenceService.replaceUnreadableIndex(with: library)
+            if recovery.lostArrangement { forgetLostLibraryInSync() }
             finishRecovery()
             syncAfterReadingAgain()
             return .rebuilt(
@@ -619,6 +645,7 @@ extension LibraryViewModel {
     /// used by tests starts no background work.
     private func resumeStartupWork() {
         migrateOldBooksIfNeeded()
+        listFoldersOfUnsavedFeedsAgain()
         save()
         syncAfterReadingAgain()
         if runsBackgroundWork {

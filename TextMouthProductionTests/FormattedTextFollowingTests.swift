@@ -159,6 +159,45 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertEqual(host.focusRequests, 0, "the view was given the keyboard, which only a command of the person's may do")
     }
 
+    /// VoiceOver can leave the keyboard in the text when it moves to
+    /// another control. Even with following on, speech must leave it there.
+    func testFollowingDoesNotBringVoiceOverBackFromAnotherControl() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        host.focusIsInView = true
+        host.following.movesVoiceOver = true
+        await moveVoiceOver(toBlock: 3, in: host)
+        host.voiceOverIsElsewhere = true
+        host.coordinator.show(place(sample.mark("p1").lowerBound))
+        let outside = await focused(in: host)
+        XCTAssertEqual(outside, "b3")
+        host.voiceOverIsElsewhere = false
+        host.windowIsActive = false
+        host.coordinator.show(place(sample.mark("rtl").lowerBound))
+        let behind = await focused(in: host)
+        XCTAssertEqual(behind, "b3")
+
+        // A link question and the pause after leaving it hold focus too.
+        host.windowIsActive = true
+        var now = Date(timeIntervalSinceReferenceDate: 1_000)
+        host.coordinator.now = { now }
+        host.coordinator.linkPressed(URL(string: "https://example.org/"))
+        XCTAssertNotNil(host.coordinator.linkQuestion)
+        host.coordinator.show(place(sample.mark("second").lowerBound))
+        let asking = await focused(in: host)
+        XCTAssertEqual(asking, "b3")
+        host.coordinator.endLinkQuestion()
+        host.coordinator.show(place(sample.mark("p1").lowerBound))
+        let justBack = await focused(in: host)
+        XCTAssertEqual(justBack, "b3")
+        now = now.addingTimeInterval(6)
+        host.coordinator.show(place(sample.mark("rtl").lowerBound))
+        let resumed = await focused(in: host)
+        XCTAssertEqual(resumed, "b2")
+    }
+
     /// With the setting on and VoiceOver in the text, speech that crosses
     /// into the next chapter loads it, and VoiceOver lands on its spoken
     /// paragraph; with the setting off the page stays, as it always did.

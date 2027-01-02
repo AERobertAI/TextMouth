@@ -741,7 +741,7 @@ struct LibraryTranscriptionSupport: ViewModifier {
         content
             .modifier(TranscriptionPresentation(presenter: presenter))
             .onReceive(library.acceptedTranscriptionOffers) { acceptance in
-                guard Self.asks(acceptance, in: hostWindow) else { return }
+                guard LibraryWindowRouter.shared.asks(hostWindow, for: acceptance.origin) else { return }
                 presenter.acceptOffer(acceptance)
                 presenter.showAcceptedOffer(in: library, window: hostWindow)
             }
@@ -766,20 +766,5 @@ struct LibraryTranscriptionSupport: ViewModifier {
                     await TrackFolderBooks.shared.refresh(library.library.books)
                 }
             }
-    }
-
-    /// Whether `window` is the Library window that asked the offer
-    /// `acceptance` answers: the window its import started in while that is
-    /// open, or else the first open Library window, as for every import
-    /// question (`ImportDecisionQueue.askingWindow(for:among:)`).
-    @MainActor
-    static func asks(
-        _ acceptance: TranscriptionOfferAcceptance,
-        in window: PlatformWindow?,
-        router: LibraryWindowRouter = .shared
-    ) -> Bool {
-        guard let thisWindow = ImportOrigin(window: window) else { return false }
-        let openWindows = router.registeredLibraryWindows.compactMap { ImportOrigin(window: $0) }
-        return ImportDecisionQueue.askingWindow(for: acceptance.origin, among: openWindows) == thisWindow
     }
 }

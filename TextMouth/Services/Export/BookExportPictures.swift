@@ -10,7 +10,8 @@ import TextMouthParsers
 /// lets an older reading be matched to the same reader during export.
 struct BookExportPictureSource: Equatable, Sendable {
     let book: Book
-    let package: URL
+    /// Nil for a file opened by itself (`init(openedFile:as:)`).
+    let package: URL?
 
     /// The same original that Describe Pictures reads.
     var file: URL { book.bookFileURL }
@@ -21,6 +22,12 @@ extension BookExportPictureSource {
     init?(_ book: Book) {
         guard !book.tmbDirectoryName.isEmpty else { return nil }
         self.init(book: book, package: book.tmbDirectory)
+    }
+
+    /// A file that `tmouth convert` reads outside every library (FU141). With no package there is no earlier reading to
+    /// compare it with and no descriptions, and who converts it has given its password, if it has one.
+    init(openedFile file: URL, as format: BookFormat) {
+        self.init(book: Book(title: "", format: format, filePath: file.path, md5Hash: ""), package: nil)
     }
 }
 
@@ -128,13 +135,14 @@ final class BookExportPictures {
     private let cancellation: BookExportCancellation
     private let maps: FormattedDocumentMapCache
     /// Check both halves against the same record, once per export.
-    private lazy var fingerprint = source.book.pictureFingerprint(access: access)
+    private lazy var fingerprint = source.package == nil ? nil : source.book.pictureFingerprint(access: access)
     private lazy var book = openBook()
     private var bookLoss: BookExportPictureLoss.Missing?
     private var unnamed = 0
-    /// An ambiguous EPUB address needs the original chapter's document.
+    /// An ambiguous EPUB address needs the original chapter's document. No map is kept of a file opened by itself.
     private lazy var chapterDocuments: [String]? = try? access.read(source.file) {
-        maps.documents(ofEPUBAt: source.file, bookID: source.book.id)
+        try source.package == nil ? EPUBParser.prepareBook(url: source.file).chapters.map(\.path)
+            : maps.documents(ofEPUBAt: source.file, bookID: source.book.id)
     }
     /// Remember a failed lookup too. Different addresses can refer to the
     /// same picture, so the second index is by the picture's own digest.
@@ -285,16 +293,19 @@ final class BookExportPictures {
             bookLoss = .allOfTheirKind
             return nil
         }
+        let package = source.package
         guard !access.isInCloud(source.file),
-              !SyncPlaceholder.isPlaceholder(package: source.package, contentFile: source.file) else {
+              package.map({ SyncPlaceholder.isPlaceholder(package: $0, contentFile: source.file) }) != true else {
             bookLoss = .allInCloud
             return nil
         }
         do {
             return try access.read(source.file) {
                 guard !cancellation.isCancelled else { return nil }
-                guard MaintenanceFileAccess.isItem(source.file, inside: source.package, resolvingSymlinks: true),
-                      !source.book.isPasswordProtected else { throw CocoaError(.fileReadNoPermission) }
+                if let package {
+                    guard MaintenanceFileAccess.isItem(source.file, inside: package, resolvingSymlinks: true),
+                          !source.book.isPasswordProtected else { throw CocoaError(.fileReadNoPermission) }
+                }
                 // A replacement edition may reuse the picture names of
                 // any saved reading, even one never opened in Edit Text.
                 if let original = fingerprint?.source, BookTextEditSessions.hasChanged(original, at: source.file, access: access) {
@@ -306,7 +317,7 @@ final class BookExportPictures {
                 return OpenBook(
                     reader: OSAllocatedUnfairLock(uncheckedState: reader), documents: documents,
                     daisy: (reader as? DAISYPictures)?.editResolver(),
-                    undescribed: PictureDescriptionStore.wordlessPictures(in: source.package)
+                    undescribed: package.map(PictureDescriptionStore.wordlessPictures(in:)) ?? []
                 )
             }
         } catch where DatalessFiles.isDownloadRefusal(error) {

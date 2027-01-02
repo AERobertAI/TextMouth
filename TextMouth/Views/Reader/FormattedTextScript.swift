@@ -191,7 +191,8 @@ enum FormattedTextScript {
     ///   `aria-current="location"` on the sentence's block when `mark` is
     ///   true and on no block when it is false, and, when `scroll` is true,
     ///   brings the sentence into view if it is not, or the word of one that
-    ///   is longer than the view. The
+    ///   is longer than the view: in each box of a book's page that scrolls
+    ///   by itself, and in the window. The
     ///   app marks the block only while the book rests (B58), since the
     ///   iPhone's VoiceOver says "Current location" at each change of the
     ///   mark. It answers the number of the block marked, or -1. Setting and
@@ -225,16 +226,20 @@ enum FormattedTextScript {
     ///   A web archive's pictures and style sheets, which Safari saved by
     ///   the addresses in `options.resources`, are asked of the book by
     ///   their numbers (`options.base` is the address the page was saved
-    ///   from).
-    ///   It answers `{texts, blocks, links}`: each text node that holds a
+    ///   from). A link within the page stays one where the page has a `base`.
+    ///   It answers `{texts, blocks, links, pictures, pictureWords}`: each text node that holds a
     ///   letter or a digit, after a space where one without any, or a line
     ///   break, stands between it and the last in the same block; the number
-    ///   of the block element holding each; and how many links the page has.
+    ///   of the block element holding each; how many links the page has; and
+    ///   for each picture that reading may say, how many of the text nodes
+    ///   stand before it and the book's words for it.
     ///   For an XHTML document that is not well formed it answers null.
-    /// - `setupAligned(words, map, length, trims, edges, parts)`: takes the
-    ///   alignment (`FormattedTextAlignment.Result`), makes each block of the
-    ///   map focusable, shows any element with an aligned word that the
-    ///   book's style hides, hides the parts of the document outside the
+    /// - `setupAligned(words, map, length, trims, edges, parts, pictures)`: takes
+    ///   the alignment (`FormattedTextAlignment.Result`), makes each block of the
+    ///   map focusable, has those of `pictures` that no block holds answer a
+    ///   press with the numbers after the last block's, shows any element with an
+    ///   aligned word that the book's style hides and lets its words be
+    ///   selected, hides the parts of the document outside the
     ///   chapter when `trims` is true, and those of the chapter's other
     ///   pages, whose nearest words stand at `edges` (`Result.edges(of:)`),
     ///   adds Previous page and Next page where `parts` has titles for them
@@ -271,8 +276,8 @@ enum FormattedTextScript {
     ///   answers VoiceOver's question about the focus only from then on.
     ///   `block` is the page's clock then, in milliseconds since 1970, for a
     ///   measurement to lay beside the time of VoiceOver's question.
-    /// - `scroll`: the person scrolled the page (not this script), at most
-    ///   once a second.
+    /// - `scroll`: the person scrolled the page or a box in it (not this
+    ///   script), at most once a second.
     /// - `part`: Previous part (`block` -1) or Next part (`block` 1), or
     ///   Previous page or Next page in their place, was pressed, by a click
     ///   of any kind: the buttons are buttons, so VoiceOver's press, a
@@ -302,13 +307,15 @@ enum FormattedTextScript {
       let blocks = [];
       \#(/* The block that has aria-current, or -1. */)\#
       let current = -1;
-      \#(/* When this script last scrolled the page or moved focus, and when it
-         last reported a scroll of the person's. */)\#
+      \#(/* When this script moved focus, and when it last reported a
+         scroll of the person's. */)\#
       let ownScroll = -1000;
       let lastScrollPost = -1000;
-      \#(/* The step `reveal` scrolled last, from where and how far, until the
-         page moves. */)\#
-      let lastStep = '';
+      \#(/* Remember where speech moved each view until its scroll event
+         arrives. The person may already have moved the same box again. */)\#
+      const lastSteps = new Map();
+      const scrollPosition = (view) => view === window
+        ? [view.scrollX, view.scrollY].join() : [view.scrollLeft, view.scrollTop].join();
       \#(/* Document changes seen: aria-current's, and all others. */)\#
       let currentChanges = 0;
       let otherChanges = 0;
@@ -318,7 +325,7 @@ enum FormattedTextScript {
          element, `gaps` a space for each that a space, a mark or a line
          break parts from the one before it in its block ('' for the
          others), and `blockElements` those elements by number, as
-         `prepare` found them. `aligned` is
+         `prepare` found them, with the document's `pictures`. `aligned` is
          null until `setupAligned`, and then holds the words that lined up
          (flat: chapter start, chapter length, page start, page length) and
          each kept node's start in the page's text. `blockNumber` gives a
@@ -328,6 +335,7 @@ enum FormattedTextScript {
       let keptBlock = [];
       let gaps = [];
       let blockElements = [];
+      let pictures = [];
       let aligned = null;
       const blockNumber = new Map();
       const waitStyle = window[Symbol.for('textmouth.waitStyle')];
@@ -407,8 +415,9 @@ enum FormattedTextScript {
           \#(/* A click on a link presses the link, and plays nothing. */)\#
           if (linkOf(event.target)) { return; }
           \#(/* In a book's own document a block may hold another (a list's
-             item its paragraph): only the innermost answers. */)\#
-          if (aligned && blockOf(event.target) !== index) { return; }
+             item its paragraph): only the innermost answers. A picture that
+             is pressed by itself holds nothing else. */)\#
+          if (aligned && index < blocks.length && blockOf(event.target) !== index) { return; }
           \#(/* A press on a summary plays from it, and closes nothing: the
              words after it are read next. */)\#
           if (event.target.closest('summary')?.parentElement.open) { event.preventDefault(); }
@@ -456,6 +465,12 @@ enum FormattedTextScript {
         return named.find((element) => !isOut(element)) || first;
       }
 
+      \#(/* The name after a leading #, even in a link with a literal percent sign. */)\#
+      function fragmentName(href) {
+        const name = href.slice(1);
+        try { return decodeURIComponent(name); } catch (error) { return name; }
+      }
+
       \#(/* Whether a link goes to a footnote: it says so (`noteref`), it goes
          to an element of this page that is a note, or it is a raised
          number or mark with a place to go to. */)\#
@@ -465,9 +480,7 @@ enum FormattedTextScript {
         const hash = href.indexOf('#');
         if (hash < 0) { return false; }
         if (hash === 0) {
-          let name = href.slice(1);
-          try { name = decodeURIComponent(name); } catch (error) { /* as written */ }
-          let target = anchorElement(name);
+          let target = anchorElement(fragmentName(href));
           for (let depth = 0; target && target.nodeType === 1 && depth < 3; depth++, target = target.parentElement) {
             if (/(footnote|endnote|rearnote)/.test(typesOf(target))) { return true; }
           }
@@ -576,9 +589,15 @@ enum FormattedTextScript {
           element.setAttribute(attribute, words);
           if (element.closest('[lang]')) { element.setAttribute('lang', options.ourLanguage); }
         };
+        \#(/* Those that reading may say, each with the book's words for it: an
+           empty description calls a picture decoration to the reading text. */)\#
+        const readable = new Map();
         document.querySelectorAll('img').forEach((image) => {
-          if (isDecoration(image) || (image.getAttribute('alt') || '').trim()) { return; }
+          if (isDecoration(image)) { return; }
+          const words = (image.getAttribute('alt') || '').trim();
           const name = nameOf(image);
+          if (words || !image.hasAttribute('alt')) { readable.set(image, words || name); }
+          if (words) { return; }
           if (name) { image.setAttribute('alt', name); } else { nameInOurWords(image, 'alt', options.picture); }
         });
         \#(/* A drawing that holds a picture, or no words, is one picture too. */)\#
@@ -599,6 +618,19 @@ enum FormattedTextScript {
             nameInOurWords(link, 'aria-label', options.footnote.replace('%@', () => text));
           }
         });
+        \#(/* `<base href>` would send a link within the page to the web, or to
+           a file the book doesn't have: it goes to its place here (FU146). */)\#
+        if (document.querySelector('base[href]')) {
+          const here = location.href.split('#')[0];
+          links.forEach((link) => {
+            const href = link.getAttribute('href').trim();
+            if (!href.startsWith('#')) { return; }
+            \#(/* A name absent from this document can belong to the page
+               the base names. Leave that address for the link to open. */)\#
+            const name = fragmentName(href);
+            if (/^(top)?$/i.test(name) || anchorElement(name)) { link.setAttribute('href', here + href); }
+          });
+        }
 
         \#(/* The text nodes with a letter or a digit, each with its block:
            the nearest element around it that is not set inside a line. The
@@ -608,6 +640,7 @@ enum FormattedTextScript {
         kept = [];
         keptBlock = [];
         blockElements = [];
+        pictures = [];
         aligned = null;
         const displays = new Map();
         const lineNames = /^(a|abbr|b|big|cite|em|font|i|small|span|strong|sub|sup|u)$/;
@@ -661,6 +694,7 @@ enum FormattedTextScript {
         const parted = [];
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
           if (node.nodeType !== 3 || !wordy.test(node.data)) {
+            if (readable.has(node)) { pictures.push({element: node, words: readable.get(node), place: kept.length}); }
             if (node.nodeType === 3 || node.localName === 'br') { isParted = true; }
             if (node.nodeType === 1) { breaks += node.localName === 'br' ? 1 : (node.matches(parting) ? 2 : 0); }
             continue;
@@ -728,10 +762,13 @@ enum FormattedTextScript {
           while (own.lastChild !== end) { own.append(own.nextSibling); }
           blockElements[number] = own;
         });
-        return {texts: kept.map((node, index) => gaps[index] + node.data), blocks: keptBlock, links: links.length};
+        return {
+          texts: kept.map((node, index) => gaps[index] + node.data), blocks: keptBlock, links: links.length,
+          pictures: pictures.map(({place}) => place), pictureWords: pictures.map(({words}) => words)
+        };
       }
 
-      function setupAligned(words, map, length, trims, edges, parts) {
+      function setupAligned(words, map, length, trims, edges, parts, spokenPictures = []) {
         blocks = [];
         current = -1;
         blockNumber.clear();
@@ -773,6 +810,12 @@ enum FormattedTextScript {
         }
         aligned = {words: words, starts: starts, length: length, cuts: cutsStart || cutsEnd};
         blocks.forEach((block, index) => listen(block.element, index));
+        \#(/* A picture in no paragraph answers for the words it is read by,
+           with the numbers after the paragraphs' (FU146). */)\#
+        spokenPictures.forEach((number, index) => {
+          const {element} = pictures[number];
+          if (blockOf(element) < 0) { listen(element, blocks.length + index); }
+        });
 
         \#(/* Which kept nodes hold a word that lined up, and each block's nodes. */)\#
         const holdsWord = new Uint8Array(kept.length);
@@ -828,6 +871,11 @@ enum FormattedTextScript {
               element.removeAttribute('name');
               element.open = true;
               shown += 1;
+            }
+            \#(/* What is read aloud can be selected, and so copied, also where
+               the book's style forbids it (FU146). */)\#
+            if (getComputedStyle(element).webkitUserSelect === 'none') {
+              element.style.setProperty('-webkit-user-select', 'text', 'important');
             }
             if (!isHidden(element)) { continue; }
             element.setAttribute('data-tm-shown', '');
@@ -1104,34 +1152,55 @@ enum FormattedTextScript {
         return near < edge ? toStart : Math.min(toStart, far - size + margin(size));
       }
 
-      \#(/* Scrolls just far enough to bring a sentence into view, when it is
-         not. One the view has no room for is followed word by word; where
-         the word has no place in the page, any part of the sentence will
-         do. Vertical lines, as a Japanese novel's, follow each other
-         sideways, most of them from the right. */)\#
+      \#(/* Brings a sentence into view: first in each box around it that
+         scrolls by itself (a poem's or a wide table's in a web page), from
+         the innermost out, then in the window (FU146). */)\#
       function reveal(sentenceRange, wordRange) {
-        const {innerWidth: width, innerHeight: height} = window;
-        const {writingMode, direction} = getComputedStyle(document.body || document.documentElement);
+        let element = (wordRange || sentenceRange).startContainer.parentElement;
+        for (; element && element !== document.scrollingElement; element = element.parentElement) {
+          const {overflowX, overflowY} = getComputedStyle(element);
+          if (!/auto|scroll/.test(overflowX + overflowY)) { continue; }
+          const {left, top} = element.getBoundingClientRect();
+          const {clientLeft, clientTop, clientWidth, clientHeight} = element;
+          revealIn(element, left + clientLeft, top + clientTop, clientWidth, clientHeight, sentenceRange, wordRange);
+        }
+        revealIn(window, 0, 0, window.innerWidth, window.innerHeight, sentenceRange, wordRange);
+      }
+
+      \#(/* Scrolls `view`, `width` by `height` from `left` and `top`, just far
+         enough to bring a sentence into it, when it is not. One it has no
+         room for is followed word by word; where the word has no place in
+         the page, any part of the sentence will do. Vertical lines, as a
+         Japanese novel's, follow each other sideways, most of them from the
+         right. */)\#
+      function revealIn(view, left, top, width, height, sentenceRange, wordRange) {
+        const {writingMode, direction} = getComputedStyle(view === window ? document.body || document.documentElement : view);
         const isVertical = writingMode !== 'horizontal-tb';
         const room = (size, isAlong) => isAlong ? size - 2 * margin(size) : size;
-        let box = sentenceRange.getBoundingClientRect();
+        const inView = (range) => {
+          const box = range.getBoundingClientRect();
+          return new DOMRect(box.x - left, box.y - top, box.width, box.height);
+        };
+        let box = inView(sentenceRange);
         if (box.width > room(width, isVertical) || box.height > room(height, !isVertical)) {
           const isPartlyShown = box.bottom > 0 && box.top < height && box.right > 0 && box.left < width;
           if (!wordRange && isPartlyShown) { return; }
-          box = (wordRange || sentenceRange).getBoundingClientRect();
+          box = inView(wordRange || sentenceRange);
         }
         const down = onward(box.top, box.bottom, height, !isVertical);
         const isFromRight = isVertical ? writingMode.endsWith('-rl') : direction === 'rtl';
         const across = isFromRight
           ? -onward(width - box.right, width - box.left, width, isVertical)
           : onward(box.left, box.right, width, isVertical);
-        \#(/* A step that the page's end stopped is not tried again at every
+        \#(/* A step that the view's end stopped is not tried again at every
            word: it would pass for a scroll, and hide the person's own. */)\#
-        const step = [window.scrollX, window.scrollY, across, down].join();
-        if ((Math.abs(across) < 1 && Math.abs(down) < 1) || step === lastStep) { return; }
-        lastStep = step;
-        ownScroll = performance.now();
-        window.scrollBy(across, down);
+        const before = scrollPosition(view);
+        const step = [before, across, down].join();
+        if ((Math.abs(across) < 1 && Math.abs(down) < 1) || step === lastSteps.get(view)?.step) { return; }
+        \#(/* At once: the next view is measured with the words in their new place. */)\#
+        view.scrollBy({left: across, top: down, behavior: 'instant'});
+        const after = scrollPosition(view);
+        lastSteps.set(view, {step, after: after === before ? lastSteps.get(view)?.after : after});
       }
 
       function show(s0, s1, w0, w1, scroll, mark, paintsWord = true) {
@@ -1414,14 +1483,18 @@ enum FormattedTextScript {
          when VoiceOver asks where the focus is (B290). The message carries
          the page's clock, which no message's way to the app delays. */)\#
       window.addEventListener('focus', () => post('live', Date.now()));
-      window.addEventListener('scroll', () => {
-        lastStep = '';
+      \#(/* `capture`: a box's own scroll reaches no other listener here. */)\#
+      window.addEventListener('scroll', (event) => {
+        const view = event.target === document ? window : event.target;
+        const last = lastSteps.get(view);
+        lastSteps.delete(view);
+        if (last && last.after === scrollPosition(view)) { return; }
         const now = performance.now();
-        \#(/* A scroll just after this script's own is its own. */)\#
+        \#(/* Focus and links can move several boxes at once. */)\#
         if (now - ownScroll < 300 || now - lastScrollPost < 1000) { return; }
         lastScrollPost = now;
         post('scroll', -1);
-      }, {passive: true});
+      }, {passive: true, capture: true});
 
       window.textmouth = {
         setup: setup, show: show, focusBlock: focusBlock, tellOfSwipes: tellOfSwipes, namePages: namePages, state: state,
