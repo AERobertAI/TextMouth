@@ -36,11 +36,13 @@ from app_probe import APP_SECONDS, COMMAND_SECONDS, AppProbe, may_run, wait_for 
 import runner_voiceover_probe  # noqa: E402  (the command that builds the Mac app as its interface tests need it)
 
 Answer = namedtuple("Answer", "status said errors")
-# How the questions of delete and of import end, and what an import at a terminal says of itself after ten seconds.
-REMOVES, CHOOSES, COUNTS = "[y/N] ", "skip it. ", "books processed"
+# How the questions of delete and of import end.
+REMOVES, CHOOSES = "[y/N] ", "skip it. "
 CONTROL_C = "\x03"
-# How many texts an archive has whose import is to take far longer than that.
+# How many texts an archive has whose import is to take far longer than ten seconds, and a part of what the command then shows:
+# "Book 312 of 4,000: ".
 MANY = 4000
+COUNTS = f" of {MANY:,}: "
 BOOK_ID = re.compile(r"[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}")
 # What stands in a file that has changed since its import.
 MARK = "The hoops are of iron now."
@@ -312,7 +314,7 @@ class Probe(AppProbe):
         answer = self.tmouth("import", locked)
         self.check("an archive with a password stays out where nobody can type it",
                    answer[:2] == (1, "") and reels.stem not in self.books())
-        answer = self.at_terminal("Password: ", f"{secret}\n", "import", locked)
+        answer = self.at_terminal("Password:", f"{secret}\n", "import", locked)
         self.check("the password typed for it lets the book in, and isn't shown",
                    answer.status == 0 and reels.stem in self.books() and secret not in answer.said)
 

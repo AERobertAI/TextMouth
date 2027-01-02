@@ -326,7 +326,7 @@ class TerminalCommandsProbeTests(unittest.TestCase):
         self.assertEqual(answer.said, "Type k, or Return to skip it. k\ntyped k\n")
 
     def test_control_c_reaches_the_command(self):
-        answer = self.at_terminal('trap "echo; echo caught; exit 130" INT; echo "3 of 9 books processed"; while :; do sleep 0.1; done',
+        answer = self.at_terminal('trap "echo; echo caught; exit 130" INT; echo "Book 3 of 4,000: a text"; while :; do sleep 0.1; done',
                                   self.probe.COUNTS, self.probe.CONTROL_C)
         self.assertEqual(answer.status, 130)
         self.assertIn("caught", answer.said)
