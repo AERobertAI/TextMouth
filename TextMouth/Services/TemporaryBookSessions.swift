@@ -228,8 +228,8 @@ final class TemporaryBookSessions {
     /// The name of the file in a book's folder that counts the starts that opened the book again without a clean end
     /// since (`changedBooksLeft()`).
     nonisolated static let reopeningMarkName = "Reopening" // l10n: no (a file's name on disk)
-    /// After this many starts in a row that opened a book again and didn't end cleanly, the book is left alone on the
-    /// disk: it may be what ends TextMouth.
+    /// After this many starts of the Mac app in a row that opened a book again and didn't end cleanly, the book is left
+    /// alone on the disk: it may be what ends TextMouth.
     nonisolated static let reopeningLimit = 2
 
     /// As the app starts, once the leftovers are cleared: the owners of the changed books that earlier runs left
@@ -239,16 +239,19 @@ final class TemporaryBookSessions {
         let files = FileManager.default
         let parent = MachineLocalPaths.temporaryBooks
         let names = ((try? files.contentsOfDirectory(atPath: parent.path)) ?? []).sorted()
+        // The iPhone only asks about such a book and opens none by itself, and the system ends the app there without a
+        // word every day. So only the Mac counts its starts.
+        let counts = !ThisDevice.isPhone
         return names.filter { !$0.hasPrefix(LibraryHome.removalPrefix) }.compactMap { name -> TemporaryBook? in
             let folder = parent.appendingPathComponent(name, isDirectory: true)
             guard files.fileExists(atPath: folder.appendingPathComponent(changedMarkName, isDirectory: false).path) else { return nil }
             let count = folder.appendingPathComponent(reopeningMarkName, isDirectory: false)
             let tries = (try? String(contentsOf: count, encoding: .utf8)).flatMap { Int($0) } ?? 0
-            guard tries < reopeningLimit, let owner = try? TemporaryBook.reopen(at: folder) else {
+            guard !counts || tries < reopeningLimit, let owner = try? TemporaryBook.reopen(at: folder) else {
                 DiagnosticLog.event(.storage, "Left a changed temporary book on the disk unopened") // l10n: no (a log line)
                 return nil
             }
-            try? Data(String(tries + 1).utf8).write(to: count, options: .atomic)
+            if counts { try? Data(String(tries + 1).utf8).write(to: count, options: .atomic) }
             return owner
         }
     }
