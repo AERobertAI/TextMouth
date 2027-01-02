@@ -90,7 +90,8 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - A reload never replaces the copy with an error: any status but a success, a failed connection, and a file of another kind (a sign-in page, a moved file) keep the book and record why in `lastProblem`.
   A copy's kind is told as the import tells it, so a book kept as braille reloads from an eBraille `.epub` (see [The eBraille import](imports-ebraille.md#the-ebraille-import)).
   A page holding a quarter of the book's words or less (`WebPageText.isFarLess`), or whose title reads as an error's while the book's does not (`readsAsError`), is asked about first (Replace or Keep My Copy), and the copy waits in its folder for the answer.
-- A new copy that is locked or was not read whole (`ExtractionReport.isComplete`) is refused before it replaces anything, by the staged import (`WebImportOrigin.isReload`) and by an open book's re-read (`BatchWrite.isWebReload`).
+- A new copy that is locked or was not read whole (`ExtractionReport.isComplete`) is refused before it replaces anything, by the staged import (`WebImportOrigin.isReload`) and by an open book's re-read (`BatchWrite.reloadedFrom`).
+  What the book's own copy lacks too may be missing: the same chapters of an EPUB by their paths, or a scan's pages without a word in the book's text (`requireCompleteForReload(of:readFrom:)`, B515).
   A first load has no copy to protect and takes what can be read, as Add does.
 - A replacement is Replace Existing's (`replaceBook`): places move to the new text, the same announcement reports the update and where any edited text was kept.
   The previous source file is discarded.

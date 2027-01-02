@@ -54,8 +54,9 @@ struct WebImportOrigin: Equatable, Sendable {
     /// is one file or a member of an archive, a partial or locked one is
     /// then refused before its staged package is published.
     var isReload = false
-    /// The book to leave as it is, edits included, when both its file
-    /// and its companions in an otherwise changed archive are the same.
+    /// The book that a reload replaces. It stays as it is, edits included,
+    /// when both its file and its companions in an otherwise changed archive
+    /// are the same. What its own file lacks, the new copy may lack too (B515).
     var heldBook: Book?
 
     /// On Add, remember which member came from this address. On Reload,
@@ -1902,7 +1903,7 @@ enum FileImportService {
             var imported = try publishReadableBook(
                 staged, from: staging, run: &run, refusingBlankText: true, adoptingDocumentNames: true,
                 guessingEncoding: true, adoptingTableCommas: true, pairingTranscripts: format.isAudio ? .besideFile(sourceURL) : nil,
-                refusingIncomplete: web?.isReload == true
+                web: web
             )
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
@@ -2810,7 +2811,7 @@ enum FileImportService {
         guessingEncoding: Bool = false,
         adoptingTableCommas: Bool = false,
         pairingTranscripts pairing: TranscriptPairing? = nil,
-        refusingIncomplete: Bool = false,
+        web: WebImportOrigin? = nil,
         attachingTranscript: (Book, BookContentIndex) throws -> Void = { _, _ in },
         publish: (ImportStaging) throws -> Void = { try $0.publish() }
     ) throws -> ImportedBook {
@@ -2834,13 +2835,13 @@ enum FileImportService {
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap {
-            TranscriptPairing.attach($0, to: staged, index: content.index, toleratingAlternates: refusingIncomplete)
+            TranscriptPairing.attach($0, to: staged, index: content.index, toleratingAlternates: web?.isReload == true)
         }
         if transcriptNotice != nil { staged.webSource?.companionDigests = nil }
         // A partial Add has a warning. A web reload must keep
         // the existing book instead of silently dropping words or tracks.
-        if refusingIncomplete {
-            try content.report.requireCompleteForReload()
+        if let web, web.isReload {
+            try content.report.requireCompleteForReload(of: web.heldBook)
             if let transcriptNotice { throw LibraryEditFailure(message: transcriptNotice) }
             if run.lacksSound {
                 if let notice = run.audioNotice { throw LibraryEditFailure(message: notice) }
@@ -4167,7 +4168,7 @@ enum FileImportService {
             )
             var importedTimedText = false
             var imported = try finishingImport(afterNaming: chapterNaming) {
-                try publishReadableBook(staged, from: staging, run: &run, refusingIncomplete: web?.isReload == true, attachingTranscript: { book, index in
+                try publishReadableBook(staged, from: staging, run: &run, web: web, attachingTranscript: { book, index in
                     // A damaged optional transcript must not cost the listener
                     // an otherwise playable audio book. Cancel still wins.
                     importedTimedText = try ImportCancellation.attempt {
@@ -4674,7 +4675,7 @@ enum FileImportService {
                 transcriptFolder, reportUnmatched: transcriptFolder == audioDirectory || transcriptFolder == source
             )
             var imported = try publishReadableBook(
-                staged, from: staging, run: &run, pairingTranscripts: pairing, refusingIncomplete: web?.isReload == true
+                staged, from: staging, run: &run, pairingTranscripts: pairing, web: web
             )
             imported.isFromWeb = web != nil
             if let leftovers {
