@@ -312,9 +312,7 @@ final class BookTextEditSessions: Sendable {
         // off for a book with a password (FR41) until the password is removed.
         // Its text is on no disk until then, so an edit of a book whose file
         // hasn't been looked at yet doesn't begin (`baseline(of:access:)`).
-        // Not yet for a temporary book (FR131): an edit is taken by the library's own writer, which takes nothing
-        // for a book in a home of its own, so no menu offers it until the edit has a way through that home.
-        book.belongsToSharedLibrary && !book.tmbDirectoryName.isEmpty && !book.isProtectedForDisplay
+        !book.tmbDirectoryName.isEmpty && !book.isProtectedForDisplay
             && (book.format.isAudio ? isTranscribed : !book.isFeedItem)
     }
 

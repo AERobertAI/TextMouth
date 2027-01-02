@@ -75,13 +75,8 @@ enum LibraryAudioCommand: Hashable, Identifiable {
 
     /// Whether `book` is an audiobook whose package a transcript, or an edit
     /// history, can be saved into.
-    ///
-    /// Not yet a temporary book (FR131): transcripts and audio edits are
-    /// saved by the library's own writer, which takes nothing for a book in
-    /// a home of its own. Until they have a way through that home, no menu
-    /// offers them for such a book.
     static func isTranscribable(_ book: Book) -> Bool {
-        book.format.isAudio && !book.tmbDirectoryName.isEmpty && book.belongsToSharedLibrary
+        book.format.isAudio && !book.tmbDirectoryName.isEmpty
     }
 
     /// Whether `book`'s audio can be edited in the audio editor: an

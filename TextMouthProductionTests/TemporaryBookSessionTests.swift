@@ -214,31 +214,27 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         XCTAssertNil(store.password(forBook: theirs.md5Hash))
     }
 
-    /// What still saves through the library's own writer is offered for no temporary book: Edit Text, the audio editor,
-    /// the transcript commands and Describe Pictures. The same files in the library are offered theirs.
-    func testNoMenuOffersWhatCannotBeSavedYet() throws {
-        let folder = try tracks()
-        let text = try TemporaryBook.make(from: note())
-        let sound = try TemporaryBook.make(from: folder)
-        defer {
-            text.end()
-            sound.end()
+    /// A temporary book is offered what the library's book of the same file is offered: Edit Text, the audio editor, the
+    /// transcript commands and Describe Pictures, by the one rule that each has for the menus of both apps.
+    func testTheMenusOfferWhatTheLibrarysBookIsOffered() throws {
+        let items: [(URL, PhoneBookActionCommand)] = try [
+            (note(), .goToSpokenPassage), (track("Evening Bells.wav", seconds: 0.5), .editAudio),
+            (writePictureEPUB(chapters: ["<h1>Quay</h1><p>A ferry.</p>"], pictures: [:]), .describePictures),
+        ]
+        for (source, command) in items {
+            let owner = try TemporaryBook.make(from: source)
+            defer { owner.end() }
+            let (book, name) = (owner.imported.book, source.lastPathComponent)
+            let theirs = try LibraryViewModel.importSource(
+                source, asksIfIndexFile: true, toFolder: shelf, observer: nil, chapterNames: nil
+            ).book
+            for isTranscribed in [false, true] {
+                let commands = PhoneBookActionCommand.commands(for: book, isTranscribed: isTranscribed)
+                XCTAssertEqual(commands, PhoneBookActionCommand.commands(for: theirs, isTranscribed: isTranscribed), name)
+                XCTAssertTrue(commands.contains(command), name)
+                XCTAssertEqual(BookTextEditSessions.canEditText(of: book, isTranscribed: isTranscribed), !book.format.isAudio || isTranscribed)
+            }
         }
-        XCTAssertEqual(PhoneBookActionCommand.commands(for: text.imported.book), [.goToSpokenPassage])
-        XCTAssertEqual(PhoneBookActionCommand.commands(for: sound.imported.book), [])
-        XCTAssertFalse(LibraryAudioCommand.isTranscribable(sound.imported.book))
-        XCTAssertFalse(LibraryAudioCommand.isAudioEditable(sound.imported.book))
-        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: text.imported.book))
-        XCTAssertFalse(BookTextEditSessions.canEditText(of: text.imported.book, isTranscribed: false))
-        let listed = try FileImportService.importFile(from: note("Theirs.txt"), toFolder: shelf)
-        XCTAssertTrue(BookTextEditSessions.canEditText(of: listed, isTranscribed: false))
-
-        let theirs = try LibraryViewModel.importSource(
-            folder.appendingPathComponent("01 First Evening.wav"), asksIfIndexFile: true, toFolder: shelf, observer: nil,
-            chapterNames: nil
-        ).book
-        XCTAssertTrue(LibraryAudioCommand.isAudioEditable(theirs))
-        XCTAssertTrue(PhoneBookActionCommand.commands(for: theirs).contains(.editAudio))
     }
 
     /// Save to Library is offered once something can save. Until then a save does nothing, and so does one of a book that

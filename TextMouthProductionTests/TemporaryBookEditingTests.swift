@@ -45,6 +45,103 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         XCTAssertEqual(refusals(), refusalsBefore)
     }
 
+    // MARK: - Edit Text
+
+    /// Edit Text takes each book's edit into the library that has the book, as it is saved, also while one editor has a
+    /// temporary book and one of the listener's.
+    @MainActor
+    func testEachTextEditIsTakenIntoItsOwnLibrary() async throws {
+        let world = try makeIntegrationWorld("TemporaryText")
+        let real = try world.importBook(from: note("Texts/Ferry Times.txt"))
+        let opened = try open(note())
+        let editor = EditorRecorder()
+            .textEditor(of: BookTextEditSessions(), preferences: makeSandboxedPreferences("Temporary Text Edits"))
+        editor.files.temporaryBooks = opened.sessions
+        defer { editor.endAll() }
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        await editor.edit(real, choosingApp: false, in: world.library, from: nil)
+        await editor.edit(try opened.book(), choosingApp: false, in: opened.library, from: nil)
+
+        let texts = [(opened.library, try opened.book(), "The second ferry is late."), (world.library, real, "No ferry goes today.")]
+        for (library, book, text) in texts {
+            XCTAssertNil(library.bookByID(book.id)?.editedText)
+            try Data(text.utf8).write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
+            editor.appBecameActive()
+            let isTaken = await eventually { library.bookByID(book.id)?.editedText != nil }
+            XCTAssertTrue(isTaken, text)
+            XCTAssertEqual(try book.asStored().editedText?.cacheDigest, library.bookByID(book.id)?.editedText?.cacheDigest)
+        }
+        XCTAssertTrue(opened.sessions.isChanged(opened.id))
+        XCTAssertNil(world.library.bookByID(opened.id))
+        XCTAssertEqual(opened.library.library.books.map(\.id), [opened.id])
+        XCTAssertEqual(announcements.messages, [BookTextEditWording.updated, BookTextEditWording.updated])
+    }
+
+    /// Another encoding, chosen in Book Settings, is read into the temporary book's own text and record.
+    @MainActor
+    func testAnotherEncodingIsReadInTheBooksOwnPackage() async throws {
+        let opened = try open(write("The tide turns at nine, and Zoë waits for the mail.", to: "Zoë.txt"))
+        try await leavingTheLibraryAlone {
+            let outcome = await opened.library.readTextAgain(bookID: opened.id, choosing: .textEncoding(.encoding("koi8-r")))
+            guard case .success = outcome else { return XCTFail("\(outcome)") }
+            try opened.library.home.waitForSaves()
+        }
+        let book = try opened.book()
+        XCTAssertEqual(book.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
+        let text = try checkedText(of: book)
+        XCTAssertTrue(text.contains("waits for the mail") && !text.contains("Zoë"), text)
+        XCTAssertTrue(opened.sessions.isChanged(opened.id))
+    }
+
+    /// The text of `book`, once its record on the disk and its row have both been found to know that very text.
+    private func checkedText(of book: Book) throws -> String {
+        let text = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        let recorded = try XCTUnwrap(book.asStored().textCacheFingerprint)
+        XCTAssertEqual(recorded.cache.digest, FingerprintHasher.md5.digestOfData(Data(text.utf8)))
+        XCTAssertEqual(book.textCacheFingerprint, recorded)
+        return text
+    }
+
+    // MARK: - Describe Pictures
+
+    /// The descriptions of a temporary book's pictures go into its own package and its own text.
+    @MainActor
+    func testPicturesAreDescribedInTheBooksOwnPackage() async throws {
+        let opened = try open(writePictureEPUB(
+            chapters: [#"<h1>Sales</h1><p>The mail boat.</p><p><img src="../images/chart.png"/></p>"#],
+            pictures: ["chart.png": DrawnPictures.plainPNG(width: 120, height: 90)]
+        ))
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise."))
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+        try await leavingTheLibraryAlone {
+            XCTAssertFalse(opened.sessions.isChanged(opened.id))
+            let told = await opened.library.describePictures(of: try opened.book(), describer: describer)
+            XCTAssertEqual(told, PictureWording.finished(described: 1, left: 0))
+            XCTAssertTrue(opened.sessions.isChanged(opened.id))
+            try opened.library.home.waitForSaves()
+        }
+        let book = try opened.book()
+        XCTAssertEqual(PictureDescriptionStore.read(from: book.tmbDirectory).record?.pictures.count, 1)
+        XCTAssertTrue(try checkedText(of: book).contains("The bars rise"))
+    }
+
+    // MARK: - The commands' stores
+
+    /// A look at all audiobooks, as each app has one when it becomes active, finds the transcripts and the folders of tracks
+    /// of the open temporary books too. Without them the next look would take their commands away.
+    @MainActor
+    func testALookAtTheAudiobooksIncludesTheTemporaryOnes() async throws {
+        let opened = try open(tracks())
+        try Data().write(to: TextMouthPaths.transcriptPath(in: opened.book().tmbDirectory))
+        let library = LibraryViewModel(initializeServices: false)
+        for sessions in [opened.sessions, opened.sessions, TemporaryBookSessions()] {
+            await library.lookAtAudiobooks(temporaryBooks: sessions)
+            XCTAssertEqual(TranscribedBooks.shared.contains(opened.id), sessions === opened.sessions)
+            XCTAssertEqual(TrackFolderBooks.shared.contains(opened.id), sessions === opened.sessions)
+        }
+    }
+
     // MARK: - Edit Manifest
 
     /// Edit Manifest takes each book's edits into the library that has the book. The reader of a temporary audiobook reports
