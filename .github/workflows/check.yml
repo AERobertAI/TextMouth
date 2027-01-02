@@ -31,7 +31,7 @@
 #   Mac for that.
 #
 # The toolchain (Xcode and XcodeGen, with the digest GitHub publishes for XcodeGen) is pinned in one place,
-# the local action .github/actions/setup-xcode, which every macOS job here and in tests.yml uses.
+# the local action .github/actions/setup-xcode, which every macOS job that builds uses, here and in tests.yml.
 # Actions are pinned to full commit hashes, with their release tags alongside.
 name: Check
 
