@@ -109,11 +109,19 @@ A reader of such a book credits no listening, counts no finished book and is nev
   The Mac opens a reader for each, and the iPhone asks about each, where Cancel opens the book.
   The Mac counts its starts in the folder's file named Reopening, and after two without a clean end the book stays on the disk unopened.
   A folder that is no book stays as it is, and a process that hosts tests opens none by itself.
-- `TemporaryBookSessions.shared.saver` is set by the library that started, so the question offers Save to Library.
-- **Not offered yet** for a temporary book: Edit Text, the audio editor, the transcript commands and Describe Pictures.
-  They save through the library's own writer, which takes nothing for a book in a home of its own.
-  `BookTextEditSessions.canEditText`, `LibraryAudioCommand.isTranscribable` and `LibraryViewModel.canDescribePictures` say no until each has a way through that home.
-- **A locked book** is never remembered in the Keychain, and it leaves the password typed for the library's book of the same file where it waits (`ReaderViewModel.openWithRememberedPassword`).
+- `TemporaryBookSessions.shared.saver` is set by the library that started.
+  Save to Library is then a button at the end of the Mac reader's toolbar, the first command of the iPhone's Book Actions, and a button of the question.
+  From the toolbar and the menu the book stays open, and one that plays goes on playing: the reader that gives way leaves a request to play for the one that takes over.
+  From the question the book closes.
+
+## What a temporary book can't do yet
+<!-- id: temporary-book-gates; keys: FR131, Edit Text, audio editor, transcript, Describe Pictures, password, Keychain, interim gate; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Models/Book+Protection.swift, TextMouth/ViewModels/ReaderViewModel+Unlock.swift; status: incomplete; issues: FR131 -->
+
+Edit Text, the audio editor, the transcript commands, Describe Pictures and a password of one's own are not offered for a temporary book yet.
+They save through the library's own writer, which takes nothing for a book in a home of its own.
+`BookTextEditSessions.canEditText`, `LibraryAudioCommand.isTranscribable`, `LibraryViewModel.canDescribePictures` and `BookPasswordRequest` say no until each has a way through that home.
+
+A locked temporary book is never remembered in the Keychain, and it leaves the password typed for the library's book of the same file where it waits (`ReaderViewModel.openWithRememberedPassword`).
 
 ## Tests of an open temporary book
 <!-- id: temporary-book-session-tests; keys: FR131, TemporaryBookSessionTests, TemporaryBookChangeTests, TemporaryBookSaveTests, random lives, model; src: TextMouthProductionTests/TemporaryBookSessionTests.swift, TextMouthProductionTests/TemporaryBookChangeTests.swift, TextMouthProductionTests/TemporaryBookSaveTests.swift, TextMouthProductionTests/TemporaryBookPhoneTests.swift, TextMouthProductionTests/TemporaryBookWindowGuardTests.swift -->

@@ -5,6 +5,12 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
+/// What a test's stand-in for Save to Library was asked, in order.
+@MainActor
+private final class SaveRequests {
+    var all: [String] = []
+}
+
 /// An open temporary book (FR131): the registry that knows its library, the reader on that library, and what the reader
 /// leaves out of the listener's own records.
 final class TemporaryBookSessionTests: TemporaryBookTestCase {
@@ -232,6 +238,34 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         ).book
         XCTAssertTrue(LibraryAudioCommand.isAudioEditable(theirs))
         XCTAssertTrue(PhoneBookActionCommand.commands(for: theirs).contains(.editAudio))
+    }
+
+    /// Save to Library is offered once something can save, and whoever asks says whether the book stays open. Until
+    /// then a save does nothing, and no password of one's own is offered for a temporary book.
+    @MainActor
+    func testSaveToLibraryIsOfferedOnceSomethingSaves() async throws {
+        let sessions = TemporaryBookSessions()
+        let owner = try TemporaryBook.make(from: note())
+        let id = try XCTUnwrap(sessions.begin(owner))
+        XCTAssertFalse(sessions.offersSave)
+        let unsaved = await sessions.save(id, goesOn: true)
+        XCTAssertFalse(unsaved)
+
+        let asked = SaveRequests()
+        sessions.saver = { id, goesOn in
+            asked.all.append("\(id) \(goesOn)")
+            return goesOn
+        }
+        XCTAssertTrue(sessions.offersSave)
+        let stays = await sessions.save(id, goesOn: true)
+        let closes = await sessions.save(id, goesOn: false)
+        XCTAssertTrue(stays)
+        XCTAssertFalse(closes)
+        XCTAssertEqual(asked.all, ["\(id) true", "\(id) false"])
+
+        XCTAssertNil(BookPasswordRequest(owner.imported.book))
+        XCTAssertNotNil(BookPasswordRequest(Book(title: "Theirs", format: .txt, filePath: "", md5Hash: "")))
+        sessions.endAll()
     }
 
     /// The command's one call imports the item apart from the library and asks for a reader of the book, which the
