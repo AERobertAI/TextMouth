@@ -373,6 +373,34 @@ extension ReaderViewModel {
         DiagnosticLog.trace(.playback, "audio route changed; next resume will cold-start playback backend")
     }
 
+    /// The headphones or the Bluetooth speaker have gone, and whatever plays
+    /// next is heard by everyone near. Withdraws each Play still to come that
+    /// doesn't count as playing, which the pause that follows can't reach
+    /// (B508):
+    /// - a request to play a book that still loads, a finished book's or a
+    ///   sleep timer's: the book opens, and waits for Play;
+    /// - the next book of a finished one that said "Starting" and has not
+    ///   asked for it, or waits for its episode's download: Play goes on to
+    ///   it again, as from any finished book;
+    /// - a move to another book, announced and not yet asked for, which then
+    ///   only opens it;
+    /// - a Play that waits outside this reader, by the count (`outputsLost`).
+    ///
+    /// A sleep timer stands still until a book plays, as over a pause.
+    func withdrawPlaysForLostOutput() {
+        outputsLost += 1
+        autoplayRequests.discard { _ in true }
+        if nextBookHandOver?.isPendingAsk == true { cancelPendingMoves() }
+        pendingMovePlays = false
+        if episodeWaitPlays { nextEpisodeWait = nil }
+        haltSleepTimerOverSilence()
+        #if os(iOS)
+        // Nothing follows by itself now, so nothing is held for it in the
+        // background.
+        phoneHooks.audioEnded?()
+        #endif
+    }
+
     /// Stop TextMouth's current media session and release Now Playing /
     /// headphone media controls while keeping the reader window open.
     /// Starting playback from TextMouth again reclaims the controls.

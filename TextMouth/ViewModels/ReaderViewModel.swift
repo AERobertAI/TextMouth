@@ -399,6 +399,11 @@ final class ReaderViewModel: ObservableObject {
     /// its book: a second move before the ask counts the book as playing,
     /// though the first move paused it.
     var pendingMovePlays = false
+    /// How often the output this reader was heard through has gone, as when
+    /// the AirPods leave (`withdrawPlaysForLostOutput()`). A Play that waits
+    /// outside the reader, for a book to load or for words to end, keeps the
+    /// count it began at, and starts nothing once it has changed (B508).
+    var outputsLost = 0
     /// The window of a reader a switch made, found before its book has
     /// loaded: its focus is seen to once the book has loaded
     /// (`attach(to:)`, `placeFocusAfterSwitchIfDue()`).
@@ -1424,6 +1429,7 @@ final class ReaderViewModel: ObservableObject {
                 [weak self] in self?.invalidatePlaybackBackendForAudioRouteChange()
             },
             onAudioRouteChangePause: { [weak self] in self?.pauseForAudioRouteChange() },
+            onOutputLost: { [weak self] in self?.withdrawPlaysForLostOutput() },
             onTogglePlayPause: { [weak self] in self?.togglePlayPause() },
             onSkipForward: { [weak self] in
                 #if os(iOS)
