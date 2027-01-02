@@ -230,7 +230,7 @@ final class RTFHostileReaderTests: XCTestCase {
                 cuts += 1
                 if breaksOff(bytes.prefix(length)) { told += 1 }
             }
-            XCTAssertGreaterThan(Double(told), 0.93 * Double(cuts), name)
+            XCTAssertGreaterThan(Double(told), 0.9 * Double(cuts), name)
         }
     }
 

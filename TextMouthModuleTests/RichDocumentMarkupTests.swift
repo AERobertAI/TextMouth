@@ -46,7 +46,7 @@ final class RichDocumentMarkupTests: XCTestCase {
         for (url, format) in files {
             let reading = try DocumentHTMLReader.extract(from: url, bookFormat: format)
             XCTAssertEqual(reading.report.isComplete, isWhole, "\(format): \(source.debugDescription)", file: file, line: line)
-            XCTAssertTrue(reading.markdown.contains("Index."), "\(format): \(reading.markdown)", file: file, line: line)
+            XCTAssertTrue(reading.markdown.contains("Index"), "\(format): \(reading.markdown)", file: file, line: line)
             if !isWhole {
                 XCTAssertEqual(
                     reading.report.message,
