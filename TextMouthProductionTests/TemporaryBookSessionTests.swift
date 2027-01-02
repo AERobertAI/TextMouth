@@ -193,7 +193,18 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         XCTAssertNil(CredentialStores.takeTyped(forBook: theirs.md5Hash))
         try unlocked(openReader(on: theirs, in: model))
         XCTAssertEqual(store.rememberedPasswords(), [Secret("secret")])
+
+        // The temporary book goes, by its library's own removal and then off the disk. The password that the library's
+        // book of the same file has remembered stays: a library of one temporary book can't know of that book.
+        let own = try XCTUnwrap(sessions.library(ofBook: id))
+        own.removeDeletedBook(book)
         sessions.endAll()
+        CredentialStores.waitForWrites()
+        XCTAssertEqual(store.password(forBook: theirs.md5Hash), Secret("secret"))
+        // The library forgets it when its own last book of that file goes, so the guard is what kept it above.
+        model.removeDeletedBook(theirs)
+        CredentialStores.waitForWrites()
+        XCTAssertNil(store.password(forBook: theirs.md5Hash))
     }
 
     /// What still saves through the library's own writer is offered for no temporary book: Edit Text, the audio editor,
