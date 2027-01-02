@@ -24,9 +24,14 @@ enum AppActions {
         /// Plays the book in reach, or else the one last read, which opens for
         /// it, and never pauses one. False when there is no book to play.
         var playFromAnywhere: () -> Bool = { false }
-        /// Why no book may start just now, in the app's own sentence, or nil
-        /// when one may: the iPhone plays nothing into a recording.
-        var whyNothingMayPlay: () -> String? = { nil }
+        /// Runs what it is given, and returns the sentences in which Play was
+        /// refused meanwhile, which the app then leaves unsaid: the iPhone
+        /// plays nothing during a call or into a recording. The Mac's Play
+        /// refuses nothing.
+        var collectingPlayRefusals: (() -> Void) -> [String] = { play in
+            play()
+            return []
+        }
         /// Pauses the book heard, and any that is about to play.
         var pause: () -> Void = {}
         /// A folder for copies of the files that a shortcut gives. The app
@@ -137,15 +142,17 @@ enum AppActions {
     /// Goes on with the book in reach, or else the one last read, which the
     /// library names. A book that plays already plays on.
     ///
-    /// What the app's Play refuses, the action refuses before it plays, in
-    /// Play's words: Play itself tells only VoiceOver, a moment later.
+    /// What the app's Play refuses, the action refuses in Play's words, which
+    /// Play would otherwise tell VoiceOver alone.
     static func continueListening() async throws {
-        if let words = app.whyNothingMayPlay() { throw ActionRefusal(words: words) }
         if app.readerInReach() == nil {
             // The book last read opens for it, which a moving library refuses.
             try refuseToOpenWhileMoving(try await library())
         }
-        guard app.playFromAnywhere() else { throw ActionRefusal(words: ReaderViewModel.noBookIsLoaded) }
+        var isFound = false
+        let refusals = app.collectingPlayRefusals { isFound = app.playFromAnywhere() }
+        guard isFound else { throw ActionRefusal(words: ReaderViewModel.noBookIsLoaded) }
+        if !refusals.isEmpty { throw ActionRefusal(words: SentenceWording.joined(refusals)) }
     }
 
     /// Pauses the book heard, as Pause on the AirPods does. With none heard,
@@ -241,13 +248,17 @@ enum AppActions {
 
     /// Sets a sleep timer of `minutes` for the book in reach, and plays the
     /// book if it is paused, as the app's own sheet does. Returns what the
-    /// sheet says then.
+    /// sheet says then, and after it why the book could not be played, when
+    /// Play was refused: the timer is set all the same, as by the sheet.
     static func setSleepTimer(minutes: Int) throws -> String {
         guard let reader = app.readerInReach() else { throw ActionRefusal(words: ReaderViewModel.noBookIsLoaded) }
         let duration = SleepTimerDuration.minutes(minutes)
-        let said = VoiceOverAnnouncer.collectingAnnouncements {
-            reader.startSleepTimer(duration: duration, startPlaybackIfNeeded: true)
+        var said: [VoiceOverAnnouncement] = []
+        let refusals = app.collectingPlayRefusals {
+            said = VoiceOverAnnouncer.collectingAnnouncements {
+                reader.startSleepTimer(duration: duration, startPlaybackIfNeeded: true)
+            }
         }
-        return SentenceWording.joined([SleepTimerView.announcement(forSetting: duration)] + said.map(\.message))
+        return SentenceWording.joined([SleepTimerView.announcement(forSetting: duration)] + said.map(\.message) + refusals)
     }
 }

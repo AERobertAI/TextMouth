@@ -83,16 +83,35 @@ final class AppActionsTests: XCTestCase {
         XCTAssertEqual(words, "No book is loaded.")
     }
 
-    /// The iPhone plays no book into a recording, and Play says why. The action
-    /// says it instead, and presses no Play.
-    func testContinueListeningRefusesInPlaysWordsWhatPlayRefuses() async throws {
-        var presses = 0
+    /// An app whose Play is refused as the iPhone's is during a call: the
+    /// sentence goes to whoever collects it.
+    private func installAnAppThatRefusesToPlay(reader: ReaderViewModel? = nil) {
         AppActions.install(AppActions.App(
-            playFromAnywhere: { presses += 1; return true }, whyNothingMayPlay: { PhoneAudioWording.cannotPlayNow }
+            readerInReach: { reader }, playFromAnywhere: { true },
+            collectingPlayRefusals: { play in
+                play()
+                return [PhoneAudioWording.cannotPlayNow]
+            }
         ))
+    }
+
+    /// The iPhone plays no book during a call or into a recording, and Play
+    /// tells VoiceOver why. The action says it instead.
+    func testContinueListeningRefusesInPlaysWordsWhatPlayRefuses() async throws {
+        installAnAppThatRefusesToPlay()
         let words = await refusal { _ = try await ContinueListeningIntent().perform() }
         XCTAssertEqual(words, "Can't play: a call or another app is using the audio.")
-        XCTAssertEqual(presses, 0)
+    }
+
+    /// The timer is set all the same, as by the app's own sheet, and the
+    /// answer says both.
+    func testASleepTimerSetWhilePlayIsRefusedSaysBoth() async throws {
+        let open = openBook()
+        addTeardownBlock { @MainActor in open.sleepTimerService.stop() }
+        installAnAppThatRefusesToPlay(reader: open)
+        let words = try await setSleepTimer(15)
+        XCTAssertTrue(words.hasPrefix("Timer set for 15 minutes."), words)
+        XCTAssertTrue(words.hasSuffix("Can't play: a call or another app is using the audio."), words)
     }
 
     /// A Library window refuses to open a book while the library moves, and

@@ -261,10 +261,36 @@ final class PhoneAudioSession {
         // book as it opens, and none starts until it has closed, whether
         // from the lock screen, a headset's button, or a magic tap.
         guard !isHeldForRecording, activateForPlayback() else {
-            PhoneAnnouncer.important(PhoneAudioWording.cannotPlayNow)
+            sayWhyNothingPlays()
             return false
         }
         return true
+    }
+
+    /// Hears why a reader's audio may not start in place of VoiceOver, while
+    /// somebody collects it (`collectingRefusals(during:)`).
+    private var refusalListener: ((String) -> Void)?
+
+    /// Tells the listener that nothing can play just now: VoiceOver, at
+    /// once, unless an action in Shortcuts collects the sentence to answer
+    /// with it, so that it is heard once.
+    private func sayWhyNothingPlays() {
+        let words = PhoneAudioWording.cannotPlayNow
+        if let refusalListener { refusalListener(words) } else { PhoneAnnouncer.important(words) }
+    }
+
+    /// Runs `body`, and returns the sentences with which a reader's Play was
+    /// refused as it ran, as during a call or a recording, instead of having
+    /// VoiceOver say them (FR128): an action in Shortcuts or Siri answers
+    /// with them. Only what `body` refuses as it runs is collected; a Play
+    /// that waits for its book to load is refused later, to VoiceOver.
+    func collectingRefusals(during body: () -> Void) -> [String] {
+        var heard: [String] = []
+        let previous = refusalListener
+        refusalListener = { heard.append($0) }
+        defer { refusalListener = previous }
+        body()
+        return heard
     }
 
     /// Lets the session go, with word to other apps that they may resume
