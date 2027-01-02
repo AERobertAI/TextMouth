@@ -113,6 +113,48 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         }
     }
 
+    /// The library holds the same file already, so Save to Library asks the library's own question. Cancel leaves the
+    /// book temporary with what was done in it, and the library with its one book and nothing more in its folder. Keep
+    /// Both saves the book beside the library's, with its bookmark.
+    @MainActor
+    func testTheLibrarysOwnBookOfTheSameFileIsAskedAbout() async throws {
+        keepDeletionsOutOfTheTrash()
+        let source = try note()
+        let library = makeLibrary()
+        let theirs = try FileImportService.importFile(from: source, toFolder: shelf)
+        library.library.books.append(theirs)
+        let sessions = TemporaryBookSessions()
+        let owner = try TemporaryBook.make(from: source)
+        let id = try XCTUnwrap(sessions.begin(owner))
+        let own = try XCTUnwrap(sessions.library(ofBook: id))
+        XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 2, label: "mine"))
+        let inLibrary = Set(try FileManager.default.contentsOfDirectory(atPath: TextMouthPaths.libraryDir.path))
+        /// Starts a save, answers the question that it leads to, and says how the save ended.
+        func save(answering answer: ImportDecisionAnswer) async -> Bool {
+            let saving = Task { @MainActor in await library.saveTemporaryBook(id, sessions: sessions) }
+            let asked = await eventually(timeout: 30) { library.importDecisions.current != nil }
+            XCTAssertTrue(asked, "the library asked nothing about its own book of the same file")
+            if asked { library.answerCurrentImportDecision(answer) }
+            return await saving.value
+        }
+
+        let cancelled = await save(answering: .cancel)
+        XCTAssertFalse(cancelled)
+        XCTAssertTrue(sessions.holds(id))
+        XCTAssertEqual(library.library.books.map(\.id), [theirs.id])
+        XCTAssertEqual(notes(of: own.bookByID(id)), ["mine"])
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: TextMouthPaths.libraryDir.path)), inLibrary)
+
+        let kept = await save(answering: .keepBoth)
+        XCTAssertTrue(kept)
+        XCTAssertFalse(sessions.holds(id))
+        XCTAssertEqual(library.library.books.count, 2)
+        let saved = try XCTUnwrap(library.library.books.first { $0.id != theirs.id })
+        XCTAssertTrue(saved.belongsToSharedLibrary)
+        XCTAssertEqual(notes(of: saved), ["mine"])
+        XCTAssertEqual(notes(of: library.bookByID(theirs.id)), [])
+    }
+
     /// Bookmarks, moves of the place and saves that fail at a random step, in random order, and at the end a save that
     /// works. After each failure the library holds nothing of the book, in its model, its index or its folder, and the
     /// temporary book is open with all that a small model of it expects. At the end the library's book has exactly that.
