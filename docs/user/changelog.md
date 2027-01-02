@@ -47,6 +47,27 @@ Your places stay.
 - Book Settings shows the identifier that an EPUB calls its own.
 - The headings TextMouth adds to an exported EPUB are marked with the right language after you change TextMouth's language.
 
+### Braille and Formatted Text
+
+- American and British books read a comma or full stop before a note's sign as the mark, and "Omaha." keeps its full stop; contracted UEB does so before signs such as $ and @.
+- In braille exports, typed quotation marks turn the right way in American and British, and Italian keeps quotation marks, accented capitals, dashes and the slash in a file path.
+  A price in brackets, such as ($5), is right too.
+- Italian books read "così" and "un po' di" correctly, and a blank left margin no longer counts as an indent.
+  Affected books are read again once.
+- In Formatted Text, a press on a picture plays its description, links within a page stay in the book, and text can be copied where the page forbids it.
+  A box that scrolls by itself follows the speech, and a table cell merged from an earlier page no longer shifts the others.
+
+### Library, Search and downloads
+
+- On the Mac, Open Book… and files from Finder go to the Library window you are in, even under a sheet, and a book you add in one window opens while another asks for a password.
+- In Search Library, Stop no longer leaves the matches of the search before, and Show All lists what the book holds now, or says why it can't.
+  A very long match is shown and spoken by its first 200 characters, in Search in Book too.
+- A folder renamed just before an unsaved quit isn't listed twice, and moving some books out of a folder no longer takes the folder's name and settings along.
+- A damaged library index gives back your folders and Reading List more often.
+- A setting that couldn't be saved is no longer lost when you edit config.json meanwhile.
+- Downloads that start together after a sync no longer count on the same free space.
+  The status says how many books wait for room, and kept books still waiting stop when Low Data Mode begins or Wi-Fi is lost.
+
 ### Web books, files and transcripts
 
 - Reload from Web keeps your copy when the new Word document, presentation or workbook is damaged, and tells you why.
@@ -79,6 +100,8 @@ Your places stay.
 - Read All goes on through a long entry of a transcript you edited.
 - Play and the import commands work while a book is still opening, and Go To waits for the book.
 - Book Actions stays with the book you opened it for, even when the next book has started.
+- After you typed a book's password, the page could go on saying "Loading" and the book's title, although Play worked.
+  It shows the book's text now.
 
 ### Recording and audio editing
 
@@ -110,6 +133,8 @@ Your places stay.
 - Mark Unplayed or Never stops a removal that is being prepared, and a removal that fails leaves the Reading List as it was.
 - A check whose result couldn't be saved is made again, a new feed address gets its own check, and a check cut short on the iPhone says it was stopped.
 - Atom feeds follow the publisher's address for articles and links.
+- A feed keeps or finds its own folder when TextMouth couldn't save it, or stopped while saving it, and a feed you delete stays deleted.
+- What you hear after subscribing again, or while another device is offline, stays on all your devices.
 
 ### Sync and Terminal
 
@@ -119,7 +144,10 @@ Your places stay.
 - If TextMouth can't open its sync data, it says so and tries again, instead of saying Syncing… for good.
 - If Keep on All Devices can't be saved, TextMouth says so and shows the choice that holds.
 - Sync Now names each device whose changes came.
-- In Terminal on the Mac, `tmouth delete` names a book's other authors too, so you can tell apart two books with the same title and first author.
+- A place from another device that couldn't be saved at first is no longer replaced by your old one when you press Retry.
+- Turning sync on after this device lost its library index no longer empties your other devices' lists.
+- In Terminal on the Mac, `tmouth convert` keeps pictures in EPUB and tagged PDF, and names those it leaves out.
+- `tmouth delete` names a book's other authors too, so you can tell apart two books with the same title and first author.
 
 ## 0.6.21 (December 30, 2026)
 

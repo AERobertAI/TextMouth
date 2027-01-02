@@ -1830,6 +1830,7 @@ targets:
       - TextMouthProductionTests/LogLocationTests.swift
       - TextMouthProductionTests/LogTestSupport.swift
       - TextMouthProductionTests/LongBookSupport.swift
+      - TextMouthProductionTests/LostOutputTests.swift
       - TextMouthProductionTests/LostPackageTests.swift
       - TextMouthProductionTests/LostWebBookTests.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift

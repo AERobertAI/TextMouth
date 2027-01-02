@@ -344,5 +344,6 @@ The save order allows replay after a crash.
    Check uploads, retire files and read peers.
 3. The merge into the registers, then the registers, the clock, and last the cursors.
 4. Apply, save the library, then save the baseline.
+5. A merge stays marked until a save succeeds, over a quit too (preference `textMouthSyncUnwrittenMerges`).
 
 `SyncInterruptionTests` stops after each `SyncStep`, reopens the same files and checks for loss, duplicates and differences between devices.

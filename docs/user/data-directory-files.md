@@ -100,6 +100,7 @@ Rebuild Library Index saves a copy of the unreadable file before replacing it.
 The Mac offers them under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
 TextMouth first looks for your Reading List, sort settings and folders in the library it had open, then in what it can read of the damaged file.
 TextMouth writes the books last, so a file cut short among them still holds your folders and Reading List.
+If they are lost while sync is off, TextMouth takes them from your other devices when you turn it on.
 A folder recovered this way keeps its Folder Settings and its link to a feed.
 If any folder rows are unreadable, TextMouth also keeps empty folders it finds on disk, including any left behind after deletion.
 The [books that a newer TextMouth added](#rows-this-textmouth-cannot-read) are kept in the same way.
