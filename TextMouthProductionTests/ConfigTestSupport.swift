@@ -20,6 +20,7 @@ extension ConfigService.AppConfig {
         config.skipForwardUnit = SkipUnit.heading.rawValue
         config.skipBackwardUnit = SkipUnit.sentence.rawValue
         config.importDeleteBehavior = .askEachTime
+        config.temporaryBookClosing = .alwaysAsk
         config.dataDirectoryPath = "/Volumes/Archive/TextMouth Library"
         config.confirmBeforeDelete = false
         config.shiftSkipForwardUnit = SkipUnit.seconds60.rawValue

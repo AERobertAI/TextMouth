@@ -242,6 +242,8 @@ final class ConfigService: ObservableObject {
         var skipForwardUnit: String = ""
         var skipBackwardUnit: String = ""
         var importDeleteBehavior: ImportDeleteBehavior = SettingsPolicy.importDeleteBehavior.defaultValue
+        /// What closing a temporary book does: delete it, ask when something was changed, or always ask (FR131).
+        var temporaryBookClosing: TemporaryBookClosing = SettingsPolicy.temporaryBookClosing.defaultValue
         /// Path to the .TextMouth data directory. Empty string means default (~/.TextMouth).
         var dataDirectoryPath: String = ""
         /// Whether to show a confirmation dialog before removing a book
@@ -552,6 +554,7 @@ final class ConfigService: ObservableObject {
             skipForwardUnit = fields.rawChoice(.skipForwardUnit, rule: SettingsPolicy.skipForwardUnit)
             skipBackwardUnit = fields.rawChoice(.skipBackwardUnit, rule: SettingsPolicy.skipBackwardUnit)
             importDeleteBehavior = fields.choice(.importDeleteBehavior, rule: SettingsPolicy.importDeleteBehavior)
+            temporaryBookClosing = fields.choice(.temporaryBookClosing, rule: SettingsPolicy.temporaryBookClosing)
             // Applying "" moves the library to the default location at once,
             // so an unreadable path keeps the directory already in use.
             dataDirectoryPath = fields.value(
@@ -808,10 +811,11 @@ final class ConfigService: ObservableObject {
             }()
 
             /// Portable preferences config.json alone holds: the Storage
-            /// settings' import and removal choices.
+            /// settings' import and removal choices, and what closing a
+            /// temporary book does (FR131).
             static let fileOnly = [
                 "importDeleteBehavior", "confirmBeforeDelete", "moveToTrashInsteadOfDeleting",
-                "keepsOriginalOfConvertedAudio",
+                "keepsOriginalOfConvertedAudio", "temporaryBookClosing",
             ]
 
             /// Preferences-store keys an earlier release wrote, read once to

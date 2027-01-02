@@ -50,8 +50,9 @@ final class TemporaryBookSessions {
         await saver?(id, goesOn) ?? false
     }
 
-    /// What the setting for closing says now. The app's own default stands until Settings offer the choice.
-    var closing: @MainActor () -> TemporaryBookClosing = { .standard }
+    /// What the setting for closing says now: config.json's, unless a test gives its own. No control of Settings
+    /// changes it yet.
+    var closing: @MainActor () -> TemporaryBookClosing = { ConfigService.shared.config.temporaryBookClosing }
 
     /// The open books by their IDs.
     private var sessions: [UUID: Session] = [:]

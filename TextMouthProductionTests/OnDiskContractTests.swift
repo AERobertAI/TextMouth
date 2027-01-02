@@ -298,7 +298,7 @@ final class OnDiskContractTests: XCTestCase {
         let expected: Set<String> = [
             "selectedVoiceID", "wordsPerMinute", "pitchMultiplier", "selectedLanguage", "defaultAudioSpeed", "defaultAudioPitch",
             "skipForwardUnit",
-            "skipBackwardUnit", "importDeleteBehavior", "dataDirectoryPath", "confirmBeforeDelete",
+            "skipBackwardUnit", "importDeleteBehavior", "temporaryBookClosing", "dataDirectoryPath", "confirmBeforeDelete",
             "shiftSkipForwardUnit", "shiftSkipBackwardUnit", "rewindOnResumeUnit", "rewindSmartMode",
             "rewindSmartThreshold", "sleepFadeOutDuration", "sleepTimerAutoClose", "endOfBookBehavior",
             "nextBookWindow", "punctuationPauseLevel", "headingPauseSeconds", "lastOpenedBookID", "autoPlayOnNavigate", "moveToTrashInsteadOfDeleting",

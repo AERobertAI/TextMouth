@@ -497,6 +497,11 @@ enum SettingsPolicy {
     static let importDeleteBehavior = EnumSettingRule(
         key: "importDeleteBehavior", defaultValue: ImportDeleteBehavior.keepOriginal
     )
+    /// What closing a temporary book does (FR131). Stored only in `config.json`. A new installation asks when
+    /// something was changed, as the user accepted on December 30, 2026.
+    static let temporaryBookClosing = EnumSettingRule(
+        key: "temporaryBookClosing", defaultValue: TemporaryBookClosing.askWhenChanged
+    )
 
     // MARK: Repeated symbols
 

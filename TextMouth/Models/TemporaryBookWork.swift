@@ -51,16 +51,18 @@ enum TemporaryBookCloseChoice: Equatable, Sendable {
 }
 
 /// What happens when a temporary book is closed (FR131): the setting's three choices.
-enum TemporaryBookClosing: String, CaseIterable, Sendable {
+///
+/// The raw values are what config.json stores (`temporaryBookClosing`), so they never change.
+enum TemporaryBookClosing: String, Codable, CaseIterable, Sendable {
     /// The book is deleted without a question, whatever was done in it.
-    case deleteSilently
+    case deleteSilently = "Delete Silently" // l10n: no (stored id: config.json keeps it)
     /// A question comes first when the listener changed something (`TemporaryBookWork`).
-    case askWhenChanged
+    case askWhenChanged = "Ask When Changed" // l10n: no (stored id: config.json keeps it)
     /// A question always comes first.
-    case alwaysAsk
+    case alwaysAsk = "Always Ask" // l10n: no (stored id: config.json keeps it)
 
     /// What a new installation starts with, as the user accepted on December 30, 2026.
-    static let standard = TemporaryBookClosing.askWhenChanged
+    static let standard = SettingsPolicy.temporaryBookClosing.defaultValue
 
     /// Whether closing a book asks first, given whether the listener `changed` something in it.
     func asks(changed: Bool) -> Bool {

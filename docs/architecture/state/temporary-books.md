@@ -93,7 +93,8 @@ A reader of such a book credits no listening, counts no finished book and is nev
   The place, the checksum and where a bookmark lies are left out.
   The registry follows the library's values, and a book once changed stays changed.
   An empty file named Changed in the book's folder says so after a crash; an editor that leaves no trace in the row calls `noteChanged(_:)`.
-- **Closing** asks by `TemporaryBookClosing`, whose second choice, ask when changed, stands until Settings store one.
+- **Closing** asks by `TemporaryBookClosing`, which config.json alone keeps as temporaryBookClosing: "Delete Silently", "Ask When Changed" (the default) or "Always Ask".
+  No control of Settings changes it yet, and the user pages don't name it.
   On the Mac `TemporaryBookWindowGuard` stands in front of the window's delegate and answers `windowShouldClose`.
   A quit asks about each such book before anything goes (`TemporaryBookCloseReview.holdQuit`), and Cancel keeps them all.
   When the system ends the session, a book with an unanswered question stays on the disk.

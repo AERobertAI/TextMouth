@@ -68,8 +68,15 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
     }
 
     /// Each choice of the setting asks for exactly its cases.
-    func testTheSettingsThreeChoices() {
+    func testTheSettingsThreeChoices() throws {
         XCTAssertEqual(TemporaryBookClosing.standard, .askWhenChanged)
+        // What config.json stores never changes, and a value that it can't read is the second choice.
+        XCTAssertEqual(TemporaryBookClosing.allCases.map(\.rawValue), ["Delete Silently", "Ask When Changed", "Always Ask"])
+        XCTAssertEqual(ConfigService.AppConfig().temporaryBookClosing, .askWhenChanged)
+        for stored in [#"{"temporaryBookClosing": "Always Ask"}"#, #"{"temporaryBookClosing": "Shred"}"#, "{}"] {
+            let config = try JSONDecoder().decode(ConfigService.AppConfig.self, from: Data(stored.utf8))
+            XCTAssertEqual(config.temporaryBookClosing, stored.contains("Always") ? .alwaysAsk : .askWhenChanged, stored)
+        }
         XCTAssertEqual(TemporaryBookClosing.allCases.count, 3)
         let asked = TemporaryBookClosing.allCases.map { [$0.asks(changed: false), $0.asks(changed: true)] }
         XCTAssertEqual(asked, [[false, false], [false, true], [true, true]])
