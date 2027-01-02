@@ -118,13 +118,7 @@ final class LibraryHome: Sendable, Equatable {
         try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: mode)
         do {
             try exclude(directory)
-            try checkOwner(of: directory)
-            let fresh = URL(fileURLWithPath: directory.path, isDirectory: true)
-            let status = try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey, .volumeIsLocalKey])
-            guard status.isExcludedFromBackup == true, status.volumeIsLocal == true,
-                  !files.isUbiquitousItem(at: fresh) else { throw CocoaError(.fileWriteNoPermission) }
-            guard let identity = FileIdentity(itemAt: directory) else { throw CocoaError(.fileReadUnknown) }
-            let home = LibraryHome(directory: directory, identity: identity)
+            let home = LibraryHome(directory: directory, identity: try privateIdentity(of: directory))
             if let package = home.package {
                 try files.createDirectory(at: package, withIntermediateDirectories: false, attributes: mode)
             }
@@ -134,6 +128,29 @@ final class LibraryHome: Sendable, Equatable {
             FolderContents.removeIfEmpty(directory)
             throw error
         }
+    }
+
+    /// What the disk knows `directory` as, once it has shown to be a private home: the owner's alone, on this device, and
+    /// out of every backup and of iCloud. A fresh URL asks the disk, not what an earlier look remembers.
+    private static func privateIdentity(of directory: URL) throws -> FileIdentity {
+        try checkOwner(of: directory)
+        let fresh = URL(fileURLWithPath: directory.path, isDirectory: true)
+        let status = try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey, .volumeIsLocalKey])
+        guard status.isExcludedFromBackup == true, status.volumeIsLocal == true,
+              !FileManager.default.isUbiquitousItem(at: fresh) else { throw CocoaError(.fileWriteNoPermission) }
+        guard let identity = FileIdentity(itemAt: directory) else { throw CocoaError(.fileReadUnknown) }
+        return identity
+    }
+
+    /// The home that an earlier run made in `directory`, for the start that opens its book again (FR131). It has to be a
+    /// folder directly among the temporary books that passes every check of a new home, with its package in it.
+    /// Nothing is made or changed on the disk.
+    static func reopened(at directory: URL) throws -> LibraryHome {
+        guard directory.deletingLastPathComponent().standardizedFileURL.path
+                == MachineLocalPaths.temporaryBooks.standardizedFileURL.path else { throw CocoaError(.fileReadNoPermission) }
+        let home = LibraryHome(directory: directory, identity: try privateIdentity(of: directory))
+        guard let package = home.package, FolderContents.isFolder(package) else { throw CocoaError(.fileReadNoSuchFile) }
+        return home
     }
 
     /// What the name of a home on its way out starts with. A stop can leave such a folder, which holds nobody's book.

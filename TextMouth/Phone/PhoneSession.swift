@@ -252,6 +252,12 @@ final class PhoneSession: ObservableObject {
                     self?.take(asked)
                 }
             }
+        // The changed temporary books that an earlier run left are asked about, one after the other (FR131): the
+        // phone shows one reader, and Cancel opens the book.
+        library.temporaryBookReturner = { [weak self] ids in
+            guard let self else { return }
+            self.temporaryBookQuestions += ids.compactMap { self.row($0) }
+        }
         // A temporary book saved to the library goes on as the library's book (FR131). Told on the main actor.
         savedBooksSubscription = temporary.saves.sink { [weak self] book in
             self?.turnToSavedBook(book.saved, from: book.temporary)

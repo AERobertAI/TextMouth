@@ -1265,6 +1265,18 @@ extension LibraryViewModel {
         }
     }
 
+    /// Takes back `owners`, the changed temporary books that an earlier run left (FR131), and has them shown
+    /// (`temporaryBookReturner`): each in a reader of its own, unless the app shows them another way.
+    func bringBackTemporaryBooks(_ owners: [TemporaryBook], sessions: TemporaryBookSessions = .shared) {
+        let ids = sessions.takeBack(owners)
+        guard !ids.isEmpty else { return }
+        if let temporaryBookReturner {
+            temporaryBookReturner(ids)
+        } else {
+            ids.forEach { readerOpener($0) }
+        }
+    }
+
     /// Save to Library (FR131): makes the open temporary book `id` a book of this library, with its place, its bookmarks
     /// and everything else that was done in it, and turns its readers to the library's book.
     ///

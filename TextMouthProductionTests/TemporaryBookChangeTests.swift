@@ -149,6 +149,66 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
 
     // MARK: - The next start
 
+    /// A changed book that was open when TextMouth ended without a word comes back at the next start as it was, changed
+    /// and with its bookmark. After two such starts in a row it is left alone on the disk, until an end that was clean.
+    /// An unchanged book, and a folder whose record can't be read, never come back, and the second one stays.
+    @MainActor
+    func testAChangedBookComesBackAfterAnEndWithoutAWord() throws {
+        /// The owners that a start finds for `folder` alone: other tests' books are none of this one's business.
+        func found(in folder: URL) -> [TemporaryBook] {
+            TemporaryBookSessions.changedBooksLeft().filter { $0.imported.book.home.directory?.lastPathComponent == folder.lastPathComponent }
+        }
+        var sessions: TemporaryBookSessions? = TemporaryBookSessions()
+        let changed = try open("Changed.txt", in: try XCTUnwrap(sessions))
+        let plain = try open("Plain.txt", in: try XCTUnwrap(sessions))
+        let folder = changed.mark.deletingLastPathComponent()
+        let untouched = plain.mark.deletingLastPathComponent()
+        XCTAssertTrue(changed.library.addBookmark(bookID: changed.id, chapterIndex: 0, characterOffset: 2, label: "the mail"))
+        try changed.library.home.waitForSaves()
+        addTeardownBlock {
+            for left in [folder, untouched] { try? FileManager.default.removeItem(at: left) }
+        }
+
+        // TextMouth ends without a word: nothing is ended, and the registry is gone.
+        sessions = nil
+        TemporaryBook.waitForRemovals()
+        XCTAssertTrue(isThere(changed.mark))
+        XCTAssertEqual(found(in: untouched).count, 0, "nobody changed it")
+
+        for start in 1...TemporaryBookSessions.reopeningLimit {
+            let next = TemporaryBookSessions()
+            let owners = found(in: folder)
+            XCTAssertEqual(owners.count, 1, "start \(start)")
+            XCTAssertEqual(next.takeBack(owners), [changed.id])
+            XCTAssertTrue(next.isChanged(changed.id))
+            XCTAssertTrue(next.asksBeforeClosing(changed.id))
+            XCTAssertEqual(next.library(ofBook: changed.id)?.bookByID(changed.id)?.bookmarks.map(\.label), ["the mail"])
+        }
+        TemporaryBook.waitForRemovals()
+        XCTAssertEqual(found(in: folder).count, 0, "it was opened again twice, and TextMouth ended twice")
+        XCTAssertTrue(isThere(changed.mark), "a book left alone is still the listener's")
+
+        // An owner that is lost unclaimed takes nothing away either.
+        _ = try TemporaryBook.reopen(at: folder)
+        TemporaryBook.waitForRemovals()
+        XCTAssertTrue(isThere(changed.mark))
+
+        // An end that was clean, with the question unanswered: the next start opens the book again.
+        let last = TemporaryBookSessions()
+        XCTAssertEqual(last.takeBack([try TemporaryBook.reopen(at: folder)]), [changed.id])
+        last.endForTermination()
+        XCTAssertTrue(last.holds(changed.id))
+        XCTAssertEqual(found(in: folder).count, 1)
+
+        // A record that can't be read: no book comes back, and the folder stays for whoever can read it.
+        try Data("{".utf8).write(to: folder.appendingPathComponent("Book.tmb/bookInfo.json"))
+        XCTAssertEqual(found(in: folder).count, 0)
+        XCTAssertThrowsError(try TemporaryBook.reopen(at: folder))
+        XCTAssertTrue(isThere(changed.mark))
+        // No folder elsewhere is taken for a home.
+        XCTAssertThrowsError(try LibraryHome.reopened(at: sources))
+    }
+
     /// What a start finds among the temporary books, in random mixtures: a changed book stays, an unchanged or half
     /// imported one and a folder on its way out go, and so does nothing else: not a link, what it leads to, a loose
     /// file, or a folder that this run made. Compared with a small model of what should be left.

@@ -467,6 +467,9 @@ final class LibraryViewModel: ObservableObject {
     var readerOpener: @MainActor (UUID) -> Void = { bookID in
         NotificationCenter.default.post(name: .openBookWindow, object: bookID)
     }
+    /// Shows the changed temporary books that came back as the app started (FR131), by their IDs. Nil opens a reader
+    /// for each, as the Mac does; the iPhone's session asks about each instead, since it shows one reader.
+    var temporaryBookReturner: (@MainActor ([UUID]) -> Void)?
     /// Closes whatever has a book open, before the book's files are deleted,
     /// taken off this device, or replaced: a deleted book would otherwise
     /// play on, with no row left to stop it from. The iPhone's one session
@@ -811,7 +814,14 @@ final class LibraryViewModel: ObservableObject {
         // Clear the temporary books that an earlier run left unchanged or half imported (FR131), off the main thread.
         // Nothing is imported before the library has started, so every folder made until now is an earlier run's.
         let launch = Date()
-        DispatchQueue.global(qos: .utility).async { TemporaryBookSessions.clearLeftovers(madeBefore: launch) }
+        // The books that the listener had changed come back (FR131). A process that hosts tests opens none by itself.
+        let bringsBack = !TextMouthRuntime.current.isHostedTest
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            TemporaryBookSessions.clearLeftovers(madeBefore: launch)
+            guard bringsBack else { return }
+            let left = TemporaryBookSessions.changedBooksLeft()
+            DispatchQueue.main.async { self?.bringBackTemporaryBooks(left) }
+        }
         // The question before a temporary book goes offers Save to Library through this library.
         TemporaryBookSessions.shared.saver = { [weak self] id in await self?.saveTemporaryBook(id) ?? false }
         // Clear the reading texts this Mac kept that went unused for a day,

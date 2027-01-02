@@ -205,6 +205,11 @@ final class TemporaryBookSessions {
     /// answer, as when the system ends the session: its folder keeps its mark, and the next start finds it.
     func endForTermination() {
         for id in sessions.keys where !asksBeforeClosing(id) || deletesAtQuit.contains(id) { end(id) }
+        // A book that stays saw a clean end, so the next start may open it again.
+        for session in sessions.values {
+            guard let folder = session.library.home.directory else { continue }
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(Self.reopeningMarkName, isDirectory: false))
+        }
         // The private copies of saved books go too, whatever still has them open.
         saved.values.forEach { $0.owner.end() }
         saved = [:]
@@ -217,6 +222,44 @@ final class TemporaryBookSessions {
     nonisolated static func clearLeftovers(madeBefore launch: Date) {
         LibraryHome.removeLeftovers(madeBefore: launch) { folder in
             FileManager.default.fileExists(atPath: folder.appendingPathComponent(changedMarkName, isDirectory: false).path)
+        }
+    }
+
+    /// The name of the file in a book's folder that counts the starts that opened the book again without a clean end
+    /// since (`changedBooksLeft()`).
+    nonisolated static let reopeningMarkName = "Reopening" // l10n: no (a file's name on disk)
+    /// After this many starts in a row that opened a book again and didn't end cleanly, the book is left alone on the
+    /// disk: it may be what ends TextMouth.
+    nonisolated static let reopeningLimit = 2
+
+    /// As the app starts, once the leftovers are cleared: the owners of the changed books that earlier runs left
+    /// (`changedMarkName`), in the order of their folders' names. A folder that is no book, or whose book was opened
+    /// again twice without a clean end since, stays on the disk untouched. Reads the disk, so off the main thread.
+    nonisolated static func changedBooksLeft() -> [TemporaryBook] {
+        let files = FileManager.default
+        let parent = MachineLocalPaths.temporaryBooks
+        let names = ((try? files.contentsOfDirectory(atPath: parent.path)) ?? []).sorted()
+        return names.filter { !$0.hasPrefix(LibraryHome.removalPrefix) }.compactMap { name -> TemporaryBook? in
+            let folder = parent.appendingPathComponent(name, isDirectory: true)
+            guard files.fileExists(atPath: folder.appendingPathComponent(changedMarkName, isDirectory: false).path) else { return nil }
+            let count = folder.appendingPathComponent(reopeningMarkName, isDirectory: false)
+            let tries = (try? String(contentsOf: count, encoding: .utf8)).flatMap(Int.init) ?? 0
+            guard tries < reopeningLimit, let owner = try? TemporaryBook.reopen(at: folder) else {
+                DiagnosticLog.event(.storage, "Left a changed temporary book on the disk unopened") // l10n: no (a log line)
+                return nil
+            }
+            try? Data(String(tries + 1).utf8).write(to: count, options: .atomic)
+            return owner
+        }
+    }
+
+    /// Takes over `owners`, the changed books that an earlier run left (`changedBooksLeft()`), as open and changed books.
+    /// - Returns: The IDs of those that are open now, for whoever shows their readers or asks about them.
+    func takeBack(_ owners: [TemporaryBook]) -> [UUID] {
+        owners.compactMap { owner -> UUID? in
+            guard let id = begin(owner) else { return nil }
+            sessions[id]?.isChanged = true
+            return id
         }
     }
 }

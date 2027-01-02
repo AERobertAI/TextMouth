@@ -25,11 +25,19 @@ final class TemporaryBook: Sendable {
     /// Homes go one after the other on a queue of their own: no window waits for its book's removal.
     private static let removals = DispatchQueue(label: "com.textmouth.temporaryBookRemoval", qos: .utility)
 
-    /// Only `make(from:observers:chapterNames:)` makes one, for a home that nobody else owns.
-    private init(_ imported: ImportedBook) { self.imported = imported }
+    /// Whether the home goes when this object is lost unclaimed: true for a book that an import just made, which then
+    /// was a command that came to nothing. A book that an earlier run left with the listener's changes stays
+    /// (`reopen(at:)`), since losing its owner decides nothing about it.
+    private let removesUnclaimed: Bool
+
+    /// Only `make(from:observers:chapterNames:)` and `reopen(at:)` make one, for a home that nobody else owns.
+    private init(_ imported: ImportedBook, removesUnclaimed: Bool = true) {
+        self.imported = imported
+        self.removesUnclaimed = removesUnclaimed
+    }
 
     deinit {
-        if passes(from: [.waiting], to: .ended) { removeHome() }
+        if removesUnclaimed, passes(from: [.waiting], to: .ended) { removeHome() }
     }
 
     // MARK: What becomes of the book
@@ -66,6 +74,24 @@ final class TemporaryBook: Sendable {
     private func removeHome() {
         let home = imported.book.home
         Self.removals.async { home.remove() }
+    }
+
+    // MARK: A book that an earlier run left
+
+    /// The owner of the temporary book that an earlier run of TextMouth left in `directory`, a folder among the temporary
+    /// books, as its own record describes it (FR131). The folder is checked as a new home is and the package as an
+    /// import checks one, and nothing on the disk changes. No line of the log says what the book is.
+    /// - Throws: Why this is no book to open again. The folder then stays as it is.
+    static func reopen(at directory: URL) throws -> TemporaryBook {
+        try DiagnosticLog.$protectedBookID.withValue(UUID()) {
+            let home = try LibraryHome.reopened(at: directory)
+            guard let package = home.package else { throw CocoaError(.fileReadNoSuchFile) }
+            let record = try FileImportService.inspectTMBPackage(at: package).info
+            let book = FileImportService.bookFromPackageInfo(
+                record, packageURL: package, folderPath: "", tmbName: package.lastPathComponent, home: home
+            )
+            return TemporaryBook(ImportedBook(book: book), removesUnclaimed: false)
+        }
     }
 
     // MARK: The import
