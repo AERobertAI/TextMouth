@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+import TextMouthExport
 @testable import TextMouthParsers
 
 /// Braille books in the library (FMT20, FMT21): the BRF, BRL, and PEF
@@ -284,6 +285,11 @@ final class BrailleImportTests: XCTestCase {
             <dc:creator>García, Tomás</dc:creator>
             <dc:creator>F. Hassan</dc:creator>
             <dc:creator> García,   Tomás </dc:creator>
+            <dc:publisher>Guide Press</dc:publisher>
+            <dc:subject>Fiction</dc:subject><dc:subject>English</dc:subject>
+            <dc:description>The opening chapter.</dc:description>
+            <dc:source>urn:isbn:9780306406157</dc:source>
+            <dc:contributor>F. Hassan</dc:contributor>
             """
         let changed = sample.replacingOccurrences(of: "<dc:creator>Jane Austen</dc:creator>", with: creators)
         let url = try file(named: "Authors.pef", holding: Data(changed.utf8))
@@ -295,6 +301,50 @@ final class BrailleImportTests: XCTestCase {
         XCTAssertEqual(book.author, names.first)
         XCTAssertEqual(book.authorNames, names)
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.details?.authors, names)
+        XCTAssertEqual(book.epubLanguage, "en")
+        XCTAssertEqual(book.epubPublisher, "Guide Press")
+        XCTAssertEqual(book.epubPublicationDate, "2026-10-17")
+        XCTAssertEqual(book.namedDetails.subjects, ["Fiction", "English"])
+        XCTAssertEqual(book.namedDetails.bookDescription, "The opening chapter.")
+        XCTAssertEqual(book.epubISBN, "9780306406157")
+        XCTAssertEqual(book.namedDetails.contributors, [.init("F. Hassan")])
+
+        // A joined string in the PEF would turn both creators, including
+        // the first name's comma, into just one on the next import (B426).
+        let data = try BrailleFileWriter.pef(
+            pages: [[""]], metadata: PEFExportWriter.metadata(of: ExportBookDetails(book)),
+            format: BraillePageFormat(cellsPerLine: 30, linesPerPage: 25)
+        )
+        let exported = try file(named: "Exported.pef", holding: data)
+        XCTAssertEqual(BrailleFileReader.pefCredits(of: exported).authors, names)
+        let reimported = ImportedFileMetadata.read(from: exported, format: .braille)
+        XCTAssertEqual(reimported.author, names.first)
+        XCTAssertEqual(reimported.details.authors, names)
+        XCTAssertEqual(reimported.details.subjects, book.namedDetails.subjects)
+        XCTAssertEqual(reimported.isbn, book.epubISBN)
+    }
+
+    /// The language belongs to the source book, independently of the
+    /// table in use. Read the exported head again, including an empty one.
+    func testPEFLanguageFromHeadToRecordAndBack() throws {
+        let sample = try sampleText("pef/pride-and-prejudice-ch1-grade1.pef")
+        let cases: [(String?, String?)] = [("fr", "fr"), (" fr_CA ", "fr-CA"), ("und", nil), (nil, nil)]
+        for (index, pair) in cases.enumerated() {
+            let (given, expected) = pair
+            let tag = given.map { "<dc:language>\($0)</dc:language>" } ?? ""
+            let text = sample.replacingOccurrences(of: "<dc:language>en</dc:language>", with: tag)
+            XCTAssertNotEqual(text, sample)
+            let url = try file(named: "Language-\(index).pef", holding: Data(text.utf8))
+            let book = try BraillePreferences.$tableForImports.withValue(grade1) { try importedForTest(url).book }
+            XCTAssertEqual(book.epubLanguage, expected)
+            XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.language, expected)
+            let data = try BrailleFileWriter.pef(
+                pages: [[""]], metadata: PEFExportWriter.metadata(of: ExportBookDetails(book)),
+                format: BraillePageFormat(cellsPerLine: 30, linesPerPage: 25)
+            )
+            let pef = try file(named: "Export-\(index).pef", holding: data)
+            XCTAssertEqual(BrailleFileReader.pefMetadata(of: pef).language, expected)
+        }
     }
 
     // MARK: - The BRL
@@ -344,7 +394,7 @@ final class BrailleImportTests: XCTestCase {
         let url = try makeSandboxDirectory("BrailleImportBook").appendingPathComponent("book.\(kind == .pef ? "pef" : "brf")")
         switch kind {
         case .pef:
-            let metadata = PEFMetadata(title: "Grade Two Sample", author: "Test Author", language: "en",
+            let metadata = PEFMetadata(title: "Grade Two Sample", authors: ["Test Author"], language: "en",
                                        identifier: "urn:uuid:5b0a3f6e-6c1d-4a35-9d57-0e2f6a1b7c10", date: "2026-10-20")
             try BrailleDocumentWriter.pef(of: blocks, metadata: metadata, options: options, workingIn: work).write(to: url)
         default:

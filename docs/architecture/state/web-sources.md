@@ -52,6 +52,8 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - It holds the reload interval (`reload`), the count of failures and when the last was (`failedReloads`, `lastFailed`), and `awaitsFirstLoad` for a book another device schedules that this device has yet to fetch, or one whose package is gone from this device.
   It keeps the keys it does not know (`KeepsUnknownKeys`), so an older TextMouth passes `runsScripts` through.
 - Sync carries the address, `archiveMember` and reload hours in the book's `source` register.
+  Another address or path drops what the earlier server said, the ETag among it (`WebSource.takeLocation`).
+  The digests tell which file this device holds, so only another path drops them.
   A book on a schedule stays off the backup and each device fetches it itself (`Book.staysOffSyncBackup`, see library-sync.md).
 - Remove from Library Only deletes `bookInfo.json`, so the removal marker (`RemovedFromLibraryMarker`) carries `htmlReading` and `webSource`, and a book added back is read as it was and can still be reloaded; an unreadable value is none, never an unreadable marker.
 
@@ -65,7 +67,12 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - `FileImportService.reloadArchive` uses the ordinary archive search and limits, without questions.
   It compares the stored list only with the paths the search found, never opening a path from the record.
   A missing or ambiguous match, a change between a whole archive and a member, or a locked or incomplete copy keeps the old book.
-  So does a file with the book's own checksum (`WebImportOrigin.heldChecksum`), unless it is a DAISY or BARD package, whose checksum leaves out its files' contents.
+- `ArchiveCompanions.origin` leaves the book alone (`UnchangedArchiveBook`) when the member has the checksum of the held copy (`WebImportOrigin.heldBook`) and the files beside it are the same too.
+  A DAISY or BARD package's checksum leaves out its files' contents, so it never settles this.
+  `WebSource.companionDigests` holds the SHA-256 digest of each such file: a Kindle book's page file, a recording's captions, and a WavPack correction, where an empty one counts as none.
+  A copy without that record is compared by its installed pages or timed words, and takes a correction once to learn its digest.
+  A file that the held copy came with and the archive lacks keeps the book and its validators.
+  A new one makes a whole new copy, so a book whose text or sound is edited stays instead.
   The Mac waits for the reader to close before it replaces a text book from an archive, and the iPhone closes it (`webReloadRefusal`).
 - An archive that turns out the same is marked as checked in each of its books that came from that file (`othersFromTheArchive`), so a turn of the schedule fetches it once.
   A changed archive is fetched for each scheduled book, on each device.
@@ -83,6 +90,9 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - A reload never replaces the copy with an error: any status but a success, a failed connection, and a file of another kind (a sign-in page, a moved file) keep the book and record why in `lastProblem`.
   A copy's kind is told as the import tells it, so a book kept as braille reloads from an eBraille `.epub` (see [The eBraille import](imports-ebraille.md#the-ebraille-import)).
   A page holding a quarter of the book's words or less (`WebPageText.isFarLess`), or whose title reads as an error's while the book's does not (`readsAsError`), is asked about first (Replace or Keep My Copy), and the copy waits in its folder for the answer.
+- A new copy that is locked or was not read whole (`ExtractionReport.isComplete`) is refused before it replaces anything, by the staged import (`WebImportOrigin.isReload`) and by an open book's re-read (`BatchWrite.reloadedFrom`).
+  What the book's own copy lacks too may be missing: the same chapters of an EPUB by their paths, or a scan's pages without a word in the book's text (`requireCompleteForReload(of:readFrom:)`, B515).
+  A first load has no copy to protect and takes what can be read, as Add does.
 - A replacement is Replace Existing's (`replaceBook`): places move to the new text, the same announcement reports the update and where any edited text was kept.
   The previous source file is discarded.
   A page is compared with the book's own copy read the same way.

@@ -265,7 +265,8 @@ actor SyncEngine {
         // A device's first record in a store is a joining, restored, or copied library: its old places and
         // undated values are stamped as old as they are, so they lose to what the store holds already.
         // So is this device's first record of its books' shared values (FU25): what each book held before
-        // they traveled is no fresh choice.
+        // they traveled is no fresh choice. One that the baseline has was recorded before, whatever an
+        // older device file that came back says.
         let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
         let subscriptions = Set(pairs.compactMap(\.key.subscription))
         let aliases = subscriptions.isEmpty ? nil : SyncFeedAliases(registers)
@@ -280,7 +281,8 @@ actor SyncEngine {
                 clock.observe(reserved, at: time)
             } else if let answered = pair.answers {
                 stamp = answered.next(by: deviceID)
-            } else if joining || pair.recovering || pair.staysHere || (joinsSharedValues && pair.key.isSharedValue) {
+            } else if joining || pair.recovering || pair.staysHere
+                        || (joinsSharedValues && pair.key.isSharedValue && baseline.values[pair.key] == nil) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
                 // Keep on All Devices is in no baseline: a person changes what the store says of it.
@@ -319,7 +321,7 @@ actor SyncEngine {
         }
         outgoing += companions
         // The baseline stays in the local IDs that the next projection will read.
-        let sent = aliases?.sending(outgoing) ?? outgoing
+        let sent = aliases?.sending(outgoing, over: registers) ?? outgoing
         let seq = sent.isEmpty ? nil : try outbox.writeFile(sent)
         // The outbox file is on disk: the registers and the baseline take the entries in memory at once, before any
         // save that may fail, so a snapshot made after a failed save still holds them (a snapshot that left them out
@@ -384,6 +386,8 @@ actor SyncEngine {
         // matter: its list is as it was saved, and is compared as ever.
         if listWasUnreadable, !projection.leavesListAlone, !readAgain { baseline.forgetReadingList() }
         listWasUnreadable = projection.leavesListAlone
+        // What the folders' listening options were before they traveled (FU140) is no choice made now.
+        let joinsFolderOptions = !baseline.knowsFolderOptions
         // A list of rules recorded for the first time joins the store's with what it holds, and so does one that only
         // stands in for a file that is gone (FR117): what it lacks was not deleted, and the store's rules return to it.
         let recordedRules = Set((outbox.device.recordedRuleLists ?? []).compactMap(SyncRuleList.init(rawValue:)))
@@ -507,6 +511,11 @@ actor SyncEngine {
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))
+        // A fold may have reached the library just before a stop, leaving the old ID in the baseline. As in didApply,
+        // an option carried over to a folder the store already knew is local until the listener changes it (FU140).
+        if opening, !joining, !newRows.isEmpty {
+            staying.formUnion(changes.keys.filter { $0.isFolderOption && isNewRow($0) })
+        }
         if joining {
             // The options every new library starts with are no choice of a person's. Sent, they would tie with the ones
             // chosen on the first device before it synced, and the device ID would decide.
@@ -549,11 +558,15 @@ actor SyncEngine {
             return PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
                 recovering: joining || oldEpisode || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
-                    || (answers == nil && isReadFromFile(key)) || key.ruleList.map(joiningRules.contains) ?? false,
+                    || (answers == nil && isReadFromFile(key)) || key.ruleList.map(joiningRules.contains) ?? false
+                    || (joinsFolderOptions && key.isFolderOption),
                 staysHere: staying.contains(key), answers: answers, reserved: requested[key]
             )
         }, updatingBaseline: true)
-        if isBehind, recorded == 0 { try saveBaseline() }
+        // From now on, a folder's option that changes is a choice made since.
+        let firstOptions = !baseline.hasFolderOptions
+        baseline.hasFolderOptions = true
+        if firstOptions || isBehind && recorded == 0 { try saveBaseline() }
         if outbox.device.hasRecordedLibrary != true {
             try outbox.updateDevice { $0.hasRecordedLibrary = true }
         }
@@ -913,7 +926,8 @@ actor SyncEngine {
 
         let reader = SyncReader(
             folder: folder, ownDeviceID: outbox.device.deviceID, limits: limits,
-            looksForEpisodes: registers.entries.keys.contains { $0.feedID != nil }
+            looksForEpisodes: registers.entries.keys.contains { $0.feedID != nil },
+            looksForFolderOptions: registers.entries.keys.contains { $0.folderID != nil }
         )
         let read = try await reader.read(after: registers.cursors ?? SyncCursors())
         try stopAfter?(.read)
@@ -1009,6 +1023,8 @@ actor SyncEngine {
         let landedBooks = Set(keys.compactMap(\.bookID)), landedFeeds = Set(keys.compactMap(\.feedID))
         let own = application.ownValues.keepingEntries { key, _ in
             if application.appliedKeys.contains(key) { return keys.contains(key) }
+            // A younger folder's local options went with its row to the older one's ID (FU140).
+            if let folder = key.folderID { return keys.contains(.folder(folder, .presence)) }
             return key.bookID.map(landedBooks.contains) ?? key.feedID.map(landedFeeds.contains) ?? false
         }
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.

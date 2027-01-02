@@ -68,7 +68,7 @@ It builds with the size settings of `Scripts/size_settings.py`'s profile, light 
 Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `make test-area AREAS="feeds bookmarks"`, where `AREA_ARGS` passes options, as in `make test-area AREAS=feeds AREA_ARGS=--dry-run`.
 
 - Each name is an area from `Scripts/test/areas.conf`, a test class, or one test method written `Class/testMethod`.
-  The method must be a `func testX()` in the class's own file, and a typo is refused with the closest names.
+  The method must be a test of that class, in its own block, an extension or a base class, and a typo is refused with the closest names.
   Classes and methods mix in one run, and a method whose class is also named runs once, with its class.
   The areas, such as `feeds`, `export` and `playback-end`, place every test class of both Mac bundles ([Testing the libraries](testing-libraries.md)).
   A merge that adds test classes should place them: `--unassigned` lists the classes no area names, and ends "0 unassigned classes" when every class is placed.
@@ -89,6 +89,8 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
 <!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, ui-loop-lint, LINT_BASE, linter, Vorbis, Apple reader; src: Scripts/test/source_rules.py, Scripts/test/trap-lint.py, Scripts/test/ui-loop-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
 
 The checks compare with `main`, or with REF by `LINT_BASE=REF`.
+`trap-lint.py` and `test-diff.py` also read the old scenarios in `TextMouthTests/Sources/Tests`, and `ui-loop-lint.py` also reads `TextMouthMacUITests`.
+A lint stops with exit 2 when one of its folders isn't in the tree.
 
 - `make lint-tests` runs
   - `source_rules.py` (run before preparing the list, by `make check`, and by the merge script) holds the whole working tree to rules from the Swift tests: where shared code may name iPhone types, which helpers tests use, how imports carry the Reading List choice.
@@ -101,20 +103,17 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
     - `hand-named-store` requires [`makeSandboxedPreferences(_:)`](testing.md#where-a-hosted-tests-preferences-are-kept).
     - `async-blocking-wait` rejects blocking the main actor in an `async` test or its helper.
       Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)`.
+    - `literal-subscript` passes `rows[1]` after a check of `rows` that ends the test, such as a `guard` or `try XCTUnwrap(rows[safe: 1])`.
+      After a failed `XCTAssertEqual(rows.count, 2)` the test goes on and traps.
   - `ui-loop-lint.py` flags `for _ in … where` in `TextMouthiOSUITests` because it keeps querying after success.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
     It takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
   - `test-diff.py` lists tests removed, renamed or moved, assertions changed or removed, new skips and expected failures, raised timeouts, commented-out code and fixture changes.
-- The `left-behind` rule of `trap-lint.py` is an error for a file or folder named in the temporary folder that neither the line's function nor the file's `tearDown` removes; take `makeSandboxDirectory(_:)`.
-- The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
-  It passes when the line's function silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
-  It fails a bare `PhoneAppModel()` too.
-  Why, and what it cannot see: [Speech a hosted test makes](../architecture/state/hosted-test-sandbox.md#speech-a-hosted-test-makes).
-- The `real-sound-effects` rule is an error for a `SoundEffectService` made without a player of the test's own, a `SystemSoundEffectPlayer`, or a bare `PhoneAppModel()`, unless the test is kept to GitHub.
-- The `real-alert-sound` rule is an error for a plain `NSWindow(` or `NSPanel(` in a file that sends keys, or one given a view, since AppKit plays the alert sound for a key no view takes; use `SilentTestWindow`.
 - `make lint-a11y` runs `a11y-lint.py` for unnamed controls, taps without actions and drags without keys.
   `section-sheet` finds sheets and alerts on a `Section` or `ForEach` where each row would present one.
   `sheet-escape` finds new Mac sheets without Escape.
+  `label-on-group` finds a label on a whole row or group of the Mac, which can end TextMouth (B500).
+  `lazy-controls` finds a lazy stack or grid, whose views VoiceOver can't find until they are scrolled to (B516).
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
   `make check` also runs `make l10n-check`, beside its builds.
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).
@@ -125,6 +124,17 @@ The checks compare with `main`, or with REF by `LINT_BASE=REF`.
 - `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges, and which fails it only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.
   The linters pass a reviewed line that ends with `// lint-ok: <the reason>`, and the reason is required.
   On those three linters, `--all` audits the whole tree and exits 0, `--counts` with it prints only the counts, and one or more `--rule NAME` options run and report only the rules named.
+
+### The rules for files left behind and real speech
+<!-- id: lint-left-behind-real-speech; keys: left-behind, real-speech, trap-lint, SpeechService; src: Scripts/test/trap-lint.py -->
+
+- The `left-behind` rule of `trap-lint.py` is an error for a file or folder named in the temporary folder that neither the line's function nor the file's `tearDown` removes; take `makeSandboxDirectory(_:)`.
+- The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
+  It passes when the line's function silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
+  It fails a bare `PhoneAppModel()` too.
+  Why, and what it cannot see: [Speech a hosted test makes](../architecture/state/hosted-test-sandbox.md#speech-a-hosted-test-makes).
+- The `real-sound-effects` rule is an error for a `SoundEffectService` made without a player of the test's own, a `SystemSoundEffectPlayer`, or a bare `PhoneAppModel()`, unless the test is kept to GitHub.
+- The `real-alert-sound` rule is an error for a plain `NSWindow(` or `NSPanel(` in a file that sends keys, or one given a view, since AppKit plays the alert sound for a key no view takes; use `SilentTestWindow`.
 
 ## Read test logs
 <!-- id: read-test-logs; keys: slowest, compare, flaky, xcodebuild log, test log, run.log; src: Scripts/test/test-logs.py -->

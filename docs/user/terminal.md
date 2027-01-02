@@ -113,9 +113,10 @@ If you give both `--to` and `--out`, `--to` decides the format.
 For a pipe, `tmouth convert - -t txt` saves `stdin.txt` in Terminal's current folder.
 Each prints the path it saved.
 `tmouth convert -h` lists the formats available in this copy of TextMouth.
-The writers use their starting options in [Export](exporting-books.md), but leave a book's pictures out.
+The writers use their starting options in [Export](exporting-books.md).
 They keep [the book's authors](exporting-books.md#titles-authors-and-links) even when you convert a file outside the Library.
-To keep pictures, use Export… in TextMouth.
+EPUB and tagged PDF keep pictures.
+If the writer leaves any out, `tmouth convert` names up to three in its error output or says why it left them all out.
 
 Choose an existing folder outside the library and any book package.
 For an unpacked book, save the new file outside the original folder.
@@ -181,7 +182,7 @@ These commands read the last saved library and never add a book, change a bookma
 `--data-dir` takes the folder that contains `library.json`.
 
 ## Removing books
-<!-- id: terminal-delete; keys: delete, rm, Trash, --force, --keep-files, --yes, open now, did not answer; src: TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift; status: incomplete; issues: B391 -->
+<!-- id: terminal-delete; keys: delete, rm, Trash, --force, --keep-files, --yes, open now, did not answer; src: TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift -->
 
 ```sh
 tmouth delete "Crates and Pages"
@@ -203,11 +204,12 @@ Only these flags say what becomes of the files, whatever you chose under [Remova
 The question tells you if the files stay for [another book that uses them](removing-books.md#two-books-that-use-the-same-files), and if sync also deletes the book on your other devices.
 
 Give the whole title, in capitals or not, or the ID from `tmouth list`.
-If a title belongs to several books, you get the ID of each.
+If a title belongs to several books, you get the title, authors and ID of each.
+The list and the question name the authors as `tmouth list` does, but only the first for a book with a password or a file that is only in the cloud.
 If any name fits no book or several, the command removes none of the books you named.
 
 If TextMouth is closed, the command opens it, says "TextMouth is open now." and leaves it open.
-TextMouth can come to the front by that: go back to Terminal to answer the question.
+Terminal stays in front, so you can answer the question right away.
 A book stays while it is open, plays or is being worked on, and so does an episode or article of a feed.
 After Edit Text a book stays until you have quit TextMouth, which can't tell when you are done in your editor.
 The command says why and goes on to the next book.

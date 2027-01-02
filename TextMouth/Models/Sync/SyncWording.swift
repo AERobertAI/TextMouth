@@ -220,7 +220,7 @@ enum SyncWording {
         InterfaceText.line("sync.status.folderMissing", "TextMouth can't find the TextMouth Sync folder in iCloud Drive. It may have been moved or deleted, or iCloud Drive signed out. Your library on \(device) is as it was.")
     }
 
-    /// The sync's own files on this device can't be read or made, as on a full disk (`SyncProblem.cannotOpen`, B419).
+    /// The sync's own files on this device can't be read or made (`SyncProblem.cannotOpen`, B419).
     static func cannotOpen(device: String) -> String {
         // Translators: Sync status, also said after Sync Now. %@: "this Mac" or "this iPhone".
         InterfaceText.line("sync.status.cannotOpen", "TextMouth can't open its sync data on \(device), so nothing is synced now.")

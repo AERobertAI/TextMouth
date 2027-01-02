@@ -110,46 +110,64 @@ enum TranscriptPairing: Sendable, Equatable {
         return (books, unmatched)
     }
 
-    /// A caption of another name in a folder of tracks is reported once.
-    /// Ignore alternate extensions of a matching file (WebVTT wins as before).
-    private func unmatchedNames(beside found: [FoundFile]) -> [String] {
+    /// A second format is redundant only when the attached transcript
+    /// holds all its words and timings. Keep translations, damaged files
+    /// and different cuts of the same words with their original archive.
+    /// Not for a reload (`toleratingAlternates`): the track has its words.
+    private func unmatchedNames(beside found: [FoundFile], outcomes: [Outcome], toleratingAlternates: Bool) -> [String] {
         guard case .inFolder(let folder, true) = self else { return [] }
-        let paired = Set(found.map { CompanionFiles.caseFolded(($0.name as NSString).deletingPathExtension) })
+        let selected = Set(found.map(\.name))
+        var stored: [String: [TranscriptSentence]] = [:]
+        for case .kept(let file, let sentences, 0, 0) in outcomes {
+            stored[file.name] = sentences
+        }
         let files = try? AudioBookParser.regularFiles(in: folder) {
             TimedTextFormat.cueFileFormat(forExtension: $0.pathExtension) != nil
         }
         return (files ?? []).compactMap { file in
             let name = AudioBookParser.relativeName(of: file, in: folder)
-            guard !PackageFileNames.liesInTMBPackage(name),
-                  !paired.contains(CompanionFiles.caseFolded((name as NSString).deletingPathExtension)) else { return nil }
-            return name
+            // Selected files already have their own notice if refused.
+            guard !PackageFileNames.liesInTMBPackage(name), !selected.contains(name) else { return nil }
+            // Ask the same disk which file wins beside this name. Folding
+            // a whole path could also merge two separate track folders.
+            guard !stored.isEmpty, let preferred = foundFile(forTrack: name),
+                  let sentences = stored[preferred.name] else { return name }
+            if toleratingAlternates { return nil }
+            guard let format = TimedTextFormat.cueFileFormat(forExtension: file.pathExtension),
+                  !DatalessFiles.isDataless(file),
+                  let document = try? TimedTextReader.read(fileAt: file, as: format),
+                  document.skippedCueCount == 0, document.cutCueCount == 0 else { return name }
+            return document.sentences == sentences ? nil : name
         }
     }
 
     // MARK: Finding a Track's Transcript File
 
+    /// Finish every spelling of one extension before trying the next.
+    /// Build this short list once, even for a book of many tracks.
+    private static let endings = TimedTextFormat.cueFileFormats.flatMap { format in
+        format.fileExtensions.flatMap(CompanionFiles.extensionSpellings).map { (format, $0) }
+    }
+
     /// The transcript file of the track whose path in the book is `path`:
     /// the track's name without its extension (for `besideFile`, the chosen
     /// file's name, whatever `path` is), with each extension of
     /// `TimedTextFormat.cueFileFormats` in order, .vtt first, each
-    /// tried in lowercase and then in uppercase ("VTT"). The first that names
+    /// tried in lowercase, uppercase and mixed case. The first that names
     /// a regular file wins: a symbolic link is never followed, a folder is no
     /// transcript, and a named pipe or other special file is never taken,
     /// since reading one would wait forever. Nil when none is there.
-    func foundFile(forTrack path: String) -> FoundFile? {
+    func foundFile(
+        forTrack path: String, storedName: (URL) -> String? = TranscriptPairing.storedNameOfRegularFile(at:)
+    ) -> FoundFile? {
         guard let stem = stem(forTrack: path) else { return nil }
-        for format in TimedTextFormat.cueFileFormats {
-            for fileExtension in format.fileExtensions.flatMap({ [$0, $0.uppercased()] }) {
-                let candidate = stem.appendingPathExtension(fileExtension)
-                if let storedName = Self.storedNameOfRegularFile(at: candidate) {
-                    return FoundFile(
-                        trackPath: path,
-                        url: candidate,
-                        format: format,
-                        name: name(ofStored: storedName, forTrack: path)
-                    )
-                }
-            }
+        for (format, ending) in Self.endings {
+            let candidate = stem.appendingPathExtension(ending)
+            guard let stored = storedName(candidate) else { continue }
+            // Two tracks can reach the same caption under different case
+            // on a Mac. Give both the file's actual name for deduplication.
+            let url = candidate.deletingLastPathComponent().appendingPathComponent(stored, isDirectory: false)
+            return FoundFile(trackPath: path, url: url, format: format, name: name(ofStored: stored, forTrack: path))
         }
         return nil
     }
@@ -180,18 +198,11 @@ enum TranscriptPairing: Sendable, Equatable {
         return folders.isEmpty ? storedName : "\(folders)/\(storedName)"
     }
 
-    /// The name the item at `url` is stored under, when it is a regular file
-    /// itself; nil when nothing is there, and for a folder, a symbolic link
-    /// (`FileImportService.isSymbolicLink`: never followed, since it could
-    /// lead anywhere), or a special file such as a named pipe, which
-    /// `FileManager.fileExists(atPath:isDirectory:)` takes for a file and
-    /// whose reading would wait forever. On a disk that ignores case, the
-    /// name stored may differ in case from `url`'s.
+    /// One lstat rules out a missing file, directory, symlink or named pipe.
+    /// Most tracks have no captions. Ask for the stored name only for a hit.
     private static func storedNameOfRegularFile(at url: URL) -> String? {
-        guard !FileImportService.isSymbolicLink(url),
-              let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .nameKey]),
-              values.isRegularFile == true else { return nil }
-        return values.name ?? url.lastPathComponent
+        guard PackageFileBeforeInstall.regularFileStamp(url) != nil else { return nil }
+        return (try? url.resourceValues(forKeys: [.nameKey]))?.name ?? url.lastPathComponent
     }
 
     // MARK: Attaching
@@ -224,16 +235,21 @@ enum TranscriptPairing: Sendable, Equatable {
     /// (`FoundFile.name`), never by a path, and never quoting a transcript's
     /// words. It blocks while it reads, measures, and fingerprints the
     /// book's audio, as an import does on its own thread.
+    /// - Parameter toleratingAlternates: for a reload from the web, which a
+    ///   notice refuses. A second caption file of a track that has its
+    ///   transcript gives none then: the archive had it at Add too.
     /// - Returns: what the listener is told of files set aside or kept only
     ///   in part. A notice also keeps an archive that holds their originals.
-    static func attach(_ pairing: TranscriptPairing, to staged: Book, index: BookContentIndex) -> String? {
+    static func attach(
+        _ pairing: TranscriptPairing, to staged: Book, index: BookContentIndex, toleratingAlternates: Bool = false
+    ) -> String? {
         guard staged.format.isAudio else { return nil }
         let found = distinctFiles(
             TranscriptionPlan.audioFileLocations(of: staged, index: index)
                 .compactMap { pairing.foundFile(forTrack: $0.path) }
         )
-        let unmatched = pairing.unmatchedNames(beside: found)
         let outcomes = found.isEmpty ? [] : attaching(found, to: staged, index: index)
+        let unmatched = pairing.unmatchedNames(beside: found, outcomes: outcomes, toleratingAlternates: toleratingAlternates)
         let setAside = outcomes.compactMap(\.asSetAside)
         for (file, refusal) in setAside {
             DiagnosticLog.event(
@@ -271,7 +287,7 @@ enum TranscriptPairing: Sendable, Equatable {
     static func unmatchedNotice(_ names: [String]) -> String? {
         guard !names.isEmpty else { return nil }
         for name in names {
-            DiagnosticLog.event(.import, "TRANSCRIPT_FOUND_AT_IMPORT_REFUSED: \(name): No matching track selected")
+            DiagnosticLog.event(.import, "TRANSCRIPT_FOUND_AT_IMPORT_REFUSED: \(name): Not attached to the selected tracks")
         }
         let advice = TranscriptionWording.howToAttach()
         return notice(forSetAside: names.map { (fileName: $0, reason: advice) })

@@ -249,6 +249,64 @@ final class SheetKeysTests: XCTestCase {
         }
     }
 
+    /// What Export… met once the page had given its selection, and what was over the reader by then.
+    private final class LateExport {
+        var isCovered = true
+        var opened = 0
+    }
+
+    /// Formatted text gives Export… its selection a moment after the command. Whatever the listener has opened by then, a list
+    /// or a dialog, stays as it is, and Export says why it doesn't come; with nothing over the reader it opens (B446). No
+    /// window is shown.
+    func testExportLeavesWhatOpenedBeforeTheSelectionArrived() async throws {
+        let reader = makeLongBookReader(parts: 1)
+        let page = FormattedTextHost(chapters: reader.content?.chapters ?? [])
+        let settings = reader.settingsViewModel
+        let before = settings.bookContentMode
+        defer {
+            settings.bookContentMode = before
+            page.takeDown()
+            reader.close()
+        }
+        settings.bookContentMode = .formatted
+        reader.formattedText = page.coordinator
+        let isShown = await page.load(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
+        XCTAssertTrue(isShown)
+        let export = LateExport()
+        let commands = ReaderBookCommandsSupport(
+            viewModel: reader,
+            exportModel: Binding(get: { nil }, set: { if $0 != nil { export.opened += 1 } }),
+            transcription: TranscriptionPresenter(), isCovered: { export.isCovered }
+        )
+        let window = SilentTestWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 450, height: 600), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.title = "Reader"
+        let hosting = NSHostingView(rootView: Text("Reader").modifier(commands))
+        window.contentView = hosting
+        defer { window.close() }
+        reader.hostWindow = window
+
+        let said = await recordingAnnouncementsAsHeardWhileAwaiting { heard in
+            // Sent again until it is answered, since the view may only just have come up.
+            _ = await page.wait(10) {
+                hosting.layoutSubtreeIfNeeded()
+                if heard.announcements.isEmpty { Self.send(.exportBooks, to: window) }
+                return !heard.announcements.isEmpty
+            }
+            // The answers to what was sent again come too.
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        XCTAssertEqual(Set(said.announcements.map(\.message)), ["Close this first."])
+        XCTAssertEqual(export.opened, 0, "Export opened over what is newer")
+
+        export.isCovered = false
+        Self.send(.exportBooks, to: window)
+        let hasOpened = await page.wait(10) { export.opened == 1 }
+        XCTAssertTrue(hasOpened, "Export never opened")
+    }
+
     /// Sends a menu's command to the reader in `window`, as its key would.
     private static func send(_ command: Notification.Name, to window: NSWindow) {
         NotificationCenter.default.post(name: command, object: nil, userInfo: ["sourceWindow": window])
@@ -264,7 +322,8 @@ final class SheetKeysTests: XCTestCase {
             Color.clear.frame(width: 700, height: 700)
                 .modifier(ReaderBookCommandsSupport(
                     viewModel: reader, exportModel: $panels.export, transcription: transcription,
-                    makesRoom: { !transcription.isShowingAny && panels.makeRoomForDialog() }
+                    makesRoom: { !transcription.isShowingAny && panels.makeRoomForDialog() },
+                    isCovered: { transcription.isShowingAny || panels.isShowingAny }
                 ))
                 .modifier(ReaderPanelSheets(viewModel: reader, panels: $panels))
                 .modifier(ReaderPanelCommands(viewModel: reader, panels: $panels, isCovered: { transcription.isShowingAny }))

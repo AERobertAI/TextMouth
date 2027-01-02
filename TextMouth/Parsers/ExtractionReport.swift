@@ -76,6 +76,45 @@ package struct ExtractionReport: Equatable, Sendable {
     /// pages text recognition reads as it reads a scanned PDF's (FMT34); nil
     /// for every other format.
     package var pdf: PDFExtractionDiagnostics?
+    /// A recovered document can end inside a paragraph or lose an entire
+    /// part. Neither means a missing chapter. Keep the first cause for the
+    /// listener, even if a damaged relationship list lost thousands of parts.
+    private struct DocumentProblem: Equatable, Sendable {
+        let message: String
+        let logMessage: String
+    }
+    private var documentProblem: DocumentProblem?
+
+    /// Keep a reader's own explanation and the corresponding English log line.
+    package mutating func noteDocumentProblem(_ problem: some LocalizedError & LogDescribing) {
+        guard documentProblem == nil else { return }
+        documentProblem = DocumentProblem(message: problem.localizedDescription, logMessage: problem.logDescription)
+    }
+
+    /// Name the unread part itself. Broken references instead name the
+    /// relationships file, never an address outside the package.
+    mutating func noteUnreadPart(_ file: String, reason: String = PackageDamage.missingFile) {
+        guard documentProblem == nil else { return }
+        documentProblem = DocumentProblem(
+            message: PackageDamage.message(file: file, reason: reason, container: .document),
+            logMessage: PackageDamage.logMessage(file: file, reason: reason, container: .document)
+        )
+    }
+
+    /// The file ends in the middle of its text (B505). What was read stands.
+    package mutating func noteBreakOff() {
+        guard documentProblem == nil else { return }
+        documentProblem = DocumentProblem(
+            // Translators: Import warning: the file was cut short. Its text so far was imported.
+            message: InterfaceText.line("extractionReport.breaksOff", "This file is incomplete: it breaks off before its end. Get a fresh copy, then import it again."),
+            logMessage: "This file is incomplete: it breaks off before its end." // l10n: no (debug log)
+        )
+    }
+
+    /// A listed part with no usable target is missing even without a path.
+    mutating func noteBrokenReference(from source: String) {
+        noteUnreadPart(OfficePartPaths.relationshipsPath(ofPartAt: source), reason: OfficeRelationships.missingTarget)
+    }
 
     /// A report of `chapterCount` chapters, `blankChapterCount` of them
     /// blank, with `omissions` left out, the pictures and the contents list
@@ -103,9 +142,11 @@ package struct ExtractionReport: Equatable, Sendable {
     /// Whether everything the source holds was read: every chapter the
     /// reading order names, the pictures and the contents list of a damaged
     /// book, and, for a PDF, every page that needed OCR.
-    package var isComplete: Bool {
-        omissions.isEmpty && missingPictureCount == 0 && !lacksContentsList && (pdf?.isComplete ?? true)
-    }
+    package var isComplete: Bool { lacksOnlyNamedParts && omissions.isEmpty && (pdf?.isComplete ?? true) }
+
+    /// Whether nothing is missing but whole chapters and pages, which can be
+    /// looked for by name in another copy of the book.
+    package var lacksOnlyNamedParts: Bool { documentProblem == nil && missingPictureCount == 0 && !lacksContentsList }
 
     /// Whether a page keeps the text its book has, since text recognition did
     /// clearly worse on it this time (B56, B225).
@@ -120,6 +161,7 @@ package struct ExtractionReport: Equatable, Sendable {
     /// not run on (see `PDFExtractionDiagnostics.problem`).
     package var message: String {
         var sentences: [String] = []
+        if let documentProblem { sentences.append(documentProblem.message) }
         if !omissions.isEmpty {
             // Each chapter's problem is a parser's damage reason, in English.
             let problems = omissions.map(describe).joined(separator: "; ")
@@ -150,6 +192,7 @@ package struct ExtractionReport: Equatable, Sendable {
     /// is not complete (`MarkdownCacheService`).
     package var logMessage: String {
         var sentences: [String] = []
+        if let documentProblem { sentences.append(documentProblem.logMessage) }
         if !omissions.isEmpty {
             sentences.append("\(logSummary): \(omissions.map(describe).joined(separator: "; ")).") // l10n: no (debug log)
         }

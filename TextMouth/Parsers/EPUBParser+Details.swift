@@ -73,7 +73,7 @@ extension EPUBParser {
 
     /// The elements that refine one of `ids`, and those that refine them,
     /// without those that give one of `ids` itself one of `properties`.
-    private static func refiners(
+    static func refiners(
         of ids: [String], keeping properties: Set<String> = [], in index: XMLElementIndex
     ) -> Set<ElementPlace> {
         // EPUB 3.3, 5.3.6: only a `meta` and a `link` refine.
@@ -264,6 +264,49 @@ extension EPUBParser {
     }
 #endif
 
+    /// The package's unique identifier is independent of any additional
+    /// ISBNs. Keep the existing fallback for packages without this link.
+    static func packageIdentifier(in index: XMLElementIndex) -> XMLElement? {
+        guard let id = index.elements(named: "package").first?.attribute(forName: "unique-identifier")?.stringValue,
+              !id.isEmpty,
+              let own = index.elements(named: "identifier").first(where: { $0.attribute(forName: "id")?.stringValue == id }),
+              own.stringValue?.nonBlank != nil else { return nil }
+        return own
+    }
+
+    /// Read and edit exactly the same credits, including the narrator
+    /// elements used by books with recorded speech.
+    static func contributors(_ role: String, in index: XMLElementIndex, roles: [String: [String]]) -> [XMLElement] {
+        (index.elements(named: "creator") + index.elements(named: "contributor"))
+            .filter { hasRole(role, $0, refinedRoles: roles) && name(of: $0) != nil }
+    }
+
+    /// Media Overlay narrators have no role attribute or refinement.
+    static func mediaNarrators(in index: XMLElementIndex) -> [XMLElement] {
+        index.elements(named: "meta").filter { isBookProperty($0, "media:narrator") }
+    }
+
+    /// Keep a person once per role, including an unqualified contributor.
+    /// An unqualified creator, by contrast, belongs in the byline.
+    static func additionalCredits(in index: XMLElementIndex, roles: [String: [String]]) -> [(XMLElement, NamedDetails.Contributor)] {
+        var result: [(XMLElement, NamedDetails.Contributor)] = []
+        for kind in ["creator", "contributor"] {
+            for node in index.elements(named: kind) {
+                guard let name = name(of: node) else { continue }
+                // Keep a free-form role's spelling. The four roles with
+                // dedicated fields are recognized in either case.
+                var codes = self.roles(of: node, refinedRoles: roles, preservingCase: true).map {
+                    ["aut", "nrt", "trl", "edt"].contains($0.lowercased()) ? $0.lowercased() : $0
+                }
+                if codes.isEmpty, kind == "contributor" { codes.append("") }
+                for code in codes where code != "aut" && code != "nrt" {
+                    result.append((node, NamedDetails.Contributor(name, role: code)))
+                }
+            }
+        }
+        return result
+    }
+
     /// The series, the book's number there, the narrators and the authors
     /// named by the package (FR110, FR114, B390). Reuse the authors when
     /// the caller has already read them for the primary author field.
@@ -284,10 +327,6 @@ extension EPUBParser {
         func content(_ name: String) -> String? {
             metas.first { $0.attribute(forName: "name")?.stringValue == name }?.attribute(forName: "content")?.stringValue
         }
-        /// The meta elements that give the book itself `property`, as EPUB 3 writes one.
-        func properties(_ property: String) -> [XMLElement] {
-            metas.filter { isBookProperty($0, property) }
-        }
 
         let positions = refinements("group-position", in: index)
         let collections = seriesCollections(in: index).map {
@@ -298,14 +337,16 @@ extension EPUBParser {
             ?? collections.first { $0.type == nil } ?? collections.first
 
         let roles = refinements("role", in: index)
-        let narrators = (index.elements(named: "creator") + index.elements(named: "contributor"))
-            .filter { hasRole("nrt", $0, refinedRoles: roles) }.compactMap(name(of:))
+        let narrators = contributors("nrt", in: index, roles: roles).compactMap(name(of:))
         var details = NamedDetails(
             series: series?.name, number: series?.number,
-            narrators: narrators.isEmpty ? properties("media:narrator").compactMap(\.stringValue) : narrators
+            narrators: narrators.isEmpty ? mediaNarrators(in: index).compactMap(\.stringValue) : narrators
         )
         let names = authors ?? authorNames(in: index)
         if names.count > 1 { details.authors = names }
+        details.setContributors(additionalCredits(in: index, roles: roles).map(\.1))
+        details.subjects = NamedDetails.list(index.elements(named: "subject").compactMap(\.stringValue))
+        details.bookDescription = index.elements(named: "description").firstResult { NamedDetails.description($0.stringValue) }
         return details
     }
 }

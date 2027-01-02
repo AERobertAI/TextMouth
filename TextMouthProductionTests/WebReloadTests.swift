@@ -837,17 +837,21 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         return try Data(contentsOf: file)
     }
 
-    /// The bytes of a plain EPUB (no `dc:format` of eBraille) of one chapter.
-    private func plainEPUB() throws -> Data {
+    /// The bytes of a plain EPUB (no `dc:format` of eBraille) whose one
+    /// chapter reads `text`. It lists the chapters `missing` besides, and has
+    /// no file for them.
+    private func plainEPUB(reading text: String = "Tides rose twice on Tuesday.", lacking missing: [String] = []) throws -> Data {
+        let items = missing.map { "<item id=\"\($0)\" href=\"\($0).xhtml\" media-type=\"application/xhtml+xml\"/>" }.joined()
+        let order = missing.map { "<itemref idref=\"\($0)\"/>" }.joined()
         let package = """
             <?xml version="1.0" encoding="UTF-8"?>
             <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
             <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:5d1c2f0e-7a3b-4c11-9d5e-0a1b2c3d4e5f</dc:identifier>
             <dc:title>The Quay Almanac</dc:title><dc:language>en</dc:language></metadata>
-            <manifest><item id="c0" href="c0.xhtml" media-type="application/xhtml+xml"/></manifest>
-            <spine><itemref idref="c0"/></spine></package>
+            <manifest><item id="c0" href="c0.xhtml" media-type="application/xhtml+xml"/>\(items)</manifest>
+            <spine><itemref idref="c0"/>\(order)</spine></package>
             """
-        let chapter = "<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>x</title></head><body><p>Tides rose twice on Tuesday.</p></body></html>"
+        let chapter = "<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>x</title></head><body><p>\(text)</p></body></html>"
         let container = """
             <?xml version="1.0"?>
             <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -895,6 +899,55 @@ final class WebReloadTests: CloudMaintenanceTestCase {
 
         guard case .kept = outcome else { return XCTFail("the copy replaced the book: \(outcome)") }
         XCTAssertEqual(try current(book, in: model).format, .epub)
+    }
+
+    /// A publisher's EPUB that always lacks the same chapter is updated all the same, whether its book is closed or open in a
+    /// reader. A copy that lacks another chapter too is refused, and the book keeps its text (B515).
+    func testAnEPUBThatAlwaysLacksAChapterIsUpdated() async throws {
+        server.serve(
+            "/almanac.epub", epub(try plainEPUB(lacking: ["plates"])), epub(try plainEPUB(reading: "High water at nine.", lacking: ["plates"])),
+            epub(try plainEPUB(reading: "High water at ten.", lacking: ["plates"])),
+            epub(try plainEPUB(reading: "High water at noon.", lacking: ["plates", "notes"]))
+        )
+        let model = makeLibrary()
+        let book = try await addPage("/almanac.epub", to: model)
+        defer { model.unregisterOpenBook(book.id) }
+
+        for (words, isOpen) in [("High water at nine", false), ("High water at ten", true)] {
+            if isOpen { model.registerOpenBook(book.id) }
+            let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+            guard case .updated = outcome else { return XCTFail("\(words): \(outcome)") }
+            XCTAssertTrue(try cachedText(of: current(book, in: model)).contains(words))
+        }
+        for isOpen in [true, false] {
+            if !isOpen { model.unregisterOpenBook(book.id) }
+            let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+            guard case .kept(let reason) = outcome else { return XCTFail("a copy with less replaced the book: \(outcome)") }
+            XCTAssertTrue(reason.contains("notes.xhtml"), reason)
+            XCTAssertTrue(try cachedText(of: current(book, in: model)).contains("High water at ten"))
+        }
+    }
+
+    /// A scan can have a page that text recognition never reads. Its new copy may lack the words of that page too, but of no
+    /// other (B515).
+    func testAScanTakesANewCopyWithoutThePageItNeverHad() throws {
+        let scan = try makePackagedFile("Tide Tables", format: .pdf, fileExtension: "pdf") { try Data("a scan".utf8).write(to: $0) }
+        let text = zip(1..., ["High water at nine.", "", "Low water at three."])
+            .map { "\(MarkdownPageMarker(label: "", ordinal: $0).markdown)\n\n\($1)" }.joined(separator: "\n\n")
+        try text.write(to: MarkdownCacheService.cacheURL(for: scan), atomically: true, encoding: .utf8)
+        /// How a copy of `count` pages was read, of which recognition failed on `unread`.
+        func report(unread: [Int], of count: Int = 3) -> ExtractionReport {
+            ExtractionReport(pdf: PDFExtractionDiagnostics(pages: (1...count).map {
+                unread.contains($0)
+                    ? PDFPageDiagnosis(pageNumber: $0, source: .none, recognition: .couldNotRun("the picture could not be drawn"))
+                    : PDFPageDiagnosis(pageNumber: $0, source: .recognized, recognition: .recognizedText)
+            }))
+        }
+
+        XCTAssertNoThrow(try report(unread: [2]).requireCompleteForReload(of: scan))
+        XCTAssertThrowsError(try report(unread: [2, 3]).requireCompleteForReload(of: scan))
+        XCTAssertThrowsError(try report(unread: [2], of: 4).requireCompleteForReload(of: scan), "the pages are not the same")
+        XCTAssertThrowsError(try report(unread: [2]).requireCompleteForReload(), "there is no copy to compare with")
     }
 
     /// A braille book whose copy turns into a plain EPUB is another kind of file: it stays refused.

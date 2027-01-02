@@ -4,6 +4,12 @@ import TextMouthParsers
 
 // MARK: - The Look of a Word Processor's Document (FMT29)
 
+extension ExportBookDetails {
+    /// Word processors have just one Subject field. A comma can be
+    /// part of a subject, so separate entries with a semicolon.
+    var subjectLine: String? { named.subjects?.joined(separator: "; ").nonBlank }
+}
+
 /// The sizes and indents that the RTF, Word (.docx), and OpenDocument text
 /// writers share, so a book looks the same in all three.
 ///
@@ -49,6 +55,20 @@ package enum WordProcessorLook {
     package static func property(_ name: String, _ text: String?) -> String {
         guard let text, XMLEscaping.hasVisibleText(text) else { return "" }
         return "<\(name)>\(XMLEscaping.text(text))</\(name)>\n"
+    }
+
+    /// Both Word 97 and RTF expect a Windows LCID for the document
+    /// language. Try the most specific spelling, then language and region.
+    static func windowsLanguageID(for tag: String) -> UInt16? {
+        let maximal = Locale.Language(identifier: tag).maximalIdentifier
+        let parts = Locale.Language.Components(identifier: maximal)
+        let langRegion = [parts.languageCode?.identifier, parts.region?.identifier].compactMap { $0 }.joined(separator: "_")
+        for candidate in [maximal.replacingOccurrences(of: "-", with: "_"), langRegion] {
+            if let code = Locale.windowsLocaleCode(fromIdentifier: candidate), code >= 0x0400, code <= Int(UInt16.max) {
+                return UInt16(code)
+            }
+        }
+        return nil
     }
 
     /// The mark of the item `number` of `list`, as text.

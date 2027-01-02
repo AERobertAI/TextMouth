@@ -50,13 +50,14 @@ struct WebImportOrigin: Equatable, Sendable {
     var takesNarration = true
     /// A successful reading can have no title. Only an unread page needs a lookup.
     var page: WebPageText.Reading?
-    /// A reload has no batch alert in which to report a partial book.
-    /// Refuse such a replacement before its staged package is published.
-    var reloadingArchive = false
-    /// The checksum of the file that a reloaded book was made from. Its
-    /// archive changes with any of its books, and this one stays as it is,
-    /// an edit of its text included, while its own file is the same.
-    var heldChecksum: String?
+    /// True when the new copy replaces one that this device has. Whether it
+    /// is one file or a member of an archive, a partial or locked one is
+    /// then refused before its staged package is published.
+    var isReload = false
+    /// The book that a reload replaces. It stays as it is, edits included,
+    /// when both its file and its companions in an otherwise changed archive
+    /// are the same. What its own file lacks, the new copy may lack too (B515).
+    var heldBook: Book?
 
     /// On Add, remember which member came from this address. On Reload,
     /// refuse a collection that became one DAISY book or one audiobook
@@ -209,7 +210,7 @@ struct ImportedBook {
             // Translators: Notice after importing a folder (such as RTFD): folders are never deleted.
             return InterfaceText.line("importedBook.originalKeptNotice", "The original file was kept: it is a folder, and an import never deletes a folder.")
         }
-        // `notice` says which sound the book lacks.
+        // `notice` says what the book lacks: some sound, or chapters.
         if lacksSound, !isFromFolder {
             // Translators: Notice after audiobook import: original kept because some audio was unreadable. Keep "TextMouth".
             return InterfaceText.line("importedBook.originalKeptNotice.sound", "The original file was kept: TextMouth could not read all of it.")
@@ -352,18 +353,19 @@ struct ImportedFileMetadata {
     /// each braille book is read again once at launch, and no other format's
     /// book is (`readerVersion(for:)`). 1.2.0: as `detailsReaderVersion`, for
     /// an eBraille book. 1.3.0: keep all PEF and BARD creators (B390).
-    static let brailleReaderVersion = "1.3.0"
+    /// 1.4.0: additional Dublin Core fields in PEF and BARD books (FR133).
+    static let brailleReaderVersion = "1.4.0"
     /// The version of the reader of the formats that may name a series or a
-    /// narrator, which 1.1.0 reads (`details`; FR110, FR114).
-    static let detailsReaderVersion = "1.1.0"
-    /// EPUBs read before 1.2.0 kept only the first creator (B390).
-    static let epubReaderVersion = "1.2.0"
-    /// The DAISY text reader now keeps repeated creators (B390).
-    static let daisyReaderVersion = "1.2.0"
-    /// The version that keeps repeated names from a FictionBook (B390).
-    static let fictionBookReaderVersion = "1.2.0"
-    /// MOBI and KFX files may each name several authors separately.
-    static let kindleReaderVersion = "1.1.0"
+    /// narrator. Version 1.2.0 keeps each narrator separately (FR133).
+    static let detailsReaderVersion = "1.2.0"
+    /// Keep the names of individual narrators beside the old credit.
+    static let epubReaderVersion = "1.3.0"
+    /// DAISY names narrators, publication details and other people.
+    static let daisyReaderVersion = "1.3.0"
+    /// 1.3.0 adds translators, the annotation and subjects (FR133).
+    static let fictionBookReaderVersion = "1.3.0"
+    /// 1.2.0 keeps publication details, language and additional credits.
+    static let kindleReaderVersion = "1.2.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
@@ -402,9 +404,24 @@ struct ImportedFileMetadata {
     var details = NamedDetails()
     /// Everything an EPUB's package document says about the book.
     var epub: EPUBMetadata?
+    /// Other formats have no package document. Keep absence distinct
+    /// from a known empty field in a fully read EPUB.
+    var publication: BookPublication?
+    var publisher: String? { epub?.publisher ?? publication?.publisher.nonBlank }
+    var publicationDate: String? { epub?.publicationDate ?? publication?.publicationDate.nonBlank }
+    var isbn: String? { epub?.isbn ?? publication?.isbn.nonBlank }
     /// Caption books can name a language without any EPUB metadata.
     var captionLanguage: String? = nil
-    var language: String? { captionLanguage ?? epub?.language }
+    var language: String? { captionLanguage ?? epub?.language ?? publication?.language.nonBlank }
+
+    /// The common publication fields from a Dublin Core head.
+    mutating func takePublication(_ fields: DublinCoreDetails) {
+        // Keep a producer's spelling when it is a name in words. Turn a
+        // tag into the form the editor and exports use, including absent "und".
+        publication = BookPublication(publisher: fields.publisher, publicationDate: fields.date,
+                                      language: BookPublication.tag(fields.language) ?? fields.language, isbn: fields.isbn)
+    }
+
     /// Audio tags, for an audio file.
     var audioAlbum: String?
     var audioGenre: String?
@@ -461,6 +478,15 @@ struct ImportedFileMetadata {
             metadata.details = details
         }
 
+        /// MOBI and KFX present the same metadata to the library.
+        func adoptKindle(_ named: MOBIBook.Metadata) {
+            adopt(title: named.title, author: named.author, details: named.details)
+            metadata.publication = BookPublication(
+                publisher: named.publisher ?? "", publicationDate: named.publicationDate ?? "",
+                language: named.language ?? "", isbn: named.isbn ?? ""
+            )
+        }
+
         switch format {
         case .epub:
             if let epub = try ImportCancellation.attempt({ try EPUBParser.readMetadata(url: url) }) {
@@ -509,7 +535,8 @@ struct ImportedFileMetadata {
             case .pef:
                 let named = BrailleFileReader.pefCredits(of: url)
                 adopt(title: named.title ?? "", author: named.authors.first ?? "",
-                      details: NamedDetails(authors: named.authors))
+                      details: named.publication.details(authors: named.authors))
+                metadata.takePublication(named.publication)
             case .brf:
                 // The reading a caller gave, else the import's own decision,
                 // made only when none was given (it reads the whole file).
@@ -535,7 +562,7 @@ struct ImportedFileMetadata {
             // that is protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try MOBIParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author, details: named.details)
+                adoptKindle(named)
             }
         case .kfx:
             // Title and author from the book's metadata fragment (FMT52).
@@ -543,7 +570,7 @@ struct ImportedFileMetadata {
             // protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author, details: named.details)
+                adoptKindle(named)
             }
         case .email:
             // A single message names its book. A mailbox keeps its filename.
@@ -582,8 +609,8 @@ struct ImportedFileMetadata {
             if let daisy = try ImportCancellation.attempt({
                 try DAISYParser.readMetadata(in: daisyProvider ?? DAISYParser.makeFileProvider(from: url))
             }) {
-                adopt(title: daisy.title, author: daisy.author,
-                      details: NamedDetails(narrators: daisy.narrators, authors: daisy.authors))
+                adopt(title: daisy.title, author: daisy.author, details: daisy.details)
+                metadata.takePublication(daisy.publication)
             }
         case .audio:
             let tags = audioTags(of: url)
@@ -1784,6 +1811,10 @@ enum FileImportService {
             let pageFileNotice = format == .mobi
                 ? KindlePageFile.keepCompanion(of: sourceURL, besideCopy: stagedFile, chosen: pageFile)
                 : pageFile.map { KindlePageFileWording.leftOut(fileName: $0.lastPathComponent) }
+            if web?.isReload == true, let pageFileNotice { throw LibraryEditFailure(message: pageFileNotice) }
+            // A companion refused on Add is not one the library holds.
+            var webSource = web?.source
+            if pageFileNotice != nil { webSource?.companionDigests = nil }
 
             // A braille book's table, read from the setting once, so the
             // version recorded with it is that table's (review R2).
@@ -1805,9 +1836,9 @@ enum FileImportService {
                 audioAlbum: metadata.audioAlbum,
                 audioGenre: metadata.audioGenre,
                 audioYear: metadata.audioYear,
-                epubPublisher: metadata.epub?.publisher,
-                epubPublicationDate: metadata.epub?.publicationDate,
-                epubISBN: metadata.epub?.isbn,
+                epubPublisher: metadata.publisher,
+                epubPublicationDate: metadata.publicationDate,
+                epubISBN: metadata.isbn,
                 epubLanguage: metadata.language,
                 epubIdentifier: metadata.epub?.identifier,
                 epubVersion: metadata.epub?.epubVersion,
@@ -1844,14 +1875,14 @@ enum FileImportService {
                 // And a document is read with its headers and footers, or its
                 // comments, when their switches are (DR15, DR16).
                 marginReading: DocumentPreferences.marginReading(ofNew: format, in: TextMouthRuntime.current.preferences),
-                webSource: web?.source
+                webSource: webSource
             )
             // A book whose file has a password is added locked: nothing of it
             // is read, so no copy of its text or headings is written
             // (FR41). The person is asked for the password afterwards, and
             // may leave it locked (Import Locked).
             if let scheme = ProtectionDetector.scheme(ofFileAt: stagedFile, format: format) {
-                if web?.reloadingArchive == true { throw BookLockedError() }
+                if web?.isReload == true { throw BookLockedError() }
                 // An unlocked copy contains only the counted entries. Check
                 // here, since a locked import skips the book's ordinary reader
                 // and an older copy must still open as far as it goes.
@@ -1872,7 +1903,7 @@ enum FileImportService {
             var imported = try publishReadableBook(
                 staged, from: staging, run: &run, refusingBlankText: true, adoptingDocumentNames: true,
                 guessingEncoding: true, adoptingTableCommas: true, pairingTranscripts: format.isAudio ? .besideFile(sourceURL) : nil,
-                refusingIncomplete: web?.reloadingArchive == true
+                web: web
             )
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
@@ -2780,7 +2811,7 @@ enum FileImportService {
         guessingEncoding: Bool = false,
         adoptingTableCommas: Bool = false,
         pairingTranscripts pairing: TranscriptPairing? = nil,
-        refusingIncomplete: Bool = false,
+        web: WebImportOrigin? = nil,
         attachingTranscript: (Book, BookContentIndex) throws -> Void = { _, _ in },
         publish: (ImportStaging) throws -> Void = { try $0.publish() }
     ) throws -> ImportedBook {
@@ -2803,11 +2834,14 @@ enum FileImportService {
         if staged.format.stopsAtCancelWhileReadingText { try ImportCancellation.throwIfCancelled() }
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
-        let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
-        // A partial Add has a warning. A web archive's reload must keep
+        let transcriptNotice = pairing.flatMap {
+            TranscriptPairing.attach($0, to: staged, index: content.index, toleratingAlternates: web?.isReload == true)
+        }
+        if transcriptNotice != nil { staged.webSource?.companionDigests = nil }
+        // A partial Add has a warning. A web reload must keep
         // the existing book instead of silently dropping words or tracks.
-        if refusingIncomplete {
-            if !content.report.isComplete { throw LibraryEditFailure(message: content.report.message) }
+        if let web, web.isReload {
+            try content.report.requireCompleteForReload(of: web.heldBook)
             if let transcriptNotice { throw LibraryEditFailure(message: transcriptNotice) }
             if run.lacksSound {
                 if let notice = run.audioNotice { throw LibraryEditFailure(message: notice) }
@@ -3230,20 +3264,15 @@ enum FileImportService {
             // A reload imports just the requested book, never a namesake,
             // a package with its own ID and notes, or a whole second batch.
             // Compare only with paths found by the ordinary, bounded search.
-            if let wanted = web?.source.archiveMember {
+            if let web, let wanted = web.source.archiveMember {
                 let matches = candidates.books.filter { candidates.member($0, in: root) == wanted }
                 guard matches.count == 1, let file = matches.first, !isTMBPackageFolder(file) else {
                     throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook)
                 }
                 if isCancelled() { throw ImportCancelled() }
                 let checksum = try? importHash(of: file)
-                // A DAISY or BARD package is known by its files' names and
-                // sizes, so there only a file's own bytes say it is the same.
-                if let checksum, checksum == web?.heldChecksum,
-                   checksum == (try? contentChecksum(of: file, format: BookFormat.detect(from: file))) {
-                    throw UnchangedArchiveBook()
-                }
-                let copy = try importFileWithReport(from: file, checksum: checksum, toFolder: folderPath, web: web)
+                let origin = try ArchiveCompanions.origin(for: file, web: web, checksum: checksum)
+                let copy = try importFileWithReport(from: file, checksum: checksum, toFolder: folderPath, web: origin)
                 return ZipImportResult(books: [copy.book], failures: [])
             }
             let imported = importSupportedFiles(
@@ -3257,9 +3286,10 @@ enum FileImportService {
                 progress: progress,
                 isCancelled: isCancelled,
                 importer: { file, folder, hash, observer in
-                    try importFileWithReport(
+                    let origin = try web?.inArchive(at: candidates.member(file, in: root))
+                    return try importFileWithReport(
                         from: file, checksum: hash, toFolder: folder, observer: observer,
-                        web: web?.inArchive(at: candidates.member(file, in: root))
+                        web: origin.map { try ArchiveCompanions.origin(for: file, web: $0, checksum: hash) }
                     )
                 }
             )
@@ -4101,6 +4131,15 @@ enum FileImportService {
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()
+            // The recording goes without the sections of a SMIL file that the
+            // book lacks. Add says so, and a reload keeps the earlier copy (B514).
+            var recording = ExtractionReport()
+            for file in conversion.missingFiles {
+                let problem = DAISYParserError.malformedXML(file: file, reason: PackageDamage.missingFile)
+                DAISYParser.logIncompleteContent(problem)
+                recording.noteDocumentProblem(problem)
+            }
+            if web?.isReload == true { try recording.requireCompleteForReload() }
             try run.checkSources()
             let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
             let manifestURL = audioDirectory.appendingPathComponent(AudioManifest.fileName)
@@ -4108,9 +4147,7 @@ enum FileImportService {
 
             var staged = stagedAudioBook(
                 id: bookID,
-                title: metadata.title,
-                author: metadata.author,
-                details: metadata.details,
+                metadata: metadata,
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,
@@ -4131,7 +4168,7 @@ enum FileImportService {
             )
             var importedTimedText = false
             var imported = try finishingImport(afterNaming: chapterNaming) {
-                try publishReadableBook(staged, from: staging, run: &run, refusingIncomplete: web?.reloadingArchive == true, attachingTranscript: { book, index in
+                try publishReadableBook(staged, from: staging, run: &run, web: web, attachingTranscript: { book, index in
                     // A damaged optional transcript must not cost the listener
                     // an otherwise playable audio book. Cancel still wins.
                     importedTimedText = try ImportCancellation.attempt {
@@ -4149,6 +4186,7 @@ enum FileImportService {
                 imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
                 imported.archiveLeftovers = leftovers
             }
+            if !recording.isComplete { imported.report = recording }
             imported.chapterNaming = chapterNaming
             imported.isFromWeb = web != nil
             return imported
@@ -4493,7 +4531,7 @@ enum FileImportService {
             if !omitted.isEmpty {
                 // Keep the old book on Reload. Name the omissions even if no track is left.
                 let notice = SentenceWording.joined([ArchiveStandInWording.unusableName, ArchiveLeftoversWording.notImported(omitted)])
-                guard web?.reloadingArchive != true, files.contains(where: { formatByName(of: $0) == .audio }) else {
+                guard web?.isReload != true, files.contains(where: { formatByName(of: $0) == .audio }) else {
                     throw LibraryEditFailure(message: notice)
                 }
                 run.audioNotice = notice
@@ -4528,10 +4566,19 @@ enum FileImportService {
         named name: String, files: [String], in directory: URL
     ) throws -> ArchiveLeftovers {
         let list = try arrangeByTrackList(among: files, in: directory)
-        let others = booksLeftOut(besideDAISYBook: nil, in: files, under: directory) { path in
+        var others = booksLeftOut(besideDAISYBook: nil, in: files, under: directory) { path in
             if path == list { return true }
             guard let format = formatByName(of: path) else { return false }
             return format == .audio || format.captionFormat != nil
+        }
+        // A hybrid plays without its corrections. Account for each one
+        // before conversion removes its source, even if its owner is unclear.
+        if let ending = OwnAudioFormat.wavPack.companionExtension,
+           files.contains(where: { ($0 as NSString).pathExtension.lowercased() == ending }) {
+            let items = files.map { directory.appendingPathComponent($0, isDirectory: false) }
+            let remaining = OwnAudioConverter.droppingCorrectionsChosenWithTheirAudio(items)
+            others += remaining.filter { $0.pathExtension.lowercased() == ending }.map(\.lastPathComponent)
+            others.sortStably { $0.localizedStandardCompare($1) == .orderedAscending }
         }
         return ArchiveLeftovers(archiveName: name, isOfDAISYBook: false, trackList: list, otherBooks: others)
     }
@@ -4616,9 +4663,7 @@ enum FileImportService {
             let tagged = ImportedFileMetadata.details(ofTracksIn: audioDirectory, scan: .importing)
             let staged = stagedAudioBook(
                 id: bookID,
-                title: title,
-                author: author,
-                details: manifestGiven?.details(over: tagged) ?? tagged,
+                metadata: ImportedFileMetadata(title: title, author: author, details: manifestGiven?.details(over: tagged) ?? tagged),
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,
@@ -4630,7 +4675,7 @@ enum FileImportService {
                 transcriptFolder, reportUnmatched: transcriptFolder == audioDirectory || transcriptFolder == source
             )
             var imported = try publishReadableBook(
-                staged, from: staging, run: &run, pairingTranscripts: pairing, refusingIncomplete: web?.reloadingArchive == true
+                staged, from: staging, run: &run, pairingTranscripts: pairing, web: web
             )
             imported.isFromWeb = web != nil
             if let leftovers {
@@ -4651,11 +4696,10 @@ enum FileImportService {
 
     /// The book an audio archive becomes: one audio book whose file path is
     /// its folder of tracks inside the staged package, imported from `source`.
+    /// A DAISY or EPUB recording keeps the publication details too.
     static func stagedAudioBook(
         id: UUID,
-        title: String,
-        author: String,
-        details: NamedDetails,
+        metadata: ImportedFileMetadata,
         audioDirectory: URL,
         md5Hash: String,
         folderPath: String,
@@ -4666,8 +4710,8 @@ enum FileImportService {
     ) -> Book {
         Book(
             id: id,
-            title: title,
-            author: author,
+            title: metadata.title,
+            author: metadata.author,
             format: .audio,
             filePath: audioDirectory.path,
             md5Hash: md5Hash,
@@ -4675,7 +4719,11 @@ enum FileImportService {
             dateAdded: dateAdded,
             tmbDirectoryName: staging.name,
             sourceFilePath: web == nil ? source.path : nil,
-            details: BookDetails(details),
+            epubPublisher: metadata.publisher,
+            epubPublicationDate: metadata.publicationDate,
+            epubISBN: metadata.isbn,
+            epubLanguage: metadata.language,
+            details: BookDetails(metadata.details),
             webSource: web?.source
         )
     }
@@ -5787,11 +5835,18 @@ enum FileImportService {
                     folderPathFixes[orphan.book.id] = orphan.book
                 }
             }
+            var followed: [String: Set<String>] = [:]
             for (row, candidate) in moved where isAstray(library.books[row]) {
                 let book = candidate.book
                 let package = packagePlace(of: book, in: libraryDir)
                 guard recordWrittenTime(inPackageAt: package) == candidate.written,
                       candidate.written != .min else { continue }
+                // The folder may have gone along (B381). TextMouth leaves an empty one where it was, and writes the new place
+                // in the records. In the Finder, books can also be moved out of a folder that stays.
+                let listed = library.books[row]
+                if !candidate.needsFix || access.isGone(packagePlace(of: listed, in: libraryDir).deletingLastPathComponent()) {
+                    followed[listed.folderPath, default: []].insert(book.folderPath)
+                }
                 library.books[row].fileLocation = book.fileLocation
                 adopted += 1
                 if candidate.needsFix { folderPathFixes[book.id] = book }
@@ -5800,6 +5855,7 @@ enum FileImportService {
                     "PACKAGE_FOLLOWED: \(book.tmbDirectoryName): its row named a place it had been moved from"
                 )
             }
+            library.followBooks(followed)
             // Another Mac may have saved a place or notes during the walk.
             // Amend only the folder of the current record in this library.
             for book in folderPathFixes.values {
@@ -6019,6 +6075,61 @@ enum FileImportService {
             }
         }
         return added
+    }
+
+    /// Lists the folders Add Feed made after the last save (B381), under the IDs in the records.
+    /// A repair may already have given one a temporary ID in `adopted`. Only paths found by the
+    /// library scan qualify. Never use a path from a feed record to reach the disk.
+    static func adoptFolders(
+        madeFor records: [FeedRecord], library: inout Library, adopted: Set<UUID> = [],
+        libraryDirectory: URL = TextMouthPaths.libraryDir
+    ) -> Int {
+        guard !records.isEmpty else { return 0 }
+        var onDisk = library
+        adoptLibraryFolders(library: &onDisk, libraryDirectory: libraryDirectory)
+        var listed = Set(library.folders.map(\.id))
+        let scanned = onDisk.folders.dropFirst(library.folders.count)
+        var unlisted = scanned.dictionaryKeepingFirst { ($0.fullPath, $0) }
+        let byName = scanned.grouped(by: \.name)
+        var temporary = library.folders.indices.filter { adopted.contains(library.folders[$0].id) }
+            .dictionaryKeepingFirst { (library.folders[$0].fullPath, $0) }
+        var found = 0
+        for record in records.sortedStably(by: { $0.feed.subscribedDate < $1.feed.subscribedDate }) {
+            let feed = record.feed
+            guard !listed.contains(feed.folderID) else { continue }
+            let path: String
+            if let made = record.createdFolder {
+                guard made.id == feed.folderID else { continue }
+                path = made.path
+            } else {
+                // Earlier records have only the name. Never choose between two groups with that name.
+                let names = FeedFolderNaming.candidates(for: FeedFolderNaming.baseName(for: feed.title))
+                guard let matches = names.firstResult({ name in
+                    let same = byName[name]?.filter { unlisted[$0.fullPath] != nil } ?? []
+                    return same.isEmpty ? nil : same
+                }), matches.count == 1, let match = matches.first else { continue }
+                path = match.fullPath
+            }
+            if let index = temporary.removeValue(forKey: path) {
+                library.folders[index] = library.folders[index].withID(feed.folderID)
+            } else {
+                guard let folder = unlisted.removeValue(forKey: path) else { continue }
+                // Include each missing ancestor once, parents first.
+                var parents: [BookFolder] = []
+                while let parent = unlisted.removeValue(forKey: parents.last?.parentPath ?? folder.parentPath) {
+                    parents.append(parent)
+                }
+                // A parent can itself belong to a feed read later.
+                for parent in parents.reversed() {
+                    temporary[parent.fullPath] = library.folders.count
+                    library.folders.append(parent)
+                }
+                library.folders.append(folder.withID(feed.folderID))
+            }
+            listed.insert(feed.folderID)
+            found += 1
+        }
+        return found
     }
 
     /// Relative paths of the folder directories under `libraryDirectory`:

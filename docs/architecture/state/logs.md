@@ -91,7 +91,7 @@ The diagnostic logs.
 - `SYNC_RUN` counts keys from a later version by kind and file (see [Reading a sync run in the log](../../developer/testing-sync.md#reading-a-sync-run-in-the-log)).
 
 ### Log tags: transcripts, recordings, and audio editing
-<!-- id: log-tags-transcripts-recordings-audio; keys: TRANSCRIPT_FILE, TRANSCRIPTION_STARTED, RECORDING_STARTED, AUDIO_EDITS_SAVED, AUDIO_EDITOR, AUDIO_CONVERTED_SHORT, RECORDING_ENCODED_SHORT, AUDIO_EDITS_LEFT_UNFINISHED; src: TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Services/AudioEditing/AudioOriginalSweep.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Services/RecordingEncoder.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
+<!-- id: log-tags-transcripts-recordings-audio; keys: TRANSCRIPT_FILE, TRANSCRIPTION_STARTED, RECORDING_STARTED, AUDIO_EDITS_SAVED, AUDIO_EDITOR, AUDIO_CONVERTED_SHORT, RECORDING_ENCODED_SHORT, AUDIO_EDITS_LEFT_UNFINISHED; src: TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Services/AudioEditing/AudioOriginalSweep.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Services/RecordingEncoder.swift, TextMouth/Services/RecordingTake.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
 
 - Transcripts:
   - TRANSCRIPT_FILE, for a transcript.json that can't be used, preserved beside itself;
@@ -106,6 +106,7 @@ The diagnostic logs.
 - Recordings:
   - RECORDING_STARTED, RECORDING_START_FAILED, RECORDING_STOPPED, RECORDING_STOP_FAILED, RECORDING_INTERRUPTED, RECORDING_CAPTURE_FAILED, and RECORDING_FORMAT_FALLBACK, for a take starting, stopping, or ending on its own, and a capture in the microphone's own format;
   - RECORDING_SAVED, for a take saved as a book, and RECORDING_ENCODED_SHORT, when an encoded recording came out shorter than its take;
+  - RECORDING_MARKERS_NOT_KEPT, when the recorder cannot write or repair the list beside the take, and RECORDING_CHAPTERS_NOT_WRITTEN, when adding chapters to the audiobook throws an error,
   - RECORDING_TAKES_RECOVERED, for the takes left in the Recordings folder that launch found;
   - and RECORDING_WINDOW_REFUSED, for a Record window asked for before there was a library to save into.
 - Audio editing:

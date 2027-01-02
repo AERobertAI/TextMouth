@@ -9,7 +9,12 @@ What BraillePageAnalyzer finds in a braille file's rows; how the file is read be
 
 BraillePageAnalyzer.structure(of:), pure and bounded, finds the blocks.
 A BRL is unformatted: each row that is not blank is a paragraph.
-Otherwise it takes the line width from a PEF's cols, else from the pages' last rows that end in a page number, when one page in ten has them, else from the longest line, which leaves out the longest lines of up to one page in twenty (`longestLine(ofPages:)`), or the centered headings.
+For a BRF or PEF, `leftMargins()` measures the two sides of the sheets separately.
+Blank cells before the leftmost rows count as a margin when most of those rows continue a full line.
+If the other side starts in cell 1, this must happen on at least three pages to rule out a long quotation.
+With no margin a PEF gives the line width in `cols`.
+Otherwise a page number on the final row gives the width when one page in ten has one.
+Failing that, the analyzer uses the longest line, leaving out the longest lines of up to one page in twenty (`longestLine(ofPages:)`), or the centered headings.
 A PEF's cols is the page's width, so three page numbers or more in another column count before it (`minNumbersOfColumn`).
 It takes each page's braille page number, print page number, and print-page change lines out of its rows (BraillePageNumbers, with where the page begins: its first block, and the cell of that block's braille its first row begins at, firstCellOffset, PG12).
 BraillePageNumbers.braillePageLabel reads the braille page number as print through BraillePageAnalyzer.printLabel(of:), cell by cell, and falls back to the number the page's place implies (see Braille page numbers and print page numbers, below).

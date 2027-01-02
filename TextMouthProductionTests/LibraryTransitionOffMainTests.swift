@@ -460,10 +460,11 @@ final class LibraryTransitionOffMainTests: XCTestCase {
     /// A folder edit cut off once its packages had moved and before the index
     /// was saved, by a crash or by iOS ending the app, loses no book: the
     /// next launch finds each one in the folder its package is in now, lists
-    /// that folder, and gives it to a record the edit had yet to rewrite.
+    /// that folder, and gives it to a record the edit had yet to rewrite. It
+    /// is the folder it was, not a second one (B381).
     @MainActor
     func testALaunchFindsTheBooksOfAMoveThatWasCutOff() throws {
-        let (model, _) = try makeShelf(bookCount: 2)
+        let (model, folder) = try makeShelf(bookCount: 2)
         let saved = model.library
         let destination = uniqueFolder("Cut Off")
         try TextMouthPaths.ensureLibrarySubfolder(destination)
@@ -485,7 +486,47 @@ final class LibraryTransitionOffMainTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: row.filePath), book.title)
             XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).metadata.folderPath, destination, book.title)
         }
-        XCTAssertTrue(relaunched.library.folders.contains { $0.fullPath == destination }, "the books' folder isn't listed")
+        XCTAssertEqual(relaunched.library.folders.map(\.fullPath), [destination])
+        XCTAssertEqual(relaunched.library.folders.map(\.id), [folder.id])
+    }
+
+    /// A folder renamed while library.json couldn't be saved is listed once at the next launch, under its new name, and a
+    /// sync has nothing to send but that name: a move of every book would bring back one deleted on another device. In the
+    /// Finder a folder can be renamed too, but books moved out of one that stays leave it as it is (B381).
+    @MainActor
+    func testAFolderRenamedBeforeAQuitIsListedOnce() async throws {
+        let (model, folder) = try makeShelf(bookCount: 2)
+        let renamed = uniqueFolder("Renamed"), inFinder = uniqueFolder("In Finder"), another = uniqueFolder("Another")
+        /// What the next launch makes of `library`, whose index stayed as it is.
+        func launch(_ library: Library) -> Library {
+            var library = library
+            FileImportService.adoptOrphanedTMBPackages(library: &library)
+            FileImportService.adoptLibraryFolders(library: &library, includingFoldersOnDisk: false)
+            return library
+        }
+        let saved = model.library
+        let outcome = await model.renameFolderReturningOutcome(folder, to: renamed)
+        XCTAssertEqual(outcome, .success(nil))
+        LibraryPersistenceService._discardPendingIndexSaveForTesting()
+        let next = launch(saved)
+        XCTAssertEqual(next.folders, model.library.folders)
+        XCTAssertEqual(next.books.map(\.folderPath), [renamed, renamed])
+        let changes = SyncMerge.changes(from: .of(saved, contents: [:]), to: .of(next, contents: [:]), atLaunch: true)
+        XCTAssertEqual(Set(changes.keys), [.folder(folder.id, .name)])
+
+        let place = { (name: String) in TextMouthPaths.libraryDir.appendingPathComponent(name, isDirectory: true) }
+        try FileManager.default.moveItem(at: place(renamed), to: place(inFinder))
+        let followed = launch(next)
+        XCTAssertEqual(followed.folders.map(\.fullPath), [inFinder])
+        XCTAssertEqual(followed.folders.map(\.id), [folder.id])
+
+        try TextMouthPaths.ensureLibrarySubfolder(another)
+        for book in followed.books {
+            try FileManager.default.moveItem(at: book.tmbDirectory, to: place(another).appendingPathComponent(book.tmbDirectoryName))
+        }
+        let apart = launch(followed)
+        XCTAssertEqual(apart.folders.map(\.fullPath), [inFinder, another])
+        XCTAssertEqual(apart.folders.first?.id, folder.id)
     }
 
     /// A checkpoint can be ahead of the index when another Mac moves

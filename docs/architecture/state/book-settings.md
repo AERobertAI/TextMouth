@@ -13,12 +13,16 @@ One sheet holds everything about a book on both apps, from the Library and over 
   It reads everything again after each change of the library, the settings, or the reader, and publishes its `Shown` only when that differs, since a playing reader publishes about once a second (PERF30).
   It holds the book's one `BookInfoRereadModel` and `TranscriptBookInfoModel`, so a row that is scrolled away keeps its work.
 - `BookSettingsSheet` is the frame, the rows, and VoiceOver's landing on the voice or the audio speed; `BookSettingsRows.swift` has the rows about the file.
-  Over a reader it is `ReaderBookSettingsSheet`, which doesn't observe the reader.
+  Over a Mac reader it is `ReaderBookSettingsSheet`, which doesn't observe the reader.
+  On the iPhone, [Book Actions](../platforms-phone-reader.md#book-actions-the-timer-control-and-the-skips) keeps the chosen book even if its reader closed.
   On the Mac VoiceOver said the voice, or an audiobook's speed, once and whole in 45 of 45 openings from the reader, and was on the button again after Edit Details… in 11 of 11 (`book-settings-focus-2`).
 - A reader's own copy of its book never hears that the book was opened, so the model takes that date from the library's row.
 - Edit Details… opens `BookDetailsEditor` on the Mac and `PhoneBookDetailsEditor` on the iPhone, the only part that waits for a Save ([Hand edits](package-records.md#hand-edits)).
   Each keeps the fields it opened with: a reader can read an EPUB's own details later, and other fields would drop what was typed.
   Neither writes an EPUB that is only in the cloud, which a reader can show from its text cache (`LibraryBookInfo.writeRefusal`).
+  Both draw `BookDetailsFields`, and `BookNameFields` for each list of names, whose rows keep an identity of their own, so a field's last keystroke follows a name that moved.
+  A button of a row is dimmed where it can't act and never goes: VoiceOver stays on the button it pressed, and another would come under the next press.
+- Once a book is protected, the sheet shows only the title and the author of its row, even where the plain file was read before.
 - While the book is read again, or reloaded on the Mac, Done, Escape, and the swipe down do nothing.
   On the iPhone a reload lets the sheet close: a row scrolled away could no longer say that its work is over.
 - Tests: `BookSettingsLayoutTests` and `BookSettingsModelTests` in both bundles, `BookSettingsSheetTests` and `SheetEscapeTests` hosted on the Mac, and `BookSettingsUITests`.

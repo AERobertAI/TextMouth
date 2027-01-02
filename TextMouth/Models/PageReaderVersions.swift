@@ -32,7 +32,7 @@ enum PageReaderVersions {
     /// theirs later, each with a case of its own and its own version, which
     /// reads again only its own books (V07).
     ///
-    /// EPUB is at "1.0.8", and HTML at "1.0.9" (below). At "1.0.1" the HTML converter they
+    /// EPUB is at "1.0.8", and HTML at "1.0.10" (below). At "1.0.1" the HTML converter they
     /// share stopped leaving a page-break element's number in the label of a
     /// heading that holds one ("Part 9Two" is "Part Two"), which changed the
     /// reading text of the books that have such a heading and of no others.
@@ -67,7 +67,9 @@ enum PageReaderVersions {
     /// is read again (`mayJoinLines(_:)`). At EPUB's "1.0.8" a picture in the
     /// reading order is read by the text its package names for it, which was
     /// left out without a word (B442). Nothing in the stored text tells, but the
-    /// package does (`alternativeReader`, B482).
+    /// package does (B482). It also leaves out ruby's notes and the words in
+    /// place of a film, a recording or a script (FU146), as do HTML's "1.0.10",
+    /// MOBI's "1.1.7" and DAISY's "1.0.7" (`quietReaders`, FU148).
     ///
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
@@ -100,10 +102,8 @@ enum PageReaderVersions {
     /// version to raise.
     static func current(for format: BookFormat) -> String? {
         switch format {
-        case .epub:
-            return alternativeReader.now
-        case .html:
-            return equationReaders[format]?.now
+        case .epub, .html:
+            return quietReaders[format]?.now
         case .pdf:
             // Every PDF imported was stamped "1.0.0" until text recognition
             // gained the lines whose letters touch, small print, and other
@@ -145,7 +145,7 @@ enum PageReaderVersions {
             // a heading together that the recording points at one by one
             // (B373). A stored space can be the printer's or the author's,
             // so compare candidates before replacing any text.
-            return equationReaders[format]?.now
+            return quietReaders[format]?.now
         case .docx:
             // The DOCX reader follows the policy every document reader of
             // TextMouth follows: hidden text (w:vanish) is not read, a
@@ -173,7 +173,8 @@ enum PageReaderVersions {
             // is written only where it changed.
             // As in Word 97, WordML, rich text, OpenDocument and slides,
             // the next patch removes Office's localized picture notes (FU118).
-            return equationReaders[format]?.now
+            // After equations, follow Word's own names for its parts (B459).
+            return wordPartsReader.now
         case .rtfd:
             // A rich text package is read as rich text is (below), and from
             // "1.4.0" its attachments too: a picture as a picture, and any
@@ -226,8 +227,10 @@ enum PageReaderVersions {
             // once. At "1.2.0" a picture's description is marked as one, so
             // that the Pictures setting applies to it (B257), and a picture
             // without one says so (FR62), so every such book is read again once
-            // more. "1.3.0" is for what rich text's "1.4.0" is.
-            return equationReaders[format]?.now
+            // more. "1.3.0" is for what rich text's "1.4.0" is. At "1.3.3" the
+            // hidden rows and columns of a table are left out (B506), so only a
+            // document with one is read again.
+            return hiddenCellReaders[format]?.now
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At
@@ -342,9 +345,15 @@ enum PageReaderVersions {
             // whose lines end before its page does keeps its page numbers
             // out of the text; in contracted UEB a mark before a note's
             // sign, a bracket or a number is no letters, "home,*", and in
-            // uncontracted UEB a quotation can begin after a dash. A stored
-            // text tells all but the second by itself.
-            return "1.6.1"
+            // uncontracted UEB a quotation can begin after a dash. 1.6.1
+            // shipped in 0.6.21. At "1.6.2" the paper's left margin is no
+            // indent, which made a paragraph of each row; a mark before any
+            // other sign is no letters, nor one in contracted American and
+            // British braille, where "Omaha." was "Omahadd"; and six-dot
+            // Italian reads "così" and "disse" as written. A stored text
+            // tells all of these by itself but a PEF's page numbers and
+            // the Italian words.
+            return "1.6.2"
         case .markdown:
             // The first stamp distinguishes saved places that counted
             // footnote marks. Only the reading of content.md changes (FMT66).
@@ -407,7 +416,7 @@ enum PageReaderVersions {
             // without a description says so (FR62). Since "1.1.2" a book without
             // a page file, and without tables read with commas, is asked by its
             // text whether it reads otherwise (`changeToldByText(of:)`).
-            return equationReaders[format]?.now
+            return quietReaders[format]?.now
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
             // list; one named APPROXIMATE_PAGE_LIST is a machine's guess and
@@ -466,7 +475,9 @@ enum PageReaderVersions {
             // digits or more, which was read as an exponent, and a decimal of
             // more than ten have every digit (FU16).
             // At 1.1.1 the shared writer uses Arabic and Persian digits too (FU127).
-            return "1.1.1"
+            // At 1.1.2 the OpenDocument reader skips hidden groups (B456).
+            // Only a sheet with such a group needs its cells read again.
+            return hiddenCellReaders[format]?.now
         default:
             return nil
         }
@@ -481,9 +492,21 @@ enum PageReaderVersions {
         .kfx: ("1.0.0", "1.0.1"), .mobi: ("1.1.5", "1.1.6"),
     ]
 
-    /// EPUB's page reader since it reads a picture's text alternative (B482).
-    /// Once only, look in the package: a book without one takes the new stamp.
-    private static let alternativeReader = (before: "1.0.7", now: "1.0.8")
+    /// Only the source can say whether text came from a differently named
+    /// part in Word, or from a hidden row or column in OpenDocument: one in a
+    /// hidden group of a spreadsheet (B456), any in a text document (B506).
+    private static let wordPartsReader = (before: "1.6.2", now: "1.6.3")
+    private static let hiddenCellReaders: [BookFormat: (before: String, now: String)] = [
+        .spreadsheet: ("1.1.1", "1.1.2"), .odt: ("1.3.2", "1.3.3"),
+    ]
+
+    /// The page readers since they leave out ruby's notes and the words in
+    /// place of a film, a recording or a script (FU148). EPUB's also reads a
+    /// picture's text alternative (B482). Once only, look in the file: a book
+    /// with neither takes the new stamp.
+    private static let quietReaders: [BookFormat: (before: String, now: String)] = [
+        .epub: ("1.0.7", "1.0.8"), .html: ("1.0.9", "1.0.10"), .mobi: ("1.1.6", "1.1.7"), .daisy: ("1.0.6", "1.0.7"),
+    ]
 
     /// The page readers that only keep a picture alone in its table cell
     /// (B171), each with the version before it. Only the text of a table read
@@ -563,7 +586,7 @@ enum PageReaderVersions {
         .slides: ("1.1.0", "1.1.1"),
         .iworkPages: ("1.1.0", "1.1.1"), .iworkKeynote: ("1.1.0", "1.1.1"),
         .iworkNumbers: ("1.1.0", "1.1.1"), .spreadsheet: ("1.1.0", "1.1.1"),
-        .braille: ("1.6.0", "1.6.1"),
+        .braille: ("1.6.1", "1.6.2"),
     ]
 
     /// These formats write numeric cells with the same formatter.
@@ -680,18 +703,36 @@ enum PageReaderVersions {
         // earlier change already calls for a new reading.
         let file = book.bookFileURL, format = book.format
         let before: String, isInFile: @Sendable () -> Bool
-        if format == .epub, version == alternativeReader.now {
-            before = alternativeReader.before
-            isInFile = { (try? EPUBParser.textAlternatives(ofBookAt: file))?.isEmpty == false }
+        if let step = quietReaders[format], version == step.now {
+            before = step.before
+            isInFile = {
+                (format == .epub && (try? EPUBParser.textAlternatives(ofBookAt: file))?.isEmpty == false)
+                    || EquationSource.silencedLetters(in: file, format: format) != nil
+            }
         } else if let step = equationReaders[format], version == step.now {
             before = step.before
             isInFile = { EquationSource.contains(in: file, format: format) }
+        } else if format == .docx, version == wordPartsReader.now {
+            before = wordPartsReader.before
+            isInFile = { DOCXParser.usesRenamedParts(at: file) }
+        } else if let step = hiddenCellReaders[format], version == step.now {
+            before = step.before
+            isInFile = { format == .odt ? ODTDocumentReader.hidesTableParts(at: file) : SpreadsheetReader.hasHiddenGroups(in: file) }
         } else {
             return earlierChange(of: book, stamp: stamp, through: version)
         }
         let earlier = change(of: book, stamp: stamp, through: before)
         guard reader(named: stamp, of: book) == before || earlier != nil else { return nil }
         return { earlier?($0) == true || isInFile() }
+    }
+
+    /// How many letters the reader of now may take from `markdown`, `book`'s
+    /// stored text: those of the words it has stopped reading (FU148). Nil
+    /// where an earlier update calls for a new reading, or nothing does.
+    static func lettersToLose(of book: Book, from markdown: String) -> Int? {
+        guard let stamp = book.pageReaderVersion, let step = quietReaders[book.format],
+              change(of: book, stamp: stamp, through: step.before)?(markdown) != true else { return nil }
+        return EquationSource.silencedLetters(in: book.bookFileURL, format: book.format)
     }
 
     /// A book may have missed more than one update. Ask the previous
@@ -727,17 +768,27 @@ enum PageReaderVersions {
         }
         // A BRL has no pages, and eBraille says itself where its pages and
         // paragraphs begin. Of any other, 1.5.1 kept no print names.
-        if book.format == .braille, previous == "1.5.1" || previous == reader.before {
+        if book.format == .braille, ["1.5.1", "1.6.0", reader.before].contains(previous) {
+            // Hardly an Italian book is without "così" or "disse".
+            if let table = book.brailleTable, BrailleTableSource.parse(table).fileName == "it-it-comp6.utb" { return nil }
             let file = book.bookFileURL
-            // A mark read as letters, "homeea*" for "home,*" and "(oz)dis²" for "(oz).²", or "—?But" for "—"But".
-            var sign = #"(?:ea|bb|cc|ff|[)\]}](?:dis|be|con))\\?[\[({*†‡§¶\p{N}]|[-—]\(?\?[\p{L}\p{N}]"#
-            if !BrailleBookReader.isEBrailleSource(file) {
+            var signs = [
+                // A mark before a note's sign as letters or a digit, "homeea*" for "home,*" and "home8*" for "home?*", or "t[2]" for "that[2]".
+                #"[\p{L}\p{N}]\\[\[*]"#,
+                // One before another sign, "(oz)dis²" for "(oz).²" and "homeea$5" for "home,$5".
+                #"(?:ea|bb|cc|dd|ff|gg|[)\]}](?:dis|be|con))[\\"”'’)]*(?:\\\*|[\[({†‡§¶\p{N}$£€&#@<>%+=~°])"#,
+                // "Omahadd" for "Omaha.", "But+" for "B+", and "—?But" for "—"But".
+                #"hadd(?!\p{L})|\p{L}{2}\\[+%]|[-—](?:\\\()?\\\?[\p{L}\p{N}]"#,
+                // Every row beside a left margin as a paragraph: three in a row that stop within a sentence.
+                #"(?:[\p{Ll},]\n\n\p{Ll}[^\n]*){3}"#,
+            ]
+            if previous != reader.before, !BrailleBookReader.isEBrailleSource(file) {
                 // Nor does a PEF's text say whether a number in it was a page's. In any other a page
                 // begins a paragraph after one that stops within a sentence.
                 let isAnyPage = previous == "1.5.1" || file.pathExtension.lowercased() == "pef"
-                sign += (isAnyPage ? "|" : #"|[^\s.!?:"”]\n\n"#) + MarkdownPageMarker.prefix
+                signs.append((isAnyPage ? "" : #"[^\s.!?:"”]\n\n"#) + MarkdownPageMarker.prefix)
             }
-            return { [sign] in $0.range(of: sign, options: .regularExpression) != nil }
+            return { [signs] text in signs.contains { text.range(of: $0, options: .regularExpression) != nil } }
         }
         guard previous == reader.before else { return nil }
         if book.format == .txt { return PlainTextParser.hasNumberedChapter }

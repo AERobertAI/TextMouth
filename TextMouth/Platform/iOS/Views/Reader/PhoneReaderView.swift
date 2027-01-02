@@ -3,6 +3,49 @@ import SwiftUI
 import TextMouthBase
 import UIKit
 
+/// UIKit can keep Book Actions open after the reader advances. Every
+/// press belongs to the row that supplied the menu, even if its reader
+/// has closed. An edit or a rename gets the row's current values.
+@MainActor
+struct PhoneBookMenu {
+    let book: Book
+    let library: LibraryViewModel
+
+    /// Never fall back to a removed book, or to the one playing now.
+    func resolve(
+        saying say: @MainActor (String) -> Void = { PhoneAnnouncer.say($0, after: VoiceOverAnnouncer.afterSheetDelay) }
+    ) -> Book? {
+        guard let row = library.bookByID(book.id) else {
+            say(LibrarySearchWording.bookGone(title: book.title))
+            return nil
+        }
+        return row
+    }
+
+    /// Protect must not become Change Password or switch books under
+    /// the menu. The panel still checks the actual file before saving.
+    func passwordRequest(for row: Book, changing: Bool) -> BookPasswordRequest? {
+        guard row.id == book.id, let request = BookPasswordRequest(row), request.changing == changing else { return nil }
+        return request
+    }
+
+    /// Wait one turn for the menu to start closing before presenting
+    /// a sheet. Resolve the choice once, after that wait.
+    func action(_ title: String, key: String? = nil, run: @escaping @MainActor (Book) async -> Void) -> UIAction {
+        UIAction(title: title, subtitle: key) { _ in
+            Task { @MainActor in
+                guard let row = resolve() else { return }
+                #if DEBUG && targetEnvironment(simulator)
+                if let folder = PhoneLaunchRequest.noteFolder("TEXTMOUTH_UI_BOOK_ACTIONS", ProcessInfo.processInfo.environment) {
+                    PhoneLaunchRequest.note("chosen \(row.title)", in: folder) // l10n: no (test diagnostic)
+                }
+                #endif
+                await run(row)
+            }
+        }
+    }
+}
+
 /// The reader's screen: Book content, Play between the two skips, and a grid
 /// of up to three columns (`PhoneReaderControl.gridRows`), in the spec's order and
 /// layout (the spec, under "The reader"), its less frequent actions under
@@ -28,8 +71,10 @@ struct PhoneReaderView: View {
     @State private var sheet: PhoneReaderSheet?
     /// Protect or change the book chosen when Book Actions opened (FR41).
     @State private var passwordRequest: BookPasswordRequest?
-    /// Snapshot for the Export sheet alone, scoped to the reader it came from.
-    @State private var exportSelection: (reader: ObjectIdentifier, text: String)?
+    /// Book Settings and Export keep their book even after it closes.
+    @State private var sheetBook: PhoneReaderSheetContent.Subject?
+    /// Only commands that move or play the book need its reader back on screen.
+    @State private var whenReopened: (readerID: UUID, action: ReaderAction)?
     /// The control that opened it, which focus returns to when it closes.
     @State private var sheetOpener: PhoneReaderControl?
     /// The actual control that had focus before a keyboard-opened sheet.
@@ -126,6 +171,8 @@ struct PhoneReaderView: View {
             .onReceive(PhoneFeedsHub.shared.readerMoveClosings) {
                 if !restoreKeyboardOpener() { returnFocus(to: PhoneReaderControl.bookActions.focusKind) }
             }
+            .onChange(of: session.snapshot) { finishReopening() }
+            .onDisappear { whenReopened = nil }
             // The same reader keeps the same watch on its timer; the next book's is a new one.
             .task(id: session.reader.map(ObjectIdentifier.init)) {
                 timer.watch(session.reader?.sleepTimerService)
@@ -351,96 +398,184 @@ struct PhoneReaderView: View {
     /// handlers. Progress and the two Speak Info commands end the menu.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
+        guard let reader = model.reader else { return [] }
+        let menu = PhoneBookMenu(book: reader.book, library: session.library)
         let keys = readerShortcuts.namedKeys()
+        #if DEBUG && targetEnvironment(simulator)
+        if let folder = PhoneLaunchRequest.noteFolder("TEXTMOUTH_UI_BOOK_ACTIONS", ProcessInfo.processInfo.environment) {
+            advanceForMenuTest(from: menu.book, signal: folder.appendingPathComponent("advance")) { title in
+                PhoneLaunchRequest.note("loaded \(title)", in: folder) // l10n: no (test diagnostic)
+            }
+        }
+        #endif
+
         var items: [UIMenuElement] = PhoneReaderControl.bookActionItems.compactMap { item in
             guard let description = model.description(of: item) else { return nil }
-            let action = UIAction(title: description.label, subtitle: keys.words(for: PhoneShortcuts.shortcut(for: item))) { _ in
-                // On the next turn, once the menu has begun to close, so the
-                // sheet isn't presented over a menu still on its way out.
-                Task { @MainActor in openSheet(of: item, from: .bookActions) }
-            }
-            return action
-        }
-        if let reader = model.reader {
-            // Which transcript commands the menu offers follows whether the book has a transcript now.
-            let isTranscribed = TranscribedBooks.shared.contains(reader.book.id)
-            items += PhoneBookActionCommand.commands(for: reader.book, isTranscribed: isTranscribed).map { command in
-                // Capture this run as the menu opens. If it finishes
-                // meanwhile the old Cancel cannot start another run.
-                if command == .describePictures, let job = PictureDescriptionJobs.shared.cancellable[reader.book.id] {
-                    return UIAction(title: PictureWording.cancelCommand) { _ in job.cancel() }
+            return menu.action(description.label, key: keys.words(for: PhoneShortcuts.shortcut(for: item))) { book in
+                guard item.sheet?.holdsWork == true else { return onScreen(.sheet(item), for: book) }
+                // A closed reader no longer supplies the details for an
+                // EPUB or audiobook. Use the Library's off-main read.
+                let subject: PhoneReaderSheetContent.Subject
+                if item == .bookInfo, session.reader !== reader {
+                    let info = await LibraryBookInfoReader.system.info(for: book)
+                    guard readerShortcuts.available(), let row = menu.resolve() else { return }
+                    subject = .init(row, from: reader, info: info)
+                } else {
+                    subject = .init(book, from: reader)
                 }
-                return UIAction(title: command.title, subtitle: keys.words(for: PhoneShortcuts.shortcut(for: command))) { _ in
-                    // On the next turn, once the menu has begun to close.
-                    Task { @MainActor in await Self.perform(command, in: reader, model: model) }
-                }
-            }
-            // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
-            items += PhoneBookEditCommand.menuItems(for: reader)
-            if let request = BookPasswordRequest(reader.book) {
-                items.append(UIAction(title: request.title) { _ in
-                    Task { @MainActor in
-                        sheetOpener = .bookActions
-                        passwordRequest = request
-                    }
-                })
-            }
-            // Keep these after the book's own commands and before the spoken reports.
-            items += [ShortcutAction.searchLibrary, .releaseMediaControls, .syncNow].compactMap {
-                menuAction($0, for: reader, keys: keys)
+                sheetOpener = .bookActions
+                presentReaderSheet(item.sheet, for: subject)
             }
         }
-        // Read both cards as the menu opens, without observing progress in the reader.
-        let library = session.library
+        let isTranscribed = TranscribedBooks.shared.contains(menu.book.id)
+        items += PhoneBookActionCommand.commands(for: menu.book, isTranscribed: isTranscribed).map { command in
+            // Capture this run as the menu opens. If it finishes
+            // meanwhile the old Cancel cannot start another run.
+            if command == .describePictures, let job = PictureDescriptionJobs.shared.cancellable[menu.book.id] {
+                return menu.action(PictureWording.cancelCommand) { _ in job.cancel() }
+            }
+            return menu.action(command.title, key: keys.words(for: PhoneShortcuts.shortcut(for: command))) { book in
+                await perform(command, on: book, in: menu.library)
+            }
+        }
+        items += PhoneBookEditCommand.commands(for: reader).map { command in
+            menu.action(command.title) { book in
+                await PhoneFileEditorHub.shared.perform(command, on: book, in: menu.library, from: .reader)
+            }
+        }
+        if let offered = BookPasswordRequest(menu.book) {
+            items.append(menu.action(offered.title) { book in
+                guard let request = menu.passwordRequest(for: book, changing: offered.changing) else {
+                    PhoneAnnouncer.say(ProtectionWording.unavailable, after: VoiceOverAnnouncer.afterSheetDelay)
+                    return
+                }
+                sheetOpener = .bookActions
+                passwordRequest = request
+            })
+        }
+
+        // Capture the key's handler at opening. Search Library and Sync
+        // Now survive a change of reader. Release still tests this book.
+        items += [ShortcutAction.searchLibrary, .releaseMediaControls, .syncNow].compactMap { command in
+            guard menuRefusal(command, in: reader) == nil, let run = readerHandler(command) else { return nil }
+            return menu.action(command.title, key: keys.words(for: command)) { _ in
+                guard readerShortcuts.available() else { return }
+                if let reason = menuRefusal(command, in: reader) {
+                    PhoneAnnouncer.say(reason)
+                } else {
+                    run()
+                }
+            }
+        }
+        // Progress belongs to the whole library, even if the book is removed.
         let progress = PhoneProgressCommand.offered(
             importing: PhoneImportCopier.shared.isUnderWay,
-            downloading: library.feedDownloadProgress.state.isRunning
+            downloading: menu.library.feedDownloadProgress.state.isRunning
         )
         items += progress.map { command in
-            UIAction(title: command.title, subtitle: keys.words(for: command.shortcut)) { _ in command.announceAfterMenu(in: library) }
+            UIAction(title: command.title, subtitle: keys.words(for: command.shortcut)) { _ in
+                command.announceAfterMenu(in: menu.library)
+            }
         }
-        return items + speakInfoMenuItems(namedWith: keys)
+        items += PhoneSpeakInfo.details.map { detail in
+            menu.action(PhoneSpeakInfo.title(of: detail), key: keys.words(for: PhoneSpeakInfo.shortcut(of: detail))) { _ in
+                _ = model.speakInfo(detail, afterMenu: true, for: reader)
+            }
+        }
+        return items
     }
+
+    #if DEBUG
+    /// Q91. The interface test gives the signal only after it finds a real
+    /// menu item. Send the notification a finished book sends, without a
+    /// request for audio. The reader under a menu can be hidden from XCTest,
+    /// so report the second book's arrival through the test's own folder.
+    private func advanceForMenuTest(from book: Book, signal: URL, loaded: @escaping @MainActor (String) -> Void) {
+        guard let next = session.library.library.books.first(where: { $0.id != book.id }) else { return }
+        let request = ReaderAutoplayRequest(bookID: next.id, previousBookID: book.id, createdAt: Date())
+        Task { @MainActor [weak session] in
+            var sent = false
+            for _ in 0..<600 {
+                // End a cancelled probe without posting the signal later.
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard let session else { return }
+                if sent {
+                    guard let page = session.snapshot, page.bookID == next.id, !page.isLoading else { continue }
+                    loaded(page.title)
+                    return
+                }
+                guard session.reader?.book.id == book.id else { return }
+                guard (try? String(contentsOf: signal, encoding: .utf8)) == book.title else { continue }
+                sent = true
+                NotificationCenter.default.post(name: .continueToNextBook, object: nil, userInfo: request.notificationUserInfo)
+            }
+        }
+    }
+    #endif
 
     /// A menu opened before sync reported a large removal must never
     /// confirm it. Check this again at the press, before running the key's command.
     /// Controls that another book took meanwhile are none to release.
-    private func menuRefusal(_ command: ShortcutAction) -> String? {
+    private func menuRefusal(_ command: ShortcutAction, in reader: ReaderViewModel) -> String? {
         switch command {
         case .syncNow:
             return PhoneSyncSettingsModel.readerSyncRefusal(SyncCenter.shared.status, recovering: session.library.indexRecovery != nil)
         case .releaseMediaControls:
-            return session.reader?.canReleaseMediaControls == true ? nil : MediaControlsWording.notHeld
+            return !reader.hasClosed && reader.canReleaseMediaControls ? nil : MediaControlsWording.notHeld
         default:
             return nil
         }
     }
 
-    /// Use the key's eligibility when the menu opens and again as it closes.
-    /// The book can have changed or lost the controls while the menu was up.
-    private func menuAction(_ command: ShortcutAction, for reader: ReaderViewModel, keys: ShortcutKeys) -> UIAction? {
-        guard menuRefusal(command) == nil, readerHandler(command) != nil else { return nil }
-        return UIAction(title: command.title, subtitle: keys.words(for: command)) { _ in
-            Task { @MainActor in
-                guard session.reader === reader, readerShortcuts.available() else { return }
-                if let reason = menuRefusal(command) {
-                    PhoneAnnouncer.say(reason)
-                    return
-                }
-                readerHandler(command)?()
-            }
+    /// A search result, a spoken passage and a timer's Play need the
+    /// chosen book on screen. Settings, Export and the other commands
+    /// can leave the next book there.
+    private enum ReaderAction {
+        case sheet(PhoneReaderControl)
+        case spokenPassage
+    }
+
+    /// Opening a row leaves the playing book going behind it. Wait for
+    /// a reopened book to load before asking it for places in its text.
+    private func onScreen(_ action: ReaderAction, for book: Book) {
+        if session.reader?.book.id != book.id {
+            guard let opened = session.open(book) else { return }
+            whenReopened = (opened.readerID, action)
+            finishReopening()
+        } else {
+            take(action)
+        }
+    }
+
+    /// A different opening or leaving the reader withdraws the command.
+    private func finishReopening() {
+        guard let pending = whenReopened else { return }
+        guard let reader = session.reader, reader.readerID == pending.readerID, !reader.hasClosed else {
+            whenReopened = nil
+            return
+        }
+        guard !reader.isLoading else { return }
+        whenReopened = nil
+        guard readerShortcuts.available(), loadFailure == nil else { return }
+        take(pending.action)
+    }
+
+    /// Use the same focus and refusal rules as a press before the advance.
+    private func take(_ action: ReaderAction) {
+        switch action {
+        case .sheet(let item): openSheet(of: item, from: .bookActions)
+        case .spokenPassage: model.goToSpokenPassage(afterMenu: VoiceOverLanding.shared.afterMenu)
         }
     }
 
     /// Does `command`, a command of the Book Actions menu that opens no sheet
-    /// of the reader's, for `reader`'s book as the library holds it now, as
-    /// the Mac's Book menu takes it.
+    /// of the reader's, for the chosen book, as the Mac's Book menu takes it.
     ///
     /// - Edit Audio… (FR61) hands the book to the way in the Library row's
     ///   command uses (`AudioEditorLauncher.edit`), so the same editor opens
     ///   by the same steps: the book's reader closes first, since a save
     ///   replaces the file it plays, this screen is left for the Library
-    ///   (`PhoneAppModel.closeReader(ofBook:)`), and whichever book plays is
+    ///   if it still shows that book (`PhoneAppModel.closeReader(ofBook:)`), and whichever book plays is
     ///   paused and stays paused once the editor has closed.
     /// - Describe Pictures…: VoiceOver says that the work began, about once
     ///   a minute how far a long run is, and what it did.
@@ -451,12 +586,10 @@ struct PhoneReaderView: View {
     ///   that plays plays on: the reader follows its book's package, as on the
     ///   Mac.
     @MainActor
-    private static func perform(_ command: PhoneBookActionCommand, in reader: ReaderViewModel, model: PhoneReaderModel) async {
-        let library = reader.libraryViewModel
-        let book = library.bookByID(reader.book.id) ?? reader.book
+    private func perform(_ command: PhoneBookActionCommand, on book: Book, in library: LibraryViewModel) async {
         switch command {
         case .goToSpokenPassage:
-            model.goToSpokenPassage(afterMenu: VoiceOverLanding.shared.afterMenu)
+            onScreen(.spokenPassage, for: book)
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
         case .transcribe, .retranscribe, .cleanUpTranscript, .deleteTranscript:
@@ -481,23 +614,6 @@ struct PhoneReaderView: View {
         }
     }
 
-    /// Speak Info and Speak Full Info as the Book Actions menu's last two
-    /// items (FR86), in the Mac's order: each says the book's information
-    /// (`PhoneReaderModel.speakInfo(_:now:)`) and opens nothing. `keys` are
-    /// the screen's, for the items' second lines.
-    private func speakInfoMenuItems(namedWith keys: ShortcutKeys) -> [UIMenuElement] {
-        let model = model
-        return PhoneSpeakInfo.details.map { detail in
-            UIAction(title: PhoneSpeakInfo.title(of: detail), subtitle: keys.words(for: PhoneSpeakInfo.shortcut(of: detail))) { _ in
-                // On the next turn, once the menu has begun to close; with
-                // VoiceOver on, the words then wait for its focus to return
-                // to Book Actions and for it to read the button (the repo's
-                // afterSheetDelay): unverified on a device.
-                Task { @MainActor in _ = model.speakInfo(detail, afterMenu: true) }
-            }
-        }
-    }
-
     /// Remember the button or menu that opened the sheet. A refused search leaves focus alone.
     private func openSheet(of item: PhoneReaderControl, from opener: PhoneReaderControl) {
         if item == .searchInBook, !model.openSearch() { return }
@@ -505,10 +621,18 @@ struct PhoneReaderView: View {
         presentReaderSheet(item.sheet)
     }
 
-    /// The menu and the keyboard both ask before the sheet can take the
-    /// selection away. A late web reply must not replace another sheet.
-    private func presentReaderSheet(_ destination: PhoneReaderSheet?) {
-        guard destination == .export, let reader = session.reader else {
+    /// A key goes to the book on screen. Menu items supply their own
+    /// row and reader ID, including when that reader has closed.
+    private func presentReaderSheet(_ destination: PhoneReaderSheet?, for chosen: PhoneReaderSheetContent.Subject? = nil) {
+        guard destination?.holdsWork == true else {
+            sheet = destination
+            return
+        }
+        guard let reader = session.reader else { return }
+        let subject = chosen ?? .init(session.library.bookByID(reader.book.id) ?? reader.book, from: reader)
+        // A selection in the new reader must never enter the old book's export.
+        guard destination == .export, reader.readerID == subject.readerID else {
+            sheetBook = subject
             sheet = destination
             return
         }
@@ -517,8 +641,14 @@ struct PhoneReaderView: View {
             let view = PhoneFocusRegistry.shared.view(for: .bookContent) as? PhoneBookTextView
             return view?.selectionForExport(of: reader)
         }) { words in
-            guard session.reader === reader, sheet == previous, bookIsShown else { return }
-            exportSelection = words.map { (ObjectIdentifier(reader), $0) }
+            // A late web reply must not replace another sheet or
+            // present a book that has been removed in the meantime.
+            guard sheet == previous, bookIsShown, chosen != nil || session.reader === reader else { return }
+            let target = PhoneBookMenu(book: subject.book, library: session.library)
+            guard target.resolve() != nil else { return }
+            var selection = subject
+            selection.selectedText = words
+            sheetBook = selection
             sheet = destination
         }
     }
@@ -578,12 +708,25 @@ struct PhoneReaderView: View {
         }
     }
 
+    /// A shortcut belongs only to the current reader. Use its latest
+    /// library row, as for a menu item pressed without an advance.
+    private func performKey(_ choice: PhoneBookActionCommand, in reader: ReaderViewModel) async {
+        guard session.reader === reader else { return }
+        let target = PhoneBookMenu(book: reader.book, library: session.library)
+        if let book = target.resolve(saying: { PhoneAnnouncer.say($0) }) {
+            await perform(choice, on: book, in: target.library)
+        }
+    }
+
     /// Buttons, menu items and adjustable controls all use the reader's own
     /// feedback. Only an adjustment needs its value spoken explicitly.
     /// Not private, for `PhoneMediaCommandsTests`.
     func readerHandler(_ command: ShortcutAction) -> PhoneShortcuts.Handler? {
         if command == .goToLibrary { return { TextMouthAppDelegate.model.path = PhoneRoute.leavingReader(TextMouthAppDelegate.model.path) } }
-        guard let reader = session.reader, !reader.isLoading, !reader.hasClosed, loadFailure == nil else { return nil }
+        // Play and Go To can wait for loading to finish, as their buttons do.
+        // The app's progress and sync commands need no book content either.
+        guard let reader = session.reader, !reader.hasClosed, loadFailure == nil,
+              !reader.isLoading || PhoneShortcuts.common.contains(command) || command == .goToPage else { return nil }
         if let item = PhoneShortcuts.controls[command] {
             if item == .showTextAs { return { model.showTextTheNextWay(byShortcut: true) } }
             if let destination = item.sheet {
@@ -636,7 +779,7 @@ struct PhoneReaderView: View {
             }
             // In a book that the command isn't for, its key says so, as on the Mac, and opens nothing.
             guard choice.isOffered(for: reader.book) else {
-                return { Task { @MainActor in await Self.perform(choice, in: reader, model: model) } }
+                return { Task { @MainActor in await performKey(choice, in: reader) } }
             }
             return {
                 Task { @MainActor in
@@ -649,7 +792,7 @@ struct PhoneReaderView: View {
                         return
                     }
                     if choice == .moveToLibrary { keyboardOpener = PhoneShortcutReturn() }
-                    await Self.perform(choice, in: reader, model: model)
+                    await performKey(choice, in: reader)
                     // The download may have disappeared before presentation.
                     if choice == .moveToLibrary, !PhoneFeedsHub.shared.isMovingToLibrary { keyboardOpener = nil }
                 }
@@ -783,7 +926,7 @@ struct PhoneReaderView: View {
             PhoneReaderSheetContent(
                 sheet: shown,
                 reader: reader,
-                selectedText: exportSelection?.reader == ObjectIdentifier(reader) ? exportSelection?.text : nil,
+                subject: sheetBook,
                 noteJumped: { [model] in
                     model.noteJumped()
                     goTo.hasJumped = shown == .goTo
@@ -801,7 +944,7 @@ struct PhoneReaderView: View {
     /// the screen (the Sleep Timer under Play, its timer turned off in the
     /// sheet: `PhoneReaderControl.focusTarget`).
     private func sheetClosed() {
-        if sheet != .export { exportSelection = nil }
+        if sheet?.holdsWork != true { sheetBook = nil }
         unitDirection = nil
         model.invalidate()
         model.placeDidMove?()

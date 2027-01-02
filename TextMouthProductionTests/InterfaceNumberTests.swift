@@ -325,6 +325,27 @@ final class InterfaceNumberTests: XCTestCase {
         }
     }
 
+    // MARK: - A Date from a Book's File
+
+    /// A date from a file is said in words and as exactly as the file gives it, without a time of day. calibre's date for an
+    /// unknown one is none, and text that gives no date stays as it is.
+    func testADateInABooksFileIsSaidAsExactlyAsItIsWritten() {
+        let dates = [
+            "2026-11-07T00:10:27.614674+00:00": "November 7, 2026", "2016-02-05T08:00:00Z": "February 5, 2016",
+            "2019-04-02 08:00": "April 2, 2019", "2019-04-02": "April 2, 2019", "2019-04": "April 2019", "2019": "2019",
+            "0101-01-01T00:00:00+00:00": "", "": "", "Spring 2019": "Spring 2019", "02.04.2019": "02.04.2019",
+            "2019-13-02": "2019-13-02", "2019-02-30": "2019-02-30", "2019-04-021": "2019-04-021"
+        ]
+        InterfaceLanguage.withScope(language: "en", region: "US") {
+            for (written, said) in dates { XCTAssertEqual(written.interfaceDate, said, written) }
+        }
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual("2019-04".interfaceDate, "April 2019")
+            // The day is the file's own, whatever its time zone.
+            XCTAssertEqual("2026-11-07T23:59:59-11:00".interfaceDate, "7. November 2026")
+        }
+    }
+
     // MARK: - An Audiobook's Speed and Pitch
 
     /// An audiobook's speed and pitch are shown and said with one number, in the region's form, and so is the size of a

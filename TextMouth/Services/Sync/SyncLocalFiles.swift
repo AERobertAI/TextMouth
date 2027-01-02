@@ -39,6 +39,9 @@ struct SyncCursors: Codable, Equatable, Sendable {
     var withEpisodes: Set<String>?
     /// Whether `registers.json` was saved with these. A file there without any is then older, and they don't count (B485).
     var areInRegisters: Bool?
+    /// The devices whose files were read with the folders' listening options (FU140), which TextMouth 0.6.21 and earlier
+    /// left out: read once more, they bring the choices made there now, and not with a snapshot up to a day later.
+    var withFolderOptions: Set<String>?
 }
 
 /// The files a device keeps for itself in `Sync/<store id>/` of its data
@@ -252,6 +255,31 @@ struct SyncLocalFiles: Sendable {
     /// device joined. Nil while sync is off, and before the first record.
     static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
         ofJoinedStore(in: dataDirectory, preferences: preferences)?.recordedArrangement()
+    }
+
+    /// Forgets that record in every store this device ever joined, where library.json has to be made again without what it
+    /// held while sync is off (FU132). With sync on the record gives it back. Off, it may be long out of date, but once a
+    /// store is joined again it is what the library is measured against: an emptied Reading List and folders with new IDs
+    /// would go to every device as the listener's changes. Without it this device joins as a new one, which takes nothing
+    /// from the others, and has the list and the feeds' folders from them.
+    static func forgetLibraryWhileOff(in dataDirectory: URL, preferences: UserDefaults) {
+        guard ofJoinedStore(in: dataDirectory, preferences: preferences) == nil else { return }
+        let stores = dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true)
+        for store in (try? FileManager.default.contentsOfDirectory(at: stores, includingPropertiesForKeys: nil)) ?? [] {
+            do {
+                try SyncLocalFiles(root: store).forgetLibrary()
+            } catch {
+                DiagnosticLog.event(.storage, "SYNC_RUN: the record of a lost library is still in \(store.lastPathComponent): \(error)") // l10n: no (debug log, English)
+            }
+        }
+    }
+
+    /// Takes the library out of the baseline, which then holds only which versions of the books' contents are here.
+    func forgetLibrary() throws {
+        var baseline = loadBaseline()
+        guard baseline.hasLibraryRecord else { return }
+        baseline.keepOnlyContent()
+        try saveBaseline(baseline)
     }
 
     /// The number of the library.json beside which that record was saved (B120): every launch asks, so nothing else of the

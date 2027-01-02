@@ -9,7 +9,7 @@ import XCTest
 /// is full or holds a file busy, and the folder changes while a device reads it. It looks for what no single case shows
 /// (B485, B495): after enough quiet syncs
 /// - every device holds the same entries, and so does one that joins only then,
-/// - each value is the last one a person chose, in every library too, and all name the same authors (B395),
+/// - each value is the last one a person chose, in every library too, and all name the same authors and narrators (B395, FR133),
 /// - nobody waits for a change that is nowhere, and nothing more goes out.
 @MainActor
 private final class SyncFolderHistory {
@@ -45,6 +45,8 @@ private final class SyncFolderHistory {
         var isHurt = false
         /// Whether its library is yet to be recorded in the store. What was typed until then is as old as the book.
         var isJoining = true
+        /// Whether TextMouth has just started there, and its library is yet to be recorded.
+        var isStarting = true
     }
 
     /// What goes wrong while one sync or record is going.
@@ -59,16 +61,21 @@ private final class SyncFolderHistory {
     private var devices: [Device] = []
     private var edits: [Edit] = []
     private let books: [UUID]
+    /// The folder whose listening options are chosen too (FU140), or nil in a history without one.
+    private let shelf: UUID?
     /// What happened, for a failure's report.
     private(set) var log: [String] = []
 
-    /// Devices that held the same three books before they joined.
-    init(seed: UInt64, root: URL) throws {
+    /// Devices that held the same three books before they joined, and the same folder in a history `withFolder`.
+    init(seed: UInt64, root: URL, withFolder: Bool) throws {
         random = SyncSeededGenerator(seed: seed)
         drive = SyncTestDrive(root: root.appendingPathComponent("cloud", isDirectory: true))
         folder = SyncFolder(root: drive.root, access: drive)
         books = (1...3).map(F.id)
-        let library = F.library(books: books.map { F.book(id: $0, title: "First") })
+        shelf = withFolder ? F.id(9) : nil
+        let library = F.library(
+            books: books.map { F.book(id: $0, title: "First") }, folders: shelf.map { [BookFolder(id: $0, name: "Talks")] } ?? []
+        )
         for number in 0..<Int.random(in: 2...3, using: &random) {
             devices.append(device(number, root: root, library: library))
             openInPlace(number)
@@ -102,6 +109,7 @@ private final class SyncFolderHistory {
 
     /// Opens sync on the device `at`, as a launch does, and as the next sync does after one that failed.
     private func open(_ at: Int) {
+        devices[at].isStarting = true
         do {
             devices[at].engine = try SyncEngine(
                 local: devices[at].files, identity: devices[at].identity,
@@ -115,15 +123,18 @@ private final class SyncFolderHistory {
 
     /// Records the library as it is now. What the person chose before this is then surely in the outbox.
     private func record(_ at: Int, with engine: SyncEngine) async throws {
-        let made = edits.indices.filter { edits[$0].device == at && edits[$0].noted == .infinity && edits[$0].key.bookID != nil }
+        let made = edits.indices.filter { edits[$0].device == at && edits[$0].noted == .infinity }
         try await engine.record(library: devices[at].library)
         for index in made { edits[index].noted = now }
         devices[at].isJoining = false
+        devices[at].isStarting = false
     }
 
-    /// A person types a title or an author, or changes Keep on All Devices, and the recorder writes it down.
+    /// A person types a title with the narrators, or an author with the translators, or changes Keep on All Devices, and the
+    /// recorder writes it down.
     private func edit(_ at: Int, _ trouble: Trouble = .none) async {
-        let book = books.randomElement(using: &random) ?? books[0]
+        if let shelf, Bool.random(using: &random) { return await chooseOption(of: shelf, at, trouble) }
+        guard let book = books.randomElement(using: &random) else { return }
         if Int.random(in: 0..<4, using: &random) == 0 {
             if devices[at].engine == nil { open(at) }
             guard let engine = devices[at].engine else { return }
@@ -144,24 +155,62 @@ private final class SyncFolderHistory {
             return
         }
         // As the metadata editor saves it: a name that no person typed gives way to any that one did.
-        let isTitle = Bool.random(using: &random), name = "\(isTitle ? "Title" : "Author") \(edits.count)"
+        let isTitle = Bool.random(using: &random), number = edits.count
+        let name = "\(isTitle ? "Title" : "Author") \(number)", names = ["Eva Lund \(number)", "Bo Park"]
+        let detail: Book.MetadataField = isTitle ? .narrator : .translators, credit = names.joined(separator: isTitle ? ", " : "\n")
         log.append("\(at) types for \(book.uuidString.suffix(1)): \(name)")
         devices[at].library.edit(book) { row in
-            row.applyMetadataEdit(Book.MetadataEdit(opened: isTitle ? [.title: row.title] : [.author: row.author], saved: [isTitle ? .title : .author: name]))
+            var lists = row.namedDetails
+            if isTitle { lists.setNarrators(names) }
+            row.applyMetadataEdit(Book.MetadataEdit(
+                opened: [isTitle ? .title : .author: isTitle ? row.title : row.author, detail: row.details[detail] ?? ""],
+                saved: [isTitle ? .title : .author: name, detail: credit], before: row.namedDetails, after: lists
+            ))
         }
-        edits.append(Edit(
-            key: .book(book, isTitle ? .title : .author), value: .string(name), device: at, made: now, mayBeGone: devices[at].isJoining
-        ))
+        for (key, value) in [(SyncKey.book(book, isTitle ? .title : .author), name), (.bookValue(book, name: detail.rawValue), credit)] {
+            edits.append(Edit(key: key, value: .string(value), device: at, made: now, mayBeGone: devices[at].isJoining))
+        }
         await noteLibrary(at, trouble)
     }
 
-    /// The device `at`, updated to a TextMouth that reads every author, finds more of them in the books' files, as
-    /// `applyMetadataReadings` does: an author that a person typed stays (B395).
+    /// A person chooses another listening option for the folder `shelf`, or the one in Settings again (FU140). TextMouth has
+    /// recorded its library before, at its start. There are few options, so the first record after a start can't tell a choice
+    /// from what a merge put there (`SyncMerge.changesOfAMerge`).
+    private func chooseOption(of shelf: UUID, _ at: Int, _ trouble: Trouble) async {
+        if devices[at].isStarting { await noteLibrary(at, .none) }
+        let field: SyncFolderField = Bool.random(using: &random) ? .continuation : .skipsFinished
+        let all: [JSONValue] = field == .skipsFinished ? [.bool(false)] : ReadingList.Continuation.allCases.map { .string($0.rawValue) }
+        let held = option(field, of: shelf, in: devices[at].library)
+        guard let value = (all + [.null]).filter({ $0 != held }).randomElement(using: &random),
+              let row = devices[at].library.folders.firstIndex(where: { $0.id == shelf }) else { return }
+        log.append("\(at) chooses \(field): \(value)")
+        SyncFolderOptions.set(field, to: value, in: &devices[at].library.folders[row].listeningOptions)
+        let key = SyncKey.folder(shelf, field)
+        // Where no record of a choice got through and it is set back, nobody can tell that there was one.
+        let isSetBack = value == devices[at].files.loadBaseline().values[key] ?? .null
+        for index in edits.indices where isSetBack && edits[index].key == key && edits[index].device == at && edits[index].noted == .infinity {
+            edits[index].mayBeGone = true
+        }
+        edits.append(Edit(key: key, value: value, device: at, made: now, mayBeGone: devices[at].isJoining || isSetBack))
+        await noteLibrary(at, trouble)
+    }
+
+    /// The option `field` of the folder `id` in `library`: null where it is as in Settings, and nil without the folder.
+    private func option(_ field: SyncFolderField, of id: UUID, in library: Library) -> JSONValue? {
+        library.folders.first { $0.id == id }.map { SyncFolderOptions.value(of: field, in: $0.listeningOptions) }
+    }
+
+    /// The device `at`, updated to a TextMouth that reads every author and narrator, finds more of them in the books' files, as
+    /// `applyMetadataReadings` does: what a person typed stays (B395).
     private func readAuthors(_ at: Int, _ trouble: Trouble) async {
         log.append("\(at) reads the authors")
         for book in books {
             devices[at].library.edit(book) { row in
                 if !row.fieldsEditedByHand.contains(.author) { row.details.authors = [row.author, "Bo Park", "Cy Dunn"] }
+                if !row.fieldsEditedByHand.contains(.narrator) {
+                    row.details[.narrator] = "Di Falk, Bo Park"
+                    row.details.narrators = ["Di Falk", "Bo Park"]
+                }
             }
         }
         await noteLibrary(at, trouble)
@@ -332,7 +381,7 @@ private final class SyncFolderHistory {
     }
 
     /// Plays `count` random events and then the quiet syncs. Returns the first thing that is wrong.
-    func play(_ count: Int) async throws -> String? {
+    func replay(_ count: Int) async throws -> String? {
         for _ in 0..<count {
             time.withLock { $0 += 1 }
             let at = Int.random(in: devices.indices, using: &random)
@@ -368,7 +417,7 @@ private final class SyncFolderHistory {
         var rounds = 0, isQuiet = false
         while !isQuiet {
             rounds += 1
-            let sent = drive.copiedPaths.count, rows = devices.map(\.library.books)
+            let sent = drive.copiedPaths.count, rows = devices.map(\.library.books), folders = devices.map(\.library.folders)
             var failure: String?
             for at in devices.indices {
                 time.withLock { $0 += 1 }
@@ -376,11 +425,13 @@ private final class SyncFolderHistory {
                 if let problem = try await findNewID(at) { return problem }
             }
             isQuiet = failure == nil && drive.copiedPaths.count == sent && devices.map(\.library.books) == rows
+                && devices.map(\.library.folders) == folders
             if !isQuiet, rounds == 6 { return failure ?? "still sends \(drive.copiedPaths.suffix(3))" }
         }
 
         // A device that joins now reads the same from the files there are.
-        devices.append(device(devices.count, root: devices[0].files.root.deletingLastPathComponent(), library: Library()))
+        guard let shared = devices.first?.files.root.deletingLastPathComponent() else { return "no device is left" }
+        devices.append(device(devices.count, root: shared, library: Library()))
         open(devices.count - 1)
         guard let engine = devices.last?.engine else { return "a new device does not open" }
         let read = try await engine.exchange(in: folder).read
@@ -400,6 +451,9 @@ private final class SyncFolderHistory {
         entry.map { "\($0.value) of \($0.stamp.wall).\($0.stamp.counter) by \($0.stamp.device.prefix(4))" } ?? "nothing"
     }
 
+    /// A value in few words.
+    private func describe(_ value: JSONValue?) -> String { value.map { "\($0)" } ?? "nothing" }
+
     /// The first value of `entries`, or of a library, that is not the last one a person chose.
     private func wrongValue(in entries: [SyncKey: SyncEntry]) -> String? {
         for (key, made) in Dictionary(grouping: edits, by: \.key).sorted(by: { $0.key.text < $1.key.text }) {
@@ -409,15 +463,28 @@ private final class SyncFolderHistory {
             guard let value = entries[key]?.value, allowed.contains(value) else {
                 return "\(key.text) is \(describe(entries[key])), not of \(allowed)"
             }
-            guard case .book(let id, let field) = key, field != .keep else { continue }
-            for (at, device) in devices.dropLast().enumerated() {
-                let row = device.library.books.first { $0.id == id }
-                if (field == .title ? row?.title : row?.author) != value.stringValue { return "the library of \(at) lacks \(value) of \(id)" }
+            if case .folder(let id, let field) = key {
+                // A choice made while its device joined has no date, and takes the place of none that a folder has of its own.
+                let isOld = entries[key]?.stamp.isUndated == true
+                for (at, device) in devices.dropLast().enumerated() {
+                    let held = option(field, of: id, in: device.library)
+                    if held != value, !isOld || !allowed.contains(where: { $0 == held }) {
+                        return "the folder of \(at) has \(describe(held)) and not \(value) as \(field)"
+                    }
+                }
+                continue
+            }
+            if case .book(_, .keep) = key { continue }
+            for (at, device) in devices.dropLast().enumerated()
+            where SyncProjection.of(device.library, contents: [:]).values[key] != value {
+                return "the library of \(at) lacks \(value) of \(key.text)"
             }
         }
         for id in books {
-            let credits = devices.dropLast().map { device in device.library.books.first { $0.id == id }?.authorNames ?? [] }
-            if Set(credits).count != 1 { return "the authors of \(id) differ: \(credits)" }
+            let credits = devices.dropLast().map { device in
+                device.library.books.first { $0.id == id }.map { [$0.authorNames, $0.namedDetails.narratorNames] } ?? []
+            }
+            if Set(credits).count != 1 { return "the authors or narrators of \(id) differ: \(credits)" }
         }
         return nil
     }
@@ -427,19 +494,25 @@ private final class SyncFolderHistory {
 final class SyncFolderHistoryTests: XCTestCase {
     /// Plays the history of `seed` and reports what went wrong, with its last events.
     @MainActor
-    private func check(seed: UInt64, count: Int = 40) async throws -> Bool {
-        let history = try SyncFolderHistory(seed: seed, root: try makeSandboxDirectory("sync-folder-history"))
-        guard let problem = try await history.play(count) else { return true }
+    private func check(seed: UInt64, count: Int = 40, withFolder: Bool = false) async throws -> Bool {
+        let history = try SyncFolderHistory(seed: seed, root: try makeSandboxDirectory("sync-folder-history"), withFolder: withFolder)
+        guard let problem = try await history.replay(count) else { return true }
         XCTFail("Seed \(seed): \(problem)\n\(history.log.suffix(160).joined(separator: "\n"))")
         return false
     }
 
     /// Whatever fails, every choice reaches every device, and nobody waits for what never comes. Each of these histories
     /// once failed: with a lost outbox file (15, 65), an old author or title sent as typed now (27, 67), a second author that
-    /// only some devices named (87), or older registers put back (138, 160). Play more of them, such as 1...400, after a
-    /// change of the sync.
+    /// only some devices named (87), older registers put back (138, 160), or narrators typed after an older device file came
+    /// back (32). Play more of them, such as 1...400, after a change of the sync.
     @MainActor
     func testRandomHistories() async throws {
-        for seed in [15, 27, 65, 67, 87, 138, 160] as [UInt64] { guard try await check(seed: seed) else { return } }
+        for seed in [15, 27, 32, 65, 67, 87, 138, 160] as [UInt64] { guard try await check(seed: seed) else { return } }
+    }
+
+    /// The same with a folder whose listening options are chosen here and there (FU140).
+    @MainActor
+    func testRandomHistoriesWithAFoldersOptions() async throws {
+        for seed in [1, 2, 3, 4, 5, 6] as [UInt64] { guard try await check(seed: seed, withFolder: true) else { return } }
     }
 }

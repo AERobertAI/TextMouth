@@ -342,6 +342,34 @@ final class PhoneSentFilesTests: XCTestCase {
         Data("WEBVTT\n\n00:00.000 --> 00:00.\(end)\nPlatform two.\n".utf8)
     }
 
+    /// An Inbox ZIP can go only after every caption it holds is accounted
+    /// for. A translated, retimed or damaged alternate needs the original.
+    func testAnAlternateCaptionMustMatchTheWordsAndTimesThatWereStored() throws {
+        let cases = [
+            ("1\n00:00:00,000 --> 00:00:00,800\nPlatform two.\n", true),
+            ("1\n00:00:00,000 --> 00:00:00,800\nVoie deux.\n", false),
+            ("1\n00:00:00,000 --> 00:00:00,799\nPlatform two.\n", false),
+            ("Platform two.\n", false),
+        ]
+        for (alternate, identical) in cases {
+            let archive = try makeTemporaryZip(prefix: "TwoCaptions", entries: [
+                "Talk.wav": ToneWriting.wave([.silence(1)], sampleRate: 8_000),
+                "Talk.Vtt": caption(), "Talk.sRt": Data(alternate.utf8)
+            ])
+            defer { try? FileManager.default.removeItem(at: archive) }
+            let imported = try FileImportService.importAudioZipWithReport(from: archive)
+            defer { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+            guard case .found(let stored) = TranscriptStore.read(from: imported.book.tmbDirectory) else {
+                return XCTFail("the WebVTT wasn't attached")
+            }
+            XCTAssertEqual(stored.source?.fileName, "Talk.Vtt")
+            XCTAssertEqual(stored.files.first?.sentences.first?.text, "Platform two.")
+            XCTAssertEqual(imported.holdsAllOfOriginal, identical)
+            XCTAssertEqual(imported.mayDeleteOriginal, identical)
+            XCTAssertEqual(imported.notice?.contains("Talk.sRt") ?? false, !identical)
+        }
+    }
+
     /// A recording without a transcript and the mixed ZIP in which it
     /// appears again. The text book lets Delete After Import act (B284).
     private func mixedArchive(withTranscript: Bool) throws -> (archive: URL, track: URL) {

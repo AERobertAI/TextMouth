@@ -205,6 +205,25 @@ final class AudiobookAudioExportTests: XCTestCase {
         XCTAssertEqual(apart.chapters.map { Double($0.frame) / apart.sampleRate }, [0, 0.25])
     }
 
+    /// A book's publication tags can be inspected without starting a
+    /// render, opening a recording or using the audio system.
+    func testPublicationTagsForFLACAndMPEG4() {
+        var book = ExportBookDetails(title: "Accounts", language: "fr-CA")
+        book.publisher = "Éditions du Quai"
+        book.publicationDate = "1980-03"
+        book.named.bookDescription = "Le bilan."
+        book.named.subjects = ["Comptes", "Canada, 1979"]
+        XCTAssertEqual(FLACTag(publication: book).comments, [
+            "PUBLISHER=Éditions du Quai", "PUBLISHDATE=1980-03", "LANGUAGE=fr-CA",
+            "DESCRIPTION=Le bilan.", "SUBJECT=Comptes", "SUBJECT=Canada, 1979",
+        ])
+        XCTAssertEqual(book.mpeg4PublicationItems.compactMap(\.identifier), [
+            .iTunesMetadataPublisher, .iTunesMetadataReleaseDate, .commonIdentifierLanguage, .iTunesMetadataDescription,
+        ])
+        XCTAssertEqual(FLACTag(publication: ExportBookDetails(title: "")).comments, [])
+        XCTAssertTrue(ExportBookDetails(title: "", language: "und").mpeg4PublicationItems.isEmpty)
+    }
+
     /// The file is tagged with the book's title and author, and with the
     /// narrator, series, and number the library knows.
     func testTheFileIsTaggedWithWhatTheLibraryKnows() async throws {

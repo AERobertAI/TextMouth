@@ -239,9 +239,13 @@ extension LibraryViewModel {
     /// takes whatever the address gives as its first copy. One whose package
     /// is gone from this device is fetched like it (B196), but only as the
     /// kind of file it was, and a doubtful page is asked about.
+    /// - Parameter putOffSchedule: called for a wait that also applies to
+    ///   the other books, such as a network with data limits. An unavailable
+    ///   package or work on just this book leaves the rest free to reload.
     /// - Returns: what the reload came to, with its sentence.
     func reloadFromWeb(
-        bookID: UUID, network: FeedNetwork = .app, now: Date = Date(), origin: WebReloadOrigin = .listener
+        bookID: UUID, network: FeedNetwork = .app, now: Date = Date(), origin: WebReloadOrigin = .listener,
+        putOffSchedule: () -> Void = {}
     ) async -> WebReloadOutcome {
         guard let listed = bookByID(bookID), listed.offersWebReload else {
             return .kept(TextEncodingWording.bookGoneRefusal)
@@ -259,6 +263,7 @@ extension LibraryViewModel {
               reloadingWebBooks.insert(bookID).inserted else { return waiting(WebSourceWording.working) }
         defer { reloadingWebBooks.remove(bookID) }
         if let refusal = webReloadRefusal(of: listed) {
+            if origin == .scheduled, isExtracting || StorageBoundary.shared.heldFor != nil { putOffSchedule() }
             return waiting(refusal)
         }
         // Asked with the validators of a copy that is gone, the address would say that nothing changed.
@@ -298,6 +303,7 @@ extension LibraryViewModel {
             let failure = error as? WebFetchError ?? .fetch(.from(error, host: FeedHost.of(source.address)))
             if origin == .scheduled, failure.postponesScheduledWork {
                 DiagnosticLog.trace(.feeds, "scheduled reload of a book from \(host) put off by the network")
+                putOffSchedule()
                 return .kept("")
             }
             return keepCopy(of: book, because: failure.message(about: book.title), logging: failure.logName, host: host, origin: origin)
@@ -311,7 +317,7 @@ extension LibraryViewModel {
                 }
             }
         case .download(let download):
-            return await weigh(download, against: book, now: now, host: host, origin: origin)
+            return await weigh(download, against: book, now: now, host: host, origin: origin, putOffSchedule: putOffSchedule)
         }
     }
 
@@ -395,7 +401,8 @@ extension LibraryViewModel {
     /// nothing counts as unchanged, and its kind is whatever the address
     /// gives, unless it was here before (`Book.wasNeverFetchedHere`).
     private func weigh(
-        _ download: WebDownload, against book: Book, now: Date, host: String, origin: WebReloadOrigin
+        _ download: WebDownload, against book: Book, now: Date, host: String, origin: WebReloadOrigin,
+        putOffSchedule: () -> Void
     ) async -> WebReloadOutcome {
         let isFirstLoad = book.awaitsFirstWebLoad
         // A file of another kind never replaces the book. What a file compressed alone holds is known
@@ -451,7 +458,7 @@ extension LibraryViewModel {
             webReloadQuestions.add(question)
             return .asks(question)
         }
-        return await replace(book, with: fetched, now: now, host: host, origin: origin)
+        return await replace(book, with: fetched, now: now, host: host, origin: origin, putOffSchedule: putOffSchedule)
     }
 
     /// How `book`'s page is read when a reload reads it: its own reading,
@@ -496,7 +503,8 @@ extension LibraryViewModel {
     /// of a book the listener took up meanwhile waits instead
     /// (`scheduledReloadWaits`).
     private func replace(
-        _ book: Book, with download: WebDownload, now: Date, host: String, origin: WebReloadOrigin
+        _ book: Book, with download: WebDownload, now: Date, host: String, origin: WebReloadOrigin,
+        putOffSchedule: () -> Void = {}
     ) async -> WebReloadOutcome {
         if scheduledReloadWaits(for: book, origin: origin) {
             WebFetcher.discard(download)
@@ -514,8 +522,10 @@ extension LibraryViewModel {
         }
         let web = WebImportOrigin(
             source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page,
-            // A book this device has yet to fetch holds no file to compare.
-            heldChecksum: isFirstLoad ? nil : book.audioTrackSourceHash
+            // A book this device has yet to fetch holds no copy to protect or compare: it
+            // takes what can be read, as the first device did when the address was added.
+            isReload: !isFirstLoad,
+            heldBook: isFirstLoad ? nil : book
         )
         var copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
@@ -527,6 +537,7 @@ extension LibraryViewModel {
             if download.isPage, !book.wasNeverFetchedHere { copy.title = book.title }
         case .failure(let error) where origin == .scheduled && error is ImportCancelled:
             // Cancel stops this turn. The address worked, so leave its failure count and retry time alone.
+            putOffSchedule()
             return .kept("")
         case .failure(is UnchangedArchiveBook):
             return outdatedReload(of: book, origin: origin) ?? unchanged(book, as: source, at: now)
@@ -674,7 +685,9 @@ extension LibraryViewModel {
         guard let digest, let source = book.webSource, source.archiveMember != nil else { return [] }
         return library.libraryBooks.filter { other in
             guard other.id != book.id, !reloadingWebBooks.contains(other.id), let its = other.webSource else { return false }
-            return its.archiveMember != nil && !its.awaitsFirstLoad && its.digest == digest && its.comparisonKey == source.comparisonKey
+            // Sharing a validator requires the same request URL. Add's
+            // looser duplicate comparison can also match a different server.
+            return its.archiveMember != nil && !its.awaitsFirstLoad && its.digest == digest && its.address == source.address
         }.map(\.id)
     }
 

@@ -150,7 +150,7 @@ package enum BookSearchEngine {
                 results.append(BookSearchResult(
                     chapterIndex: chapterIndex,
                     characterOffset: match.location,
-                    matchedText: String(chapterText[matchRange]),
+                    matchedText: BookTextSearch.keptText(of: chapterText[matchRange]),
                     contextSnippet: BookTextSearch.contextSnippet(in: chapterText, around: matchRange),
                     globalOffset: chapterStart + match.location
                 ))

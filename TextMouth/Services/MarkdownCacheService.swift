@@ -5,6 +5,20 @@ import TextMouthBase
 import TextMouthParsers
 import TextMouthSearch
 
+extension ExtractionReport {
+    /// Add may keep recovered words with a warning. A reload must refuse
+    /// them before publishing a package or rewriting an open book's cache,
+    /// unless `held`, the library's copy, lacks the same. The publisher's file
+    /// then never had it, and the book would never be updated again (B515).
+    /// - Parameter file: The file `held` was read from, where a reload in
+    ///   place has already put another under its name.
+    func requireCompleteForReload(of held: Book? = nil, readFrom file: URL? = nil) throws {
+        guard !isComplete else { return }
+        if let held, MarkdownCacheService.lacksTheSame(held, readFrom: file ?? held.bookFileURL, as: self) { return }
+        throw LibraryEditFailure(message: message)
+    }
+}
+
 /// Manages cached Markdown content files (content.md) inside .tmb packages.
 /// All non-audio book formats are converted to Markdown at import time and stored
 /// in the .tmb bundle. The reader loads from this cache instead of re-parsing
@@ -129,15 +143,20 @@ enum MarkdownCacheService {
         /// Whether the book is read again only to say its tables' column names
         /// (FR25), so a text without any to say stays as it is.
         fileprivate let isForColumnNames: Bool
+        /// The book's earlier file, which a web reload has put aside. The old
+        /// text and index stay untouched when the new file lacks more of its text.
+        fileprivate let reloadedFrom: URL?
         /// A print upgrade must keep each marked word or leave the old text alone.
         fileprivate let checksPDFPlaces: Bool
 
         /// Redo may deliberately replace a dataless cache without downloading it (FR02).
         init(
             access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false,
-            isForColumnNames: Bool = false, expectedEdit: String? = nil, checksPDFPlaces: Bool = false
+            isForColumnNames: Bool = false, expectedEdit: String? = nil, checksPDFPlaces: Bool = false,
+            reloadedFrom: URL? = nil
         ) {
             self.access = access
+            self.reloadedFrom = reloadedFrom
             self.checksPDFPlaces = checksPDFPlaces
             let protect = leavesEditedText || expectedEdit != nil || checksPDFPlaces
             self.leavesEditedText = protect
@@ -594,6 +613,9 @@ enum MarkdownCacheService {
                 logIncompleteContent(report, of: book)
                 throw EPUBParserError.noReadableChapters(report)
             }
+            // An open book bypasses staged import, which refuses a partial
+            // copy. Protect its text here, before anything is written.
+            if let earlier = batch?.reloadedFrom { try extracted.report.requireCompleteForReload(of: book, readFrom: earlier) }
             if case .fileAskingFirst = source, extracted.report.pdf?.leavesTextsToChoose == true,
                let reading = heldReading(of: book, extracted, beside: earlierText, source: sourceFingerprint) {
                 throw PagesCameBackWithLess(reading: reading)
@@ -983,6 +1005,8 @@ enum MarkdownCacheService {
         /// in a PDF or pictures (PG16); false for every other format, and
         /// without pages.
         var pageRunFailed: Bool
+        /// Whether the file gave all of its text (`ExtractionReport.isComplete`).
+        var isComplete: Bool
 
         /// The bytes a generation writes for `markdown`: its UTF-8.
         var bytes: Data { Data(markdown.utf8) }
@@ -1010,7 +1034,9 @@ enum MarkdownCacheService {
         return try boundary.perform(.textExtraction) { _ in
             let current = boundary.rebasedToCurrent(book)
             let extracted = try extractCache(for: current, includesPages: includesPages, kindleHalf: kindleHalf)
-            return ExtractedText(markdown: extracted.storedMarkdown, pageRunFailed: extracted.pageRunFailed)
+            return ExtractedText(
+                markdown: extracted.storedMarkdown, pageRunFailed: extracted.pageRunFailed, isComplete: extracted.report.isComplete
+            )
         }
     }
 
@@ -1119,6 +1145,23 @@ enum MarkdownCacheService {
               kept.pages.count == pages.pages.count, unread.contains(where: { kept.pageHoldsWord(at: $0 - 1) })
         else { return }
         throw PagesNotReadAgain(report: report)
+    }
+
+    /// Whether `held`, a book from the web, lacks all that `report` says its
+    /// new copy lacks: chapters, by their paths in the EPUB at `file`, or pages
+    /// that text recognition couldn't read, which have no word in the book's
+    /// text. Of anything else, such as a file that breaks off, nobody can say
+    /// whether the new copy has less of it.
+    fileprivate static func lacksTheSame(_ held: Book, readFrom file: URL, as report: ExtractionReport) -> Bool {
+        guard report.lacksOnlyNamedParts else { return false }
+        if let pages = report.pdf {
+            guard pages.recognitionStop == nil, let text = DatalessFiles.withoutDownloading({ try? loadFromCache(for: held) }),
+                  text.pages.count == pages.pages.count else { return false }
+            return !pages.pagesWhereOCRCouldNotRun.contains { text.pageHoldsWord(at: $0 - 1) }
+        }
+        guard held.format == .epub,
+              let known = try? EPUBParser.prepareBook(url: file, includesPages: false).report.omissions else { return false }
+        return Set(report.omissions.map(\.member)).isSubset(of: known.map(\.member))
     }
 
     /// The fingerprint of a cache just written with `digest` and `stamp` from
@@ -1404,12 +1447,14 @@ enum MarkdownCacheService {
         }
         let markdown: String
         var guessedEncoding: String?
+        var report = ExtractionReport()
         switch format {
         case .epub:
             return try extractFromEPUB(url: url, includesPages: includesPages, pictureDescriptions: pictureDescriptions)
         case .html:
             let decoded = try decodedText()
             guessedEncoding = decoded.guessedEncodingIdentifier
+            if HTMLParser.breaksOff(decoded.text) { report.noteBreakOff() }
             markdown = try HTMLToMarkdownConverter.convert(
                 HTMLReaderMode.reading(of: decoded.text, as: htmlArticle), stripDuplicateNavigation: true,
                 includesPages: includesPages)
@@ -1437,13 +1482,14 @@ enum MarkdownCacheService {
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = PlainTextParser.markdown(text: decoded.text, includesPages: includesPages)
         case .docx:
-            markdown = try DOCXParser.extractMarkdown(from: url, includesPages: includesPages)
+            let document = try DOCXParser.extract(from: url, includesPages: includesPages)
+            return ExtractedCache(markdown: document.markdown, report: document.report)
         case .rtf, .rtfd, .doc, .odt, .wordml:
             // One reading gives the Markdown and the names the head of its
             // HTML holds.
             let extraction = try DocumentHTMLReader.extract(from: url, bookFormat: format, includesPages: includesPages)
             return ExtractedCache(
-                markdown: extraction.markdown, title: extraction.title, author: extraction.author
+                markdown: extraction.markdown, report: extraction.report, title: extraction.title, author: extraction.author
             )
         case .braille:
             let table = brailleTable ?? BrailleTableCatalog.defaultTableID
@@ -1458,7 +1504,8 @@ enum MarkdownCacheService {
                 )
             }
         case .daisy:
-            markdown = try DAISYParser.extractMarkdown(from: url, includesPages: includesPages)
+            let document = try DAISYParser.extract(from: url, includesPages: includesPages)
+            return ExtractedCache(markdown: document.markdown, report: document.report)
         case .mobi:
             return extractFromKindle(try MOBIParser.prepareBook(
                 url: url, includesPages: includesPages, hybrid: kindleHalf ?? MOBIBook.hybridChoice))
@@ -1485,7 +1532,8 @@ enum MarkdownCacheService {
         case .spreadsheet:
             // A heading for each sheet and a paragraph for each row (FMT35,
             // FMT36); a spreadsheet has no pages.
-            markdown = try SpreadsheetReader.extractMarkdown(from: url)
+            let sheet = try SpreadsheetReader.extract(from: url)
+            return ExtractedCache(markdown: sheet.markdown, report: sheet.report)
         case .csv:
             // The same for the one table of a delimited text file (FMT15),
             // decoded as plain text is.
@@ -1505,7 +1553,8 @@ enum MarkdownCacheService {
             )
         case .slides:
             // A slide deck as a book of its slides (FMT33, FMT36).
-            markdown = try SlideBookReader.extractMarkdown(from: url, includesPages: includesPages)
+            let deck = try SlideBookReader.extract(from: url, includesPages: includesPages)
+            return ExtractedCache(markdown: deck.markdown, report: deck.report)
         case .iworkPages, .iworkKeynote, .iworkNumbers:
             // Apple's three apps' documents, read from their own objects, or
             // from the PDF an old one carries, whose report names any page
@@ -1516,7 +1565,7 @@ enum MarkdownCacheService {
             // Audio books don't get text caching
             markdown = ""
         }
-        return ExtractedCache(markdown: markdown, guessedEncoding: guessedEncoding)
+        return ExtractedCache(markdown: markdown, report: report, guessedEncoding: guessedEncoding)
     }
 
     #if os(macOS)

@@ -63,6 +63,25 @@ final class BookSettingsLayoutTests: XCTestCase {
         }
     }
 
+    // MARK: - Dates
+
+    /// The publication date and an audiobook's year are said in words, and a date that calibre doesn't know has no row.
+    func testDatesAreSaidInWords() {
+        func value(of label: String, in info: LibraryBookInfo, _ format: BookFormat) -> String? {
+            Layout(of: book(format), info: info).facts.first { $0.label == label }?.value
+        }
+        var published = epubMetadata
+        XCTAssertEqual(value(of: "Publication Date", in: .epub(published, isCloudOnly: false), .epub), "April 2, 2019")
+        published.publicationDate = "2026-11-07T00:10:27.614674+00:00"
+        XCTAssertEqual(value(of: "Publication Date", in: .epub(published, isCloudOnly: false), .epub), "November 7, 2026")
+        published.publicationDate = "0101-01-01T00:00:00+00:00"
+        XCTAssertNil(value(of: "Publication Date", in: .epub(published, isCloudOnly: false), .epub))
+
+        var audio = AudioMetadata()
+        audio.year = "2016-02-05T08:00:00Z"
+        XCTAssertEqual(value(of: "Year", in: .audio(audio, isCloudOnly: false), .audio), "February 5, 2016")
+    }
+
     // MARK: - The Headings
 
     /// A book read aloud begins with its voice, an audiobook with its sound,
@@ -123,6 +142,58 @@ final class BookSettingsLayoutTests: XCTestCase {
         ])
         XCTAssertEqual(rows(.details, in: layout).last, .editDetails)
         XCTAssertFalse(rows(.details, in: layout).contains(.inCloud))
+    }
+
+    /// Full information offers the same publication details whether a
+    /// book was a recording, plain text, or a structured book.
+    func testEveryKindOfBookShowsItsPublication() {
+        for format in [BookFormat.audio, .txt, .epub, .braille] {
+            let row = book(format) {
+                $0.epubPublisher = "Quay Press"
+                $0.epubPublicationDate = "1981-05"
+                $0.epubLanguage = "nl"
+            }
+            let info: LibraryBookInfo = switch format {
+            case .audio: .audio(row.storedAudioMetadata, isCloudOnly: true)
+            case .epub: .epub(row.storedEPUBMetadata, isCloudOnly: true)
+            default: .simple
+            }
+            let facts = Layout(of: row, info: info).facts
+            XCTAssertEqual(facts.first { $0.label == "Publisher" }?.value, "Quay Press")
+            XCTAssertEqual(facts.first { $0.label == "Publication Date" }?.value, "May 1981")
+            XCTAssertEqual(facts.first { $0.label == "Language" }?.value, "nl")
+        }
+    }
+
+    /// Every entry is in full information. Keep commas in a subject and
+    /// keep the role beside the person it belongs to.
+    func testFullInformationDoesNotShortenTheNewDetails() {
+        var named = NamedDetails()
+        named.setContributors([
+            .init("B. Webb", role: "trl"), .init("S. Cole", role: "edt"), .init("J. Das", role: "ill"),
+            .init("calibre (5.36.0) [http://calibre-ebook.com]", role: "bkp"),
+            .init("calibre (9.18.0) [http://calibre-ebook.com]"),
+        ])
+        named.subjects = ["Maps, early", "Europe"]
+        named.bookDescription = "Part one.\n\nPart two."
+        let row = book(.txt) {
+            $0.details = BookDetails(named)
+            $0.epubPublisher = "Quay Press"
+            $0.epubPublicationDate = "1981"
+            $0.epubLanguage = "en"
+            $0.epubISBN = "9780306406157"
+        }
+        let layout = Layout(of: row, info: .simple)
+        XCTAssertEqual(names(.details, in: layout), [
+            "Title", "Author", "Translator", "Publisher", "Publication Date", "Description", "Language", "ISBN", "Subject", "Editor",
+            "Contributor",
+        ])
+        let facts = layout.facts
+        XCTAssertEqual(facts.first { $0.label == "Translator" }?.value, "B. Webb")
+        XCTAssertEqual(facts.first { $0.label == "Editor" }?.value, "S. Cole")
+        XCTAssertEqual(facts.first { $0.label == "Contributor" }?.value, "J. Das: ill")
+        XCTAssertEqual(facts.first { $0.label == "Description" }?.value, named.bookDescription)
+        XCTAssertEqual(facts.first { $0.label == "Subject" }?.value, "Maps, early and Europe")
     }
 
     /// A row says how many names remain, but Book Settings gives the

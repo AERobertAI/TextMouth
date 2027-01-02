@@ -103,16 +103,23 @@ package enum XLSXReader {
             // Charts, dialogs and macros have no worksheet cells. A broken
             // reference, though, might hide a second visible track list.
             guard let path = relationships.part(for: sheet.relationshipID, ofKind: RelationshipType.worksheet) else {
-                if writer.requiresCompleteRows, relationships.part(for: sheet.relationshipID) == nil { throw SheetReadError() }
+                if relationships.part(for: sheet.relationshipID) == nil {
+                    if writer.requiresCompleteRows { throw SheetReadError() }
+                    writer.report.noteBrokenReference(from: workbookPath)
+                }
                 continue
             }
             guard let data = try package.part(path, limit: sheetByteLimit) else {
                 if writer.requiresCompleteRows { throw SheetReadError() }
+                writer.report.noteUnreadPart(path)
                 continue
             }
             if writer.requiresCompleteRows { sheetByteLimit -= Int64(data.count) }
             let layout = XLSXSheetLayoutReader(data: data, file: path)
             try layout.read()
+            if !layout.isWorksheet {
+                writer.report.noteUnreadPart(path, reason: "it holds other data in place of a worksheet") // l10n: no (a parser's damage reason)
+            }
             writer.beginSheet(
                 named: sheet.name, hiddenColumns: layout.hiddenColumns, merges: layout.merges,
                 margins: layout.printMargins.lines(for: sheet.name)
@@ -371,6 +378,8 @@ package final class XLSXSheetLayoutReader: XLSXPartReader {
     /// Excel's last column, counted from 1.
     private static let lastColumn = 16_384
 
+    /// An empty worksheet is valid. An unrelated XML part is not.
+    private(set) var isWorksheet = false
     /// The hidden columns, counted from 0.
     package private(set) var hiddenColumns = IndexSet()
     /// The merged ranges.
@@ -389,6 +398,8 @@ package final class XLSXSheetLayoutReader: XLSXPartReader {
 
     package override func startElement(_ name: String, attributes: [String: String]) {
         switch Self.local(name) {
+        case "worksheet" where depth == 1:
+            isWorksheet = true
         case "col":
             // `min` to `max`, counted from 1, share one definition.
             // A definition that begins past Excel's last column hides nothing.
@@ -655,6 +666,11 @@ package final class XLSXSheetReader: XLSXPartReader {
             // in a track list could conceal the column that orders the files.
             guard let index = Int(value.trimmingCharacters(in: .whitespaces)), strings.indices.contains(index) else {
                 if writer.requiresCompleteRows { fail(unreadable) }
+                // No stored value means a blank cell. An index that leads
+                // nowhere means lost words, including a lost strings part.
+                if !value.isEmpty, writer.readsCell(row: rowIndex, column: columnIndex) {
+                    writer.report.noteUnreadPart(file, reason: "a cell names a missing shared string") // l10n: no (a parser's damage reason)
+                }
                 return .empty
             }
             return .text(strings[index])

@@ -44,6 +44,10 @@ MODULE_TESTS_FOLDER = "TextMouthModuleTests"
 # The Mac's test bundles, each a folder at the root named for its target, the hosted one first. A class's bundle is
 # the folder its file is in (HostedClass.bundle), so areas.conf and the requests keep naming classes alone.
 MAC_TEST_FOLDERS = (TESTS_FOLDER, MODULE_TESTS_FOLDER)
+# The old scenarios, functions without a class: LegacyScenarioHarness.swift runs them, and project.yml lists their files.
+SCENARIOS_FOLDER = "TextMouthTests/Sources/Tests"
+# Every folder whose Swift files the Mac's test bundles compile, for the tools that read all their code (TL145).
+MAC_TEST_SOURCES = (*MAC_TEST_FOLDERS, SCENARIOS_FOLDER)
 # The iPhone unit bundle's folder: `hosted_test_classes` reads it too, with `folder_name`.
 IOS_TESTS_FOLDER = "TextMouthiOSTests"
 TEST_TARGET = "TextMouthProductionTests"
@@ -80,12 +84,14 @@ class HostedClass:
     class's own declaration. test_count is the number of tests the class runs:
     its own `func test...()` members, those of its `extension` blocks anywhere
     in the folder, and those it inherits from a base class declared there.
-    A class with test_count == 0 is a helper and is not runnable.
+    A class with test_count == 0 is a helper and is not runnable. methods holds
+    the names of these tests.
     """
     name: str
     path: str
     line: int
     test_count: int
+    methods: Tuple[str, ...] = ()
 
     @property
     def runnable(self) -> bool:
@@ -110,7 +116,7 @@ _DECLARATION = re.compile(
 # A test: a method indented exactly one level (4 spaces) with no parameters.
 _TEST_METHOD = re.compile(
     r"^    (?:@\w+\s+)*(?:(?:private|fileprivate|override)\s+)*"
-    r"func\s+test\w*\s*\(\s*\)")
+    r"func\s+(test\w*)\s*\(\s*\)")
 
 
 def hosted_test_classes(root: Path, folder_name: str = TESTS_FOLDER) -> Dict[str, HostedClass]:
@@ -131,7 +137,7 @@ def hosted_test_classes(root: Path, folder_name: str = TESTS_FOLDER) -> Dict[str
     Tests added by `extension XCTestCase` are not attributed to any class.
     """
     declared: Dict[str, Tuple[str, int, Optional[str]]] = {}  # name -> path, line, superclass
-    own_tests: Dict[str, int] = {}
+    own_tests: Dict[str, List[str]] = {}  # name -> the names of the tests in its class and extension blocks
     folder = root / folder_name
     for source in sorted(folder.glob("*.swift")):
         relative = str(source.relative_to(root))
@@ -159,19 +165,21 @@ def hosted_test_classes(root: Path, folder_name: str = TESTS_FOLDER) -> Dict[str
                 elif not text.startswith("@"):
                     current = None
                 continue
-            if current and _TEST_METHOD.match(text):
-                own_tests[current] = own_tests.get(current, 0) + 1
+            method = _TEST_METHOD.match(text) if current else None
+            if method:
+                own_tests.setdefault(current, []).append(method.group(1))
 
-    def total(name: str, seen: Tuple[str, ...] = ()) -> int:
+    def tests_of(name: str, seen: Tuple[str, ...] = ()) -> List[str]:
         """Own tests plus those inherited from a base class declared here."""
-        count = own_tests.get(name, 0)
-        parent = declared[name][2] if name in declared else None
-        if parent and parent in declared and parent not in seen + (name,):
-            count += total(parent, seen + (name,))
-        return count
+        parent = declared[name][2]
+        inherited = tests_of(parent, seen + (name,)) if parent in declared and parent not in seen + (name,) else []
+        return own_tests.get(name, []) + inherited
 
-    return {name: HostedClass(name, path, line, total(name))
-            for name, (path, line, _super) in declared.items()}
+    found = {}
+    for name, (path, line, _super) in declared.items():
+        methods = tuple(tests_of(name))
+        found[name] = HostedClass(name, path, line, len(methods), methods)
+    return found
 
 
 def _classes_by_folder(root: Path) -> List[Dict[str, HostedClass]]:
@@ -309,20 +317,11 @@ def split_method(name: str) -> Tuple[str, Optional[str]]:
     return (cls, method) if slash else (name, None)
 
 
-def declared_methods(root: Path, hosted: HostedClass) -> List[str]:
-    """The names of the `func testX()` methods written in the file of `hosted`, in file order."""
-    text = (root / hosted.path).read_text(encoding="utf-8", errors="replace")
-    return re.findall(r"^\s*(?:@\w+\s+)*(?:(?:private|fileprivate|override)\s+)*func\s+(test\w*)\s*\(\s*\)",
-                      text, flags=re.MULTILINE)
-
-
-def _resolve_method(name: str, cls: str, method: str, root: Optional[Path],
-                    classes: Dict[str, HostedClass]) -> str:
+def _resolve_method(name: str, cls: str, method: str, classes: Dict[str, HostedClass]) -> str:
     """Checks `Class/testMethod` and returns it, or raises UnknownName with the closest names.
 
-    The class must be a runnable hosted class and the method a `func testX()`
-    declared in the class's own file. Without a `root` the files cannot be read, so the
-    method is refused too, never taken on trust.
+    The class must be a runnable hosted class and the method one of its own tests (HostedClass.methods), whichever
+    file they are in. A test of another class in the same file would run nothing under this one's name (TL131).
     """
     if cls not in classes:
         close = difflib.get_close_matches(cls, list(classes), n=5, cutoff=0.6)
@@ -332,9 +331,7 @@ def _resolve_method(name: str, cls: str, method: str, root: Optional[Path],
         raise UnknownName(f"'{cls}' is a helper class with no tests")
     if not _METHOD_NAME.match(method):
         raise UnknownName(f"'{method}' in '{name}' is not a test method name (they start with 'test')")
-    if root is None:
-        raise UnknownName(f"cannot check '{name}': no repository root given")
-    known = declared_methods(root, classes[cls])
+    known = classes[cls].methods
     if method not in known:
         close = difflib.get_close_matches(method, known, n=5, cutoff=0.6)
         hint = f"; closest: {', '.join(f'{cls}/{m}' for m in close)}" if close else ""
@@ -343,20 +340,19 @@ def _resolve_method(name: str, cls: str, method: str, root: Optional[Path],
 
 
 def resolve_names(names: Sequence[str], areas: Sequence[Area],
-                  classes: Dict[str, HostedClass], classes_only: bool = False,
-                  root: Optional[Path] = None) -> List[str]:
+                  classes: Dict[str, HostedClass], classes_only: bool = False) -> List[str]:
     """Turns area, class, and `Class/testMethod` NAMEs into one ordered list without repeats.
 
     classes_only is for --classes, where an area name is refused (a method is fine). An
     unknown name raises UnknownName with the closest matches in its message. A method
-    needs `root` (to read its class's file). A method whose class is also in the result,
-    by name or through an area, is dropped: the class runs once, with all its methods.
+    whose class is also in the result, by name or through an area, is dropped: the class
+    runs once, with all its methods.
     """
     result: List[str] = []
     for name in names:
         cls, method = split_method(name)
         if method is not None:
-            result.append(_resolve_method(name, cls, method, root, classes))
+            result.append(_resolve_method(name, cls, method, classes))
             continue
         members = None if classes_only else area_classes(areas, name)
         if members is not None and name == ALL_AREA:
@@ -446,7 +442,7 @@ class Summary:
     warnings: Tuple[Tuple[str, str, str], ...] = ()  # (path from the checkout's top, line, message): make check's
     crash: Optional[str] = None
     retried: Tuple[str, ...] = ()              # "RETRIED Class.test passed on try 2 of 3" (or skipped), one per test
-    succeeded: bool = False                    # "** TEST SUCCEEDED **" (or "TEST EXECUTE SUCCEEDED") seen
+    succeeded: bool = False                    # what xcodebuild's verdicts say of the run (_run_succeeded)
     tail: Tuple[str, ...] = ()                 # last log lines, shown when nothing else explains a failure
     log_path: Optional[str] = None             # set by the caller
     elapsed: Optional[float] = None            # seconds, set by the caller
@@ -470,6 +466,9 @@ _COMPILE_ERROR = re.compile(r"^(/.+?\.(?:swift|c|h|m|mm|cpp|cc|hpp|modulemap)):(
 # line starting at "error:".
 _BARE_ERROR = re.compile(r"^(?:[\w+.-]+: )?(?:fatal )?error: (?!Error Domain=)(.*)$")
 _CRASH = re.compile(r"crashed|Restarting after unexpected exit, crash, or test timeout")
+# xcodebuild's own verdict: `test` prints TEST SUCCEEDED or TEST FAILED, `test-without-building` (the --repeat runs, and the
+# two runs of bundles_beside.py) the same with EXECUTE.
+_VERDICT = re.compile(r"\*\* TEST (?:EXECUTE )?(?:SUCCEEDED|FAILED) \*\*")
 # The build wrapper copies the agent's unread board messages into the log
 # (bbs.py's describe_message): a header "#2491 finding from a to b, 10:02:11
 # 17 Oct: topic", then the reply, files, and body lines, each indented two
@@ -515,6 +514,15 @@ def _swift_warnings(text: str, root: Path) -> Tuple[Tuple[str, str, str], ...]:
     return tuple(dict.fromkeys(parts))
 
 
+def _run_succeeded(verdicts: Sequence[str]) -> bool:
+    """Whether a log's `verdicts` (_VERDICT, in their order) say that its run passed. The last one is the run's: a log joined
+    from shards holds each shard's and closes with its own, which is a failure when a shard is missing (TL135). Two runs
+    beside each other have a TEST EXECUTE verdict each and none together, so there a failed first one counts too."""
+    if not verdicts or "SUCCEEDED" not in verdicts[-1]:
+        return False
+    return "EXECUTE" not in verdicts[-1] or "** TEST EXECUTE FAILED **" not in verdicts
+
+
 def _executed_without_tries(line: str, tests: int, skipped: int, failures: int) -> str:
     """`line` (an Executed line) with the counts of the tests' final outcomes in place of xcodebuild's, which
     count every try of a retried test; its times are kept."""
@@ -544,7 +552,7 @@ def summarize_log(text: str, root: Path) -> Summary:
     failed_order: List[str] = []
     errors: Dict[Tuple[str, str, str], None] = {}
     crash = None
-    succeeded = False
+    verdicts: List[str] = []
     # make check's rule reads the warnings from the log as it was written.
     written, text = text, app_log_lines.rejoin(text)
     lines = text.splitlines()
@@ -554,9 +562,9 @@ def summarize_log(text: str, root: Path) -> Summary:
         if match:
             executed_line, executed, failures = match.group(1).strip(), int(match.group(2)), int(match.group(3))
             continue
-        # `test` prints TEST SUCCEEDED; `test-without-building` (the --repeat runs) TEST EXECUTE SUCCEEDED.
-        if "** TEST SUCCEEDED **" in line or "** TEST EXECUTE SUCCEEDED **" in line:
-            succeeded = True
+        match = _VERDICT.search(line)
+        if match:
+            verdicts.append(match.group())
             continue
         match = _TEST_ERROR.match(line)
         if match:
@@ -614,7 +622,7 @@ def summarize_log(text: str, root: Path) -> Summary:
     return Summary(
         executed_line=executed_line, executed=executed, failures=failures, retried=retried,
         failed_tests=failed_tests, errors=tuple(errors), warnings=_swift_warnings(written, root),
-        crash=crash, succeeded=succeeded,
+        crash=crash, succeeded=_run_succeeded(verdicts),
         tail=tuple(l.strip() for l in lines if l.strip())[-3:])
 
 

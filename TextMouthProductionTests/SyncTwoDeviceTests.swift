@@ -143,6 +143,117 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(after.library.books.first?.localVoiceID, "only on the iPhone")
     }
 
+    /// The Mac's library.json is lost while its sync is off, and its library is made again from the disk, without a Reading
+    /// List and with new IDs for the folders. When it joins the store again, nothing of that reaches the iPhone, where the
+    /// listener went on meanwhile: the Mac takes the list and the places from there, and a feed is in its folder on both
+    /// (FU132). The Mac's own new book and folder go out.
+    func testALibraryMadeAgainWithoutSyncPassesNoLossOn() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("rejoin-after-loss"))
+        let radio = BookFolder(name: "Radio")
+        let books = ["One", "Two", "Three"].map { SyncTestFixtures.book(title: $0, folderPath: radio.fullPath) }
+        let feed = Feed(
+            feedURL: try XCTUnwrap(URL(string: "https://example.com/rejoin")), folderID: radio.id,
+            subscribedDate: Date(timeIntervalSince1970: 1)
+        )
+        var mac = SyncTestFixtures.library(books: books, folders: [radio])
+        mac.readingList = ReadingList(bookIDs: books.map(\.id), continuation: .stop)
+        try await world.mac.engine.record(library: mac, feeds: [feed])
+        for book in books {
+            try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        }
+        _ = try await world.sync(world.mac.engine, holding: mac)
+        var phone = try await world.sync(world.phone.engine, holding: Library()).library
+
+        let first = try XCTUnwrap(books.first), third = try XCTUnwrap(books.last)
+        phone.edit(third.id) { $0.folderPath = "" }
+        phone.readingList.remove([first.id])
+        phone = try await world.sync(world.phone.engine, holding: phone).library
+        let new = SyncTestFixtures.book(title: "Four", folderPath: "Essays")
+        mac.books.append(new)
+        mac.folders = [BookFolder(name: "Essays"), BookFolder(name: radio.name)]
+        mac.readingList = ReadingList()
+        try world.mac.files.forgetLibrary()
+        try world.restart(\.mac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: new), for: new.id)
+        mac = try await world.sync(world.mac.engine, holding: mac).library
+        phone = try await world.sync(world.phone.engine, holding: phone).library
+
+        for (device, library) in [(world.mac, mac), (world.phone, phone)] {
+            XCTAssertEqual(library.readingList.bookIDs, books.dropFirst().map(\.id), device.identity.name)
+            XCTAssertEqual(library.readingList.continuation, .stop, device.identity.name)
+            // A duplicate is a failure to report, even when both copies landed in the same folder.
+            XCTAssertEqual(
+                Dictionary(grouping: library.books, by: \.title).mapValues { $0.map(\.folderPath) },
+                ["One": ["Radio"], "Two": ["Radio"], "Three": [""], "Four": ["Essays"]], device.identity.name
+            )
+            XCTAssertEqual(library.folders.map(\.fullPath).sorted(), ["Essays", "Radio"], device.identity.name)
+            let merge = await device.engine.application(for: library, feeds: [feed], voices: nil)
+            let folderID = merge.feeds.feedsToChange.first?.folderID ?? feed.folderID
+            XCTAssertEqual(library.folders.first { $0.id == folderID }?.fullPath, "Radio", device.identity.name)
+        }
+    }
+
+    /// However the listener went on with the iPhone, and whatever books the Mac got and lost meanwhile: once the Mac has
+    /// joined again, both have all that the iPhone had, and the Mac's new books (FU132).
+    func testALibraryMadeAgainWithoutSyncTakesNothingFromTheOthers() async throws {
+        let paths = ["", "Atlas", "Boats", "Atlas/Cliffs"]
+        /// The folders, with IDs of their own each time, as they are made again from the disk.
+        func folders() -> [BookFolder] { [BookFolder(name: "Atlas"), BookFolder(name: "Boats"), BookFolder(name: "Cliffs", parentPath: "Atlas")] }
+        /// What the listener would notice of `library`.
+        func state(_ library: Library) -> [String] {
+            library.books.map { "\($0.title) in \($0.folderPath) at \($0.readingPosition?.characterOffset ?? 0)" }.sorted()
+                + library.folders.map(\.fullPath).sorted() + library.readingList.bookIDs.map(\.uuidString)
+                + ["\(library.readingList.continuation)"]
+        }
+        for seed in 1...30 {
+            var random = SyncSeededGenerator(seed: UInt64(seed))
+            var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("rejoin-random-\(seed)"))
+            /// Books of these numbers, each in some folder.
+            func books(_ numbers: ClosedRange<Int>) -> [Book] {
+                numbers.map { SyncTestFixtures.book(title: "Book \($0)", folderPath: paths.randomElement(using: &random) ?? "") }
+            }
+            let old = books(1...6), new = books(7...8)
+            var mac = SyncTestFixtures.library(books: old, folders: folders())
+            mac.readingList = ReadingList(bookIDs: old.map(\.id).shuffled(using: &random).dropLast(2), continuation: .stop)
+            try await world.mac.engine.record(library: mac)
+            for book in old { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+            mac = try await world.sync(world.mac.engine, holding: mac).library
+            var phone = try await world.sync(world.phone.engine, holding: Library()).library
+
+            for step in 1...Int.random(in: 1...5, using: &random) {
+                guard let id = phone.books.randomElement(using: &random)?.id else { break }
+                let path = paths.randomElement(using: &random) ?? ""
+                switch Int.random(in: 0...3, using: &random) {
+                case 0: phone.edit(id) { $0.folderPath = path }
+                case 1: phone.readingList.remove([id])
+                case 2:
+                    phone.edit(id) {
+                        $0.readingPosition = ReadingPosition(characterOffset: step)
+                        $0.readingPosition?.lastUpdated = Date(timeIntervalSince1970: Double(step))
+                    }
+                default: phone.removeBook(id: id)
+                }
+                phone = try await world.sync(world.phone.engine, holding: phone).library
+            }
+            var expected = phone
+            expected.books += new
+
+            mac.folders = folders()
+            mac.readingList = ReadingList()
+            for book in old where Int.random(in: 0...4, using: &random) == 0 { mac.removeBook(id: book.id) }
+            mac.books += new
+            try world.mac.files.forgetLibrary()
+            try world.restart(\.mac)
+            for book in new { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+            for _ in 1...2 {
+                mac = try await world.sync(world.mac.engine, holding: mac).library
+                phone = try await world.sync(world.phone.engine, holding: phone).library
+            }
+            XCTAssertEqual(state(phone), state(expected), "the iPhone, seed \(seed)")
+            XCTAssertEqual(state(mac), state(expected), "the Mac, seed \(seed)")
+        }
+    }
+
     /// A folder's automatic landing never answers a book deletion (B133).
     /// Exercise both delivery orders, including a restart before the second record.
     func testDeletingAFolderCannotReviveItsRemovedBook() async throws {

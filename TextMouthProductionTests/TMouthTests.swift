@@ -762,6 +762,64 @@ final class TMouthTests: XCTestCase {
         for name in ["speech", "mp3", "other"] { refused(call(["convert", file.path, "--to", name])) }
     }
 
+    /// A converted file keeps its pictures, as Export… in TextMouth does (FU141), also where the book was unpacked or unlocked
+    /// for this command alone. One it has to do without is named with the errors, never among the paths.
+    func testConvertKeepsThePicturesOfAFile() throws {
+        let made = try PictureBookFixtures.makeEPUB(documents: [
+            ("a/one.xhtml", #"<p><img src="figure.png" alt="A buoy"/></p><p><img src="lost.png" alt="A mast"/></p>"#),
+            ("b/two.xhtml", #"<p><img src="figure.png" alt="A quay"/></p>"#),
+        ], files: [("a/figure.png", ExportPictureFixtures.png), ("b/figure.png", ExportPictureFixtures.gif)])
+        let word = try makeTemporaryZip(prefix: "Picture", entries: [
+            "word/document.xml": Data("""
+                <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" \
+                xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" \(Self.pptxNamespaces)><w:body>\
+                <w:p><w:r><w:t>Soundings</w:t></w:r></w:p><w:p><w:r><w:drawing><pic:pic>\
+                <pic:nvPicPr><pic:cNvPr descr="A buoy"/></pic:nvPicPr><pic:blipFill><a:blip r:embed="buoy"/></pic:blipFill>\
+                </pic:pic></w:drawing></w:r></w:p></w:body></w:document>
+                """.utf8),
+            "word/_rels/document.xml.rels": Data(pptxRelationshipsXML([("buoy", "image", "media/buoy.png")]).utf8),
+            "word/media/buoy.png": ExportPictureFixtures.png,
+        ])
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        let file = folder.appendingPathComponent("Soundings.epub"), document = folder.appendingPathComponent("Soundings.docx")
+        try FileManager.default.moveItem(at: made, to: file)
+        try FileManager.default.moveItem(at: word, to: document)
+        let unpacked = folder.appendingPathComponent("Unpacked")
+        XCTAssertEqual(call(["archive", "extract", file.path, "--out", unpacked.path]).status, 0)
+
+        let target = folder.appendingPathComponent("Copy.epub")
+        for source in try [file, unpacked, protectedCopy(of: file, .epub), document, protectedCopy(of: document, .docx)] {
+            let result = call(["convert", source.path, "--force", "--out", target.path]) { Secret("receipt") }
+            XCTAssertEqual(result.status, 0, result.error)
+            XCTAssertEqual(result.text, folder.resolvingSymlinksInPath().appendingPathComponent(target.lastPathComponent).path + "\n")
+            let copy = try EPUBPictures(url: target)
+            XCTAssertEqual(copy.bytes(atPath: "OEBPS/images/picture-1.png"), ExportPictureFixtures.png, source.path)
+            let isWord = source.pathExtension == "docx"
+            XCTAssertEqual(copy.bytes(atPath: "OEBPS/images/picture-2.gif"), isWord ? nil : ExportPictureFixtures.gif, source.path)
+            XCTAssertEqual(result.error, isWord ? "" : "Left 1 picture out of Copy.epub: lost.png.\n", source.path)
+        }
+
+        let page = folder.appendingPathComponent("Copy.pdf")
+        XCTAssertEqual(call(["convert", file.path, "--out", page.path]).error, "Left 1 picture out of Copy.pdf: lost.png.\n")
+        XCTAssertNotNil(try Data(contentsOf: page).range(of: Data("/Subtype /Image".utf8)))
+        XCTAssertEqual(call(["convert", file.path, "--to", "html"]).error, "", "HTML never keeps them, so none is missed")
+    }
+
+    /// A copy of the book `file` with the password "receipt", its reading text in it, as Protect… makes one.
+    private func protectedCopy(of file: URL, _ format: BookFormat) throws -> URL {
+        let package = try TextPipelineFixtures.temporaryFolder(for: self)
+        let source = package.appendingPathComponent(file.lastPathComponent)
+        try FileManager.default.copyItem(at: file, to: source)
+        let reading = try TextMouthRuntime.$isTerminalCommand.withValue(true) { try TMouth().book(at: file) }
+        try Data(XCTUnwrap(reading.markdown).utf8).write(to: TextMouthPaths.contentMarkdownPath(in: package))
+        let book = Book(title: reading.info.title, format: format, filePath: source.path, md5Hash: "sample",
+                        tmbDirectoryName: "Soundings.tmb")
+        try book.makeBookInfo().saveRecord(to: package)
+        let copy = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent(file.lastPathComponent)
+        _ = try SealedBook(book, inventory: SealedBook.inventory(in: package)).seal(package, to: copy, password: Secret("receipt"))
+        return copy
+    }
+
     /// A missing file in the middle or near the end must not stop a
     /// reading, break the JSON list or cost the next book its conversion.
     func testTenFilesWithTwoFailuresKeepTheOtherEightInOrder() throws {

@@ -88,6 +88,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Helper programs TextMouth watches](docs/user/helper-programs.md): the converters and the braille helper.
 - [Keeping your library in the cloud](docs/user/cloud-library.md): iCloud Drive, Dropbox, Google Drive.
 - [Syncing your library between your devices](docs/user/syncing-your-library.md): Set Up Sync and Sync Now.
+- [Sync: older versions and limits](docs/user/sync-versions-and-limits.md): what stays behind.
   - [Syncing on the iPhone](docs/user/syncing-on-iphone.md): the Sync section, and Sync Now.
 - [Editing settings in config.json](docs/user/config-json.md): every setting the file holds.
 

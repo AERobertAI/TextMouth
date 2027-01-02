@@ -147,6 +147,23 @@ enum ImportAudioConverter {
         /// its place as silence (FU03, FU124). A frame that failed inside
         /// a packet the decoder took is left out instead.
         var keepsSilence = false
+        /// How many of the source's chapters the .m4a has no mark for, past
+        /// the most that the FFmpeg session gives (B480).
+        var chaptersLeftOut = 0
+        /// Whether the source is the only copy of something: of sound that
+        /// was not decoded (B165), or of chapters left out.
+        var isIncomplete: Bool { partlyDecoded || chaptersLeftOut > 0 }
+        /// What a transcript knows the source and the converted file by, once
+        /// the library has read both (`readyToCommit()`, B509). An import's
+        /// book has no transcript yet, so its conversions have none.
+        var fingerprints: Fingerprints?
+
+        /// The fingerprints of a conversion's two files. The converted one
+        /// keeps its own under every name it is given.
+        struct Fingerprints: Equatable, Sendable {
+            let source: FileFingerprint
+            let converted: FileFingerprint
+        }
         #if os(iOS)
         /// Preserve what the decoder learned before the staged source goes away.
         var missingCorrection = false
@@ -1530,12 +1547,19 @@ enum ImportAudioConverter {
     /// one (a WavPack correction file, `OwnAudioConverter.companion(of:)`),
     /// which is of no use without it.
     static func removeSources(of conversions: [Conversion]) throws {
-        for conversion in conversions {
-            if let companion = OwnAudioConverter.companion(of: conversion.source) {
+        for (conversion, companion) in pairedSources(conversions) {
+            if let companion {
                 try FileManager.default.removeItem(at: companion)
             }
             try FileManager.default.removeItem(at: conversion.source)
         }
+    }
+
+    /// Find every correction before the first source moves or goes.
+    /// Otherwise two possible owners can shrink to one, making an
+    /// unused correction seem to belong to whichever file goes last.
+    private static func pairedSources(_ conversions: [Conversion]) -> [(Conversion, URL?)] {
+        conversions.map { ($0, OwnAudioConverter.companion(of: $0.source)) }
     }
 
     /// The hidden folder at the top of a book's package that holds the
@@ -1559,10 +1583,10 @@ enum ImportAudioConverter {
     /// - Throws: the file system's error; the import then fails at
     ///   Converting its audio, with everything staged removed.
     static func keepSources(of conversions: [Conversion], from base: URL, inPackage package: URL) throws {
-        for conversion in conversions {
+        for (conversion, companion) in pairedSources(conversions) {
             let destination = try keptPlace(of: conversion.source, from: base, inPackage: package)
             // A companion (a WavPack correction file) is kept beside its file, under its own name.
-            if let companion = OwnAudioConverter.companion(of: conversion.source) {
+            if let companion {
                 try FileManager.default.moveItem(
                     at: companion,
                     to: destination.deletingLastPathComponent().appendingPathComponent(companion.lastPathComponent)

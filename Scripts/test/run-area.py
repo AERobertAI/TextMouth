@@ -4,9 +4,9 @@
 Usage: Scripts/test/run-area.py [options] NAME [NAME ...]
 
 A NAME is an area (listed in Scripts/test/areas.conf), a test class, or one test
-method written Class/testMethod (a `func testX()` declared in the class's own file;
-a typo is refused with the closest names; a method whose class is also named runs
-once, with its class). `all`
+method written Class/testMethod (a `func testX()` of the class, in its own block, an
+extension or a base class; a typo is refused with the closest names; a method whose
+class is also named runs once, with its class). `all`
 is a built-in area: every runnable test class of the Mac's bundles (those no
 area lists yet come last). Order is kept, repeats are
 dropped, and ONE xcodebuild run covers them all (each launch of the test host
@@ -110,7 +110,6 @@ import os
 import re
 import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -203,14 +202,14 @@ def split_classes(values):
 # Listing
 # ---------------------------------------------------------------------------
 
-def list_lines(names, areas, classes, root=None):
+def list_lines(names, areas, classes):
     """Lines for --list: every area when no NAME, else each NAME's classes."""
     if not names:
         everything = testkit.resolve_names([testkit.ALL_AREA], areas, classes)
         lines = [f"{a.name}: {len(a.classes)} classes. {a.description}" for a in areas]
         lines.append(f"{testkit.ALL_AREA}: {len(everything)} classes. Every runnable test class, those no area lists yet last")
         return lines
-    return testkit.resolve_names(names, areas, classes, root=root)
+    return testkit.resolve_names(names, areas, classes)
 
 
 def unassigned_lines(areas, classes, clashes=()):
@@ -254,18 +253,14 @@ def run_child(command, env, root, log_path):
     """Runs the command with all its output in the log. Returns its exit status.
 
     The child gets its own process group, so a Ctrl-C reaches this script (not
-    the child directly); this script then forwards an interrupt to the group
-    and gives it time to release its build slot. Raises KeyboardInterrupt
-    after the child has stopped.
+    the child directly), and so does the SIGTERM of the GitHub runner's time
+    limit. process_groups.run then ends the group, with time to release its
+    build slot, and raises KeyboardInterrupt, or SystemExit for SIGTERM, after
+    the child has stopped.
     """
     with open(log_path, "wb") as log:
-        child = subprocess.Popen(command, cwd=root, env=env, stdin=subprocess.DEVNULL,
-                                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        try:
-            return child.wait()
-        except KeyboardInterrupt:
-            process_groups.end_group(child, ((signal.SIGINT, 20), (signal.SIGTERM, 10), (signal.SIGKILL, 5)))
-            raise
+        return process_groups.run(command, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                                  stdout=log, stderr=subprocess.STDOUT)
 
 
 def summarize_file(log_path, root, elapsed=None, status=None):
@@ -303,17 +298,17 @@ def print_lines(lines):
 # ---------------------------------------------------------------------------
 
 # The folders whose changes count, and the default comparison point. CHANGED_TESTS is the hosted bundle's (the l10n
-# reach tool reads it); CHANGED_TEST_FOLDERS holds every Mac test bundle's, the host-free one's too (TL43).
+# reach tool reads it); CHANGED_TEST_FOLDERS holds all that the Mac's test bundles compile (TL43, TL145).
 CHANGED_APP = "TextMouth/"
 CHANGED_TESTS = "TextMouthProductionTests/"
-CHANGED_TEST_FOLDERS = tuple(f"{folder}/" for folder in testkit.MAC_TEST_FOLDERS)
+CHANGED_TEST_FOLDERS = tuple(f"{folder}/" for folder in testkit.MAC_TEST_SOURCES)
 CHANGED_DATA = "TestData/"
 DEFAULT_BASE = "main"
 
 
 def changed_test_folders(root: Path):
-    """The Mac test bundles' folders whose changes count, each with its slash: the hosted bundle's, and the host-free
-    one's once it is in the tree, so that a tree of one bundle is read, and named in messages, as before."""
+    """The Mac test bundles' folders whose changes count, each with its slash: the hosted bundle's, and each other once it
+    is in the tree, so that a tree of one bundle is read, and named in messages, as before."""
     return [folder for folder in CHANGED_TEST_FOLDERS
             if folder == CHANGED_TESTS or (root / folder.rstrip("/")).is_dir()]
 
@@ -359,6 +354,8 @@ _TYPE_DECLARATION = re.compile(
     r"(?:(?:private|fileprivate|internal|public|open|final|indirect|nonisolated)\s+)*"
     r"(class|struct|enum|protocol|actor|extension)\s+([A-Za-z_][\w.]*)")
 _WORD = re.compile(r"\w+")
+# The function by which a class of the hosted bundle runs the old scenarios of a file (testkit.SCENARIOS_FOLDER).
+_SCENARIO_RUNNER = re.compile(r"^func (run\w+)\(\)", re.MULTILINE)
 
 
 def declared_type_names(source: str, file_name: str):
@@ -460,11 +457,14 @@ def names_of_changes(changes):
 
     An app file contributes its declared type names. A TestData file
     contributes its base name (`Sample.epub` gives `Sample`), which a test that
-    loads it usually spells out.
+    loads it usually spells out. A file of old scenarios holds no class, and
+    contributes the functions by which one runs them.
     """
     names, test_paths = set(), set()
     for path, text in changes.items():
-        if path.startswith(CHANGED_TEST_FOLDERS) and path.endswith(".swift"):
+        if path.startswith(testkit.SCENARIOS_FOLDER + "/"):
+            names.update(_SCENARIO_RUNNER.findall(text or ""))
+        elif path.startswith(CHANGED_TEST_FOLDERS) and path.endswith(".swift"):
             test_paths.add(path)
         elif path.startswith(CHANGED_APP) and path.endswith(".swift") and text is not None:
             names.update(declared_type_names(text, path))
@@ -850,21 +850,23 @@ def selftest() -> int:
     except testkit.UnknownName as error:
         check("an unknown name offers the closest", "no area or class named 'tw'; closest: two" in str(error), error)
 
-    # One test method, written Class/testMethod: it is checked against its class's file.
+    # One test method, written Class/testMethod: it is checked against its class.
     with tempfile.TemporaryDirectory() as folder:
-        scratch = Path(folder)
-        (scratch / "A.swift").write_text(
-            "final class A: XCTestCase {\n    func testOne() {}\n    @MainActor\n    func testTwo() throws {}\n}\n")
-        method_classes = {"A": testkit.HostedClass("A", "A.swift", 1, 2), "H": testkit.HostedClass("H", "A.swift", 1, 0)}
+        tests = Path(folder) / testkit.TESTS_FOLDER
+        tests.mkdir()
+        (tests / "A.swift").write_text(
+            "final class A: XCTestCase {\n    func testOne() {}\n    @MainActor\n    func testTwo() throws {}\n}\n"
+            "final class H {\n    func help() {}\n}\n")
+        method_classes = testkit.hosted_test_classes(Path(folder))
 
-        def methods(names, classes_only=False, root_arg=scratch):
+        def methods(names, classes_only=False):
             """Resolves `names` against the scratch class A (two tests) and the helper H."""
-            return testkit.resolve_names(names, sample, method_classes, classes_only=classes_only, root=root_arg)
+            return testkit.resolve_names(names, sample, method_classes, classes_only=classes_only)
 
-        def refusal(names, **more):
+        def refusal(names):
             """The message resolving `names` is refused with, or None when it is accepted."""
             try:
-                methods(names, **more)
+                methods(names)
             except testkit.UnknownName as error:
                 return str(error)
             return None
@@ -877,8 +879,7 @@ def selftest() -> int:
         check("a method whose class is also named runs with its class",
               methods(["A/testOne", "A"]) == ["A"] and methods(["A", "A/testOne"]) == ["A"])
         check("a method whose class is in an area runs with its class",
-              testkit.resolve_names(["one", "A/testOne"], sample,
-                                    {n: testkit.HostedClass(n, "A.swift", 1, 1) for n in "ABC"}, root=scratch) == ["A", "B"])
+              testkit.resolve_names(["one", "A/testOne"], sample, method_classes) == ["A", "B"])
         check("a method of another class stays beside a named class",
               testkit.drop_covered_methods(["B", "A/testOne"]) == ["B", "A/testOne"])
         typo = refusal(["A/testOn"])
@@ -886,8 +887,6 @@ def selftest() -> int:
         check("an unknown class in a method is refused", "no class named 'Z'" in (refusal(["Z/testOne"]) or ""))
         check("a helper class's method is refused", "helper class" in (refusal(["H/testOne"]) or ""))
         check("a name that is not a test method is refused", "not a test method name" in (refusal(["A/helper"]) or ""))
-        check("a method is never taken on trust without a root",
-              "no repository root" in (refusal(["A/testOne"], root_arg=None) or ""))
     # A method reaches xcodebuild as one more -only-testing level, in a --repeat run too.
     check("a method becomes -only-testing:Target/Class/method",
           testkit.build_command(Path("/r"), ["A/testOne", "B"], "/tmp/D", use_slot=False)[-2:]
@@ -1196,6 +1195,9 @@ public indirect enum Epsilon {}
               sorted(changes) == ["TestData/Sample.epub", "TextMouth/Models/Fresh.swift", "TextMouth/Models/Gone.swift",
                                   "TextMouth/Models/Kept.swift"] and changes["TextMouth/Models/Gone.swift"] == "struct Gone {}\n",
               sorted(changes))
+        scenarios = names_of_changes({f"{testkit.SCENARIOS_FOLDER}/PartTests.swift": "@MainActor\nfunc runPartTests() {\n}\n"})
+        check("changed names: a file of scenarios gives the function that a class runs them by",
+              scenarios == ({"runPartTests"}, set()), scenarios)
         names, test_paths = names_of_changes(changes)
         check("changed names: types of every app file plus a TestData base name",
               {"Kept", "Added", "Gone", "Fresh", "Sample"} <= names and not test_paths, names)
@@ -1344,14 +1346,14 @@ def main(argv) -> int:
             return 0
     try:
         if args.list:
-            print_lines(list_lines(names, areas, classes, root))
+            print_lines(list_lines(names, areas, classes))
             return 0
         if not names and not extra and not args.changed:
             return usage_error("no area or class named; try --list, or -h for help")
-        selected = testkit.resolve_names(names, areas, classes, root=root)
+        selected = testkit.resolve_names(names, areas, classes)
         # Methods and classes mix in one run; a method whose class is also named runs with its class.
         selected = testkit.drop_covered_methods(list(dict.fromkeys(
-            changed_picks + selected + testkit.resolve_names(extra, areas, classes, classes_only=True, root=root))))
+            changed_picks + selected + testkit.resolve_names(extra, areas, classes, classes_only=True))))
     except testkit.UnknownName as error:
         return usage_error(str(error))
     if not selected:

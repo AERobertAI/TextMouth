@@ -251,9 +251,11 @@ extension XCTestCase {
     /// of the sound never come, and no count says so. With `inFilm` the file
     /// holds a picture too. The sound's declared length and the last
     /// packet of each track can differ from the amount actually decoded.
+    /// `chaptersLeftOut` are stated and never written, as a session does
+    /// with those past its most.
     func standInOfTwoSeconds(
         refusedPackets: UInt32, refusedFrames: UInt32 = 0, statingLength: Bool = true, missing: TimeInterval = 0, inFilm: Bool = false,
-        soundLength: TimeInterval = 2, soundEnd: TimeInterval? = nil, pictureEnd: TimeInterval = 2
+        soundLength: TimeInterval = 2, soundEnd: TimeInterval? = nil, pictureEnd: TimeInterval = 2, chaptersLeftOut: Int = 0
     ) throws -> FFmpegTestHelper {
         let frames = 44_100 - Int(missing * 22_050)
         let length = statingLength ? "2.000000" : nil
@@ -262,6 +264,7 @@ extension XCTestCase {
                 FFmpegTestStream.replacing("duration", with: statingLength ? String(soundLength) : nil, in:
                     FFmpegTestStream.replacing("format_duration", with: length, in:
                         FFmpegTestStream.replacing("more_than_sound", with: inFilm ? "1" : "0", in: FFmpegTestStream.wmaInfo)))))
+            + (chaptersLeftOut > 0 ? [("chapters", String(chaptersLeftOut))] : [])
         let end = FFmpegTestStream.end(
             frames: UInt64(frames), refusedPackets: refusedPackets, refusedFrames: refusedFrames,
             soundEnd: UInt64((soundEnd ?? (2 - missing)) * 1_000_000), pictureEnd: inFilm ? UInt64(pictureEnd * 1_000_000) : 0
@@ -440,9 +443,10 @@ extension XCTestCase {
     /// A Matroska file of `tracks`, each of one PCM block (16-bit silence
     /// by default), written as `name` to a sandbox folder of the
     /// test's own. The layout is Matroska's EBML: the EBML header, then a
-    /// segment of its info, its tracks, and one cluster of a SimpleBlock for
-    /// each, each element's size in eight bytes.
-    func matroskaOfPCM(_ tracks: [MatroskaPCMTrack], named name: String) throws -> URL {
+    /// segment of its info, its tracks, its `chapters` chapters, a millisecond
+    /// apart, and one cluster of a SimpleBlock for each track, each element's
+    /// size in eight bytes.
+    func matroskaOfPCM(_ tracks: [MatroskaPCMTrack], chapters: Int = 0, named name: String) throws -> URL {
         /// `value` as `count` big-endian bytes.
         func bigEndian(_ value: UInt64, bytes count: Int) -> [UInt8] {
             (0..<count).reversed().map { UInt8((value >> UInt64($0 * 8)) & 0xFF) }
@@ -489,8 +493,17 @@ extension XCTestCase {
             // The track's number, time 0 of the cluster, a key frame; then the samples.
             blocks += element([0xA3], [0x80 | UInt8(index + 1), 0x00, 0x00, 0x80] + samples)
         }
+        // Each chapter has a number of its own, from 1, a start in nanoseconds, and a title.
+        let atoms = (0..<chapters).flatMap { index in
+            element([0xB6], joinedBytes(
+                unsigned([0x73, 0xC4], index + 1), unsigned([0x91], index * 1_000_000),
+                element([0x80], string([0x85], "Chapter \(index + 1)"))
+            ))
+        }
+        let edition = chapters > 0 ? element([0x10, 0x43, 0xA7, 0x70], element([0x45, 0xB9], atoms)) : []
         let segment = joinedBytes(
-            info, element([0x16, 0x54, 0xAE, 0x6B], entries), element([0x1F, 0x43, 0xB6, 0x75], unsigned([0xE7], 0) + blocks))
+            info, element([0x16, 0x54, 0xAE, 0x6B], entries), edition,
+            element([0x1F, 0x43, 0xB6, 0x75], unsigned([0xE7], 0) + blocks))
         let file = try makeSandboxDirectory("FFmpegMatroska").appendingPathComponent(name)
         try Data(header + element([0x18, 0x53, 0x80, 0x67], segment)).write(to: file)
         return file

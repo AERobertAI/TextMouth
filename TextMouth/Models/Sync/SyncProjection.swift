@@ -83,8 +83,10 @@ enum SyncBookValues {
 
     /// The same of a shared value, which one or more fields of the row hold.
     static func canSync(_ shared: BookSharedValue, in book: Book) -> Bool {
-        // Coauthors use the hand-edit note kept beside the primary name.
-        if shared.detail == .author, !canSync(.author, in: book) { return false }
+        // Coauthors, language and ISBN keep their notes in the row's hand edits.
+        if let field = shared.detail, !Book.MetadataField.details.contains(field), book.unreadableFields["handEdits"] != nil {
+            return false
+        }
         return !shared.rowKeys.contains { book.unreadableFields[$0] != nil }
     }
 
@@ -99,7 +101,7 @@ enum SyncBookValues {
 
     /// Writes a `source` register's `value` to `book` (FR69). Null leaves the book as it is: a web
     /// record is never taken away by a device that holds none. Otherwise the book's record takes the
-    /// address and the interval, keeping what its own server said of its copy; a book without a record
+    /// address and interval, keeping the server's answer for the same resource. A book without a record
     /// gets one, with nothing fetched under it yet. False for a value that is no source.
     private static func setSource(_ value: JSONValue, in book: inout Book) -> Bool {
         // A device that still holds the former address cannot make
@@ -108,13 +110,7 @@ enum SyncBookValues {
         if value == .null { return true }
         guard let decoded = SyncValueCoding.decode(SyncSourceValue.self, from: value) else { return false }
         var source = book.webSource ?? WebSource(address: decoded.address)
-        // An older device can change the interval without knowing about
-        // members. Such an edit must not erase the book's path. Another
-        // address means that the book was replaced there, by a plain file.
-        if decoded.archiveMember != nil || source.comparisonKey != WebSource.comparisonKey(of: decoded.address) {
-            source.archiveMember = decoded.archiveMember
-        }
-        source.address = decoded.address
+        source.takeLocation(decoded.address, member: decoded.archiveMember)
         // An interval this TextMouth can't keep (a later one's) reads as never, as the record's reader takes it.
         source.reloadHours = decoded.reload.flatMap { WebSource.reloadHoursRange.contains($0) ? $0 : nil }
         book.webSource = source
@@ -135,7 +131,12 @@ enum SyncBookValues {
             book.author = text
             // Older devices can rename or clear the primary author
             // without sending anything under the new coauthors key.
-            if !book.hasUnreadableDetails { book.normalizeAuthorList() }
+            if !book.hasUnreadableDetails {
+                book.details.authors = book.details.authors.map { names in
+                    names.prefix(1) + Book.furtherAuthors(Array(names.dropFirst()), beside: text)
+                }
+                book.normalizeAuthorList()
+            }
         case .publisher: return setText(value) { book.epubPublisher = $0 }
         case .publicationDate: return setText(value) { book.epubPublicationDate = $0 }
         case .album: return setText(value) { book.audioAlbum = $0 }
@@ -316,6 +317,9 @@ struct SyncUnsavedRecords: Equatable, Sendable {
     var index = false
     /// The books and the feeds whose own records couldn't be.
     var books: Set<UUID> = [], feeds: Set<UUID> = []
+    /// The feeds that the listener deleted since the last recording. One that an unsaved merge had brought was here, though
+    /// neither a file nor the baseline says so (B381).
+    var deletedFeeds: Set<UUID> = []
 
     /// Whether the next start finds the old value under `key`. It doesn't use a library.json that is behind: a book is then
     /// where its package is and as the record there has it, and the folders and the Reading List are as the sync's own
@@ -345,6 +349,9 @@ struct SyncProjection: Equatable, Sendable {
     /// In a baseline, the number of the library.json it was saved beside (B120, `Library.IndexNumber`). It has no key, so
     /// it never leaves this device.
     var indexNumber: Int64?
+    /// In a baseline, whether the folders' listening options have been recorded with it (FU140). Before that they traveled
+    /// nowhere, so what they were is no choice made now.
+    var hasFolderOptions = false
     /// Each key's value. A book's place on the reading list is its order, a
     /// whole number, in the projection of a library, and its order key, a
     /// string, in a baseline; `SyncMerge.changes` knows both.
@@ -584,6 +591,7 @@ struct SyncProjection: Equatable, Sendable {
         guard !brought.isEmpty else { return onDisk.count != behind }
         var others = Set(SyncMerge.changes(from: taking(brought), to: now, atLaunch: false).keys)
         others.subtract(removed.map { .book($0, .presence) })
+        others.subtract(unsaved.deletedFeeds.map { .feed($0, .presence) })
         // A bookmark goes with the recording it is of, and the reading list goes whole: its keys only say what comes first.
         others.formUnion(others.compactMap(\.audioPlaceKey))
         let isOnList = { (key: SyncKey) in if case .readingList = key { true } else { false } }
@@ -684,6 +692,7 @@ struct SyncProjection: Equatable, Sendable {
         var values: SyncOwnList<Pair>
         var byHand: SyncOwnList<SyncKey>
         var indexNumber: Int64?
+        var hasFolderOptions: Bool?
     }
 }
 
@@ -692,6 +701,7 @@ extension SyncProjection: Codable {
     init(from decoder: Decoder) throws {
         let stored = try Stored(from: decoder)
         indexNumber = stored.indexNumber
+        hasFolderOptions = stored.hasFolderOptions == true
         values = Dictionary(stored.values.known.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
         byHand = Set(stored.byHand.known)
         laterValues = stored.values.later
@@ -704,7 +714,7 @@ extension SyncProjection: Codable {
         let stored = Stored(
             values: SyncOwnList(known: pairs, later: laterValues),
             byHand: SyncOwnList(known: byHand.sorted(byKey: { $0 }), later: laterByHand),
-            indexNumber: indexNumber
+            indexNumber: indexNumber, hasFolderOptions: hasFolderOptions ? true : nil
         )
         try stored.encode(to: encoder)
     }
@@ -730,15 +740,18 @@ extension SyncProjection {
         var byHand = Set<SyncKey>()
         let index = SyncFolderIndex(library.folders)
 
+        var unreadableMarks = Set<SyncKey>()
         // Folders: that they exist, their names, and their parents.
         for folder in library.folders {
             values[.folder(folder.id, .presence)] = .bool(true)
             values[.folder(folder.id, .name)] = .string(folder.name)
             values[.folder(folder.id, .parent)] = SyncValueCoding.id(index.id(atPath: folder.parentPath))
+            // Its listening options (FU140), only those it has of its own.
+            values.merge(SyncFolderOptions.values(of: folder), uniquingKeysWith: { _, own in own })
+            unreadableMarks.formUnion(SyncFolderOptions.unreadableKeys(of: folder))
         }
 
         // Books, their fields, and their bookmarks. A feed item is no book of the library's own.
-        var unreadableMarks = Set<SyncKey>()
         var bookIDs = Set<UUID>()
         var protectedBooks = Set<UUID>()
         for source in library.books where source.belongsToSharedLibrary && !source.isFeedItem {
@@ -768,6 +781,10 @@ extension SyncProjection {
             }
             // The shared values (FU25): a key only for a choice or a detail the book holds.
             for shared in BookSharedValues.all where SyncBookValues.canSync(shared, in: book) {
+                // Only send ISBN edits. An edition's own ISBN could give
+                // false duplicate matches on a different device. The live
+                // row still needs to see it while merging the first edit.
+                if shared.detail == .isbn, !book.fieldsEditedByHand.contains(.isbn) { continue }
                 guard let value = shared.value(book) else { continue }
                 let key = SyncKey.bookValue(book.id, name: shared.name)
                 values[key] = value
@@ -871,7 +888,7 @@ extension SyncUnreadableParts {
     init(of library: Library, feeds: [Feed]?) {
         readingList = !library.readingList.unreadable.isEmpty || !SyncPlaybackValues.canSync(library.readingList.playbackScope)
         others = !library.unreadableRows.isEmpty
-            || library.folders.contains { !SyncPlaybackValues.canSync($0.playbackScope) }
+            || library.folders.contains { !SyncPlaybackValues.canSync($0.playbackScope) || !SyncFolderOptions.unreadableKeys(of: $0).isEmpty }
             || (feeds ?? []).contains { feed in SyncFeedField.allCases.contains { !SyncFeedValues.canSync($0, in: feed) } }
             || library.books.contains { !$0.isFeedItem && Self.holdsSome($0) }
     }
@@ -965,6 +982,7 @@ extension SyncProjection {
         for (key, entry) in registers.entries {
             switch key {
             case .readingList, .readingListOption, .folder(_, .speechPlayback), .folder(_, .audioPlayback): arrangement.absorb(entry)
+            case _ where key.isFolderOption: arrangement.absorb(entry)
             default: break
             }
         }
@@ -980,8 +998,8 @@ extension SyncProjection {
 
     /// `library`, whose rows were just made again from the books' own files because its index was lost (B98),
     /// with what this baseline remembers of it and no book's file holds: each folder's ID, by its path, with its own
-    /// voice, speed, and pitch (FR23), and, when `readingList` is true, the reading list's books, their order, and its
-    /// options.
+    /// voice, speed, and pitch (FR23) and listening options (FU140), and, when `readingList` is true, the reading list's
+    /// books, their order, and its options.
     ///
     /// Without it the loss would travel. The next record measures the library against this baseline, so a list
     /// that came back empty is the removal of every book on it, and a folder that came back under a new ID is a
@@ -1001,6 +1019,7 @@ extension SyncProjection {
             guard let id = idByPath[folder.fullPath], used.insert(id).inserted else { return folder }
             var row = folder.withID(id)
             row.playbackScope = SyncPlaybackValues.scope(of: .folder(id), in: values)
+            SyncFolderOptions.restore(&row, from: values)
             return row
         }
         guard readingList else { return restored }
@@ -1027,11 +1046,14 @@ extension SyncProjection {
         }
         var record = self
         for key in Self.of(copy, contents: [:]).values.keys where isArranged(key) && values[key] == nil {
-            record.values[key] = .null
+            // A baseline of before the folders' listening options traveled says nothing of them: the copy's stay.
+            if knowsFolderOptions || !key.isFolderOption { record.values[key] = .null }
         }
         var restored = SyncMerge.apply(SyncRegisters(entries: record.entries(where: isArranged)), to: copy, voices: nil).library
         // The merge moves the books of a folder that has another name now. These lie there already.
         restored.books = copy.books
+        // Entries without a date give way to an option that a folder has of its own, and here the record is the newer.
+        for index in restored.folders.indices { SyncFolderOptions.restore(&restored.folders[index], from: record.values) }
         return restored
     }
 
@@ -1394,6 +1416,10 @@ extension SyncMerge {
                 // The list holds here what it holds before anyone changes it (FR117).
                 let untouched = SyncRules.untouched(key)
                 if now.ruleLists.contains(list), !SyncValueCoding.isSame(stored, untouched, for: key) { changes[key] = untouched }
+            case .folder(let id, _) where key.isFolderOption:
+                // A listening option is as in Settings again (FU140). At a launch, too: it was set back just before
+                // TextMouth ended. An index made again has had its options back before (`restoringArrangement(of:)`).
+                if stored != .null, now.values[.folder(id, .presence)] != nil { changes[key] = .null }
             case _ where stored != .null && now.holdsPlaceWithout(key):
                 // A place's own voice, speed, and pitch were switched off (FR23), unless they were missing at launch.
                 if reportsRemoval && !held.contains(key) { changes[key] = .null }

@@ -81,6 +81,17 @@ enum SyncPreferences {
         }
     )
 
+    /// The books whose place a merge chose while their records could not be written, each with the second its place was
+    /// saved (`ReadingPosition.savedSecond(of:)`), by the book's ID. library.json can hold that place while the record
+    /// still has the one the merge refused, so at the next launch such a row stands over its record (B433).
+    static let unwrittenMerges = StoredPreference<[String: Double]>(
+        key: "textMouthSyncUnwrittenMerges",
+        read: { store, key in store.dictionary(forKey: key) as? [String: Double] ?? [:] },
+        write: { value, store, key in
+            if value.isEmpty { store.removeObject(forKey: key) } else { store.set(value, forKey: key) }
+        }
+    )
+
     /// Whether automatic syncing downloads on any connection, cellular data included (FU27); false, the
     /// default, for Wi-Fi only. Low Data Mode holds automatic downloads back either way, and Sync Now uses any
     /// connection either way. This device's own, so config.json never carries it.
@@ -96,7 +107,7 @@ enum SyncPreferences {
     /// them back.
     static let keys = [
         bookmark.key, storeID.key, installID.key, booksOnThisDevice.key, removeAfterDays.key, removalsBeganAt.key,
-        freedOnPurpose.key, usesAnyConnection.key,
+        freedOnPurpose.key, unwrittenMerges.key, usesAnyConnection.key,
     ]
 
     /// This install's ID, made and saved on first use.

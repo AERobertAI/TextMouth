@@ -752,6 +752,9 @@ RULES = [
          "it comes up more than once, or closes itself and the sheet under it; attach it to one row or to the Form",
          unless=presents_from_one_view),
 
+    Rule("lazy-controls", ERROR, r"(?<![.\w])Lazy[HV](?:Stack|Grid)\b",
+         "a lazy stack or grid makes only the views that show, so VoiceOver can't find the others until they are "
+         "scrolled to (B516); use a VStack, a Grid, WrappingRow or a List"),
     Rule("sheet-escape", ERROR, SHEET.pattern,
          "give the Mac sheet's Cancel or Close .keyboardShortcut(.cancelAction), "
          "or use SilentKeyEquivalent(key: .escape, ...) alongside Return"),
@@ -952,6 +955,9 @@ SELFTEST_CASES = [
      'Group {\n    switch x {\n    case .one: Text(a)\n    default: Text(b)\n    }\n}\n.accessibilityLabel(label)'),
     ("label-on-group", 'LabeledContent(a, value: b)\n    #if os(macOS)\n    .help(c)\n    #endif\n    .accessibilityLabel(label)',
      '#if os(iOS)\nLabeledContent(a, value: b)\n    .accessibilityLabel(label)\n#endif'),
+    ("lazy-controls", 'ScrollView {\n    LazyVGrid(columns: columns) {\n        buttons\n    }\n}',
+     'ScrollView {\n    WrappingRow(spacing: 8) {\n        buttons\n    }\n}'),
+    ("lazy-controls", 'LazyVStack(spacing: 4) { rows }', 'List { rows }'),
     ("unlabelled-image", 'Image(systemName: "star")\n    .font(.title)', 'Image(systemName: "star")\n    .accessibilityHidden(true)'),
     ("unlabelled-image", 'HStack {\n    Image(systemName: "star")\n    Text(x)\n}',
      'Image(systemName: "star").accessibilityLabel("Starred")'),

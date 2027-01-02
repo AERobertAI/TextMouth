@@ -791,11 +791,21 @@ final class EPUBPartialExtractionTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: zip) }
         var source = WebSource(address: WebTestPages.address)
         source.archiveMember = ["Book.epub"]
+        let whole = try importForTest(makeEPUB(chapters: Self.threeChapters))
         XCTAssertThrowsError(try FileImportService.reloadArchive(
-            at: zip, web: WebImportOrigin(source: source), toFolder: "", observer: nil
+            at: zip, web: WebImportOrigin(source: source, isReload: true, heldBook: whole), toFolder: "", observer: nil
         )) { error in
             XCTAssertTrue(error.localizedDescription.contains("OEBPS/ch02.xhtml"), error.localizedDescription)
         }
+
+        // A book that never had the chapter loses nothing by the same copy (B515).
+        let without = try makeEPUB(chapters: Self.threeChapters)
+        try removeMember("OEBPS/ch02.xhtml", from: without)
+        let book = try FileImportService.reloadArchive(
+            at: zip, web: WebImportOrigin(source: source, isReload: true, heldBook: importForTest(without)), toFolder: "", observer: nil
+        )
+        addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        XCTAssertEqual(book.format, .epub)
     }
 
     /// A ZIP batch with one book missing a chapter: every book is added, the

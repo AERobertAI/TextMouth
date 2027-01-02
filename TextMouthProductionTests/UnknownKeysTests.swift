@@ -511,7 +511,8 @@ final class UnknownKeysTests: XCTestCase {
     private static let settingsAddedSince0411: Set<String> = ["pictureReading", "defaultAudioSpeed", "defaultAudioPitch"]
 
     /// Each file TextMouth 0.4.11 wrote is, after a load and a save by this
-    /// version, the same bytes, and is found to hold no unknown key. The
+    /// version, the same bytes, but that the library's books stand last
+    /// (FU132), and is found to hold no unknown key. The
     /// files were written by the old encoders, so an encoder and a decoder
     /// changed the same way cannot pass, as they can in a round trip
     /// through the new code alone (review6, finding 4).
@@ -522,7 +523,7 @@ final class UnknownKeysTests: XCTestCase {
         let library = try LibraryPersistenceService.decodeIndex(from: index)
         XCTAssertEqual(library.books.count, 2)
         XCTAssertTrue(library.unreadableRows.isEmpty)
-        XCTAssertEqual(try LibraryPersistenceService.encodedIndex(library), index)
+        XCTAssertEqual(try LibraryIndexSandbox.booksFirst(in: LibraryPersistenceService.encodedIndex(library)), index)
         XCTAssertFalse(StoredKeyScan.mayHoldUnknownKeys(index, schema: Library.keySchema))
 
         let record = try Data(contentsOf: folder.appendingPathComponent("bookInfo.json"))

@@ -136,10 +136,13 @@ extension TranscriptStore {
             try SavedFile.write(bytes, to: copyURL)
             let installation: TranscriptInstallation
             do {
-                installation = try install(cleaned, for: book, hasher: hasher)
+                installation = try install(cleaned, for: book, reviewed: Revision(bytes), hasher: hasher)
             } catch {
-                // transcript.json unchanged: the copy goes back to what it was.
-                if (try? SavedFile.readWithoutDownloading(transcriptURL)) == bytes {
+                let failure = cleanupError(for: error)
+                // Nothing cleaned up is in place, whether transcript.json is
+                // unchanged or another arrived: the copy goes back to what it was.
+                if failure as? TranscriptCleanupError == .transcriptChanged
+                    || (try? SavedFile.readWithoutDownloading(transcriptURL)) == bytes {
                     if let earlierCopy {
                         try? SavedFile.write(earlierCopy, to: copyURL)
                     } else {
@@ -147,7 +150,7 @@ extension TranscriptStore {
                         StoreFetch.noteDeleted([copyURL.lastPathComponent], in: book.tmbDirectory)
                     }
                 }
-                throw cleanupError(for: error)
+                throw failure
             }
             DiagnosticLog.event(
                 .storage,
@@ -186,7 +189,8 @@ extension TranscriptStore {
         let boundary = StorageBoundary.shared
         return try boundary.perform(.textExtraction) { _ in
             let book = boundary.rebasedToCurrent(book)
-            guard case .found(let current) = read(from: book.tmbDirectory), current.cleanedUp != nil else {
+            let (lookup, revision) = review(from: book.tmbDirectory)
+            guard case .found(let current) = lookup, current.cleanedUp != nil else {
                 throw TranscriptCleanupError.nothingToUndo
             }
             guard current == expected else { throw TranscriptCleanupError.transcriptChanged }
@@ -203,7 +207,7 @@ extension TranscriptStore {
             }
             let installation: TranscriptInstallation
             do {
-                installation = try install(previous, for: book, hasher: hasher)
+                installation = try install(previous, for: book, reviewed: revision, hasher: hasher)
             } catch {
                 throw cleanupError(for: error)
             }
@@ -241,12 +245,12 @@ extension TranscriptStore {
     /// `error`, from installing a transcript for a cleanup or its undo, in
     /// the cleanup's own words where it has them: audio changed since the
     /// book was transcribed, which a transcription words as a change while
-    /// it ran.
+    /// it ran, and a transcript that arrived while the audio was checked.
     private static func cleanupError(for error: Error) -> Error {
         if case .audioChanged(let reason)? = error as? TranscriptionError {
             return TranscriptCleanupError.audioChanged(reason)
         }
-        return error
+        return error as? OutsideTranscriptError == .changedMeanwhile ? TranscriptCleanupError.transcriptChanged : error
     }
 
     /// Whether `book`'s package holds the transcript kept before a cleanup,

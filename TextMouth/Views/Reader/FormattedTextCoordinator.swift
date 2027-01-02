@@ -187,6 +187,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// there never brings it back into the text. The platform's view answers.
     var voiceOverIsElsewhere: () -> Bool = { false }
 
+    /// On the Mac VoiceOver can read a heading without moving the
+    /// keyboard into the page. That holds the page still too (FU146).
+    /// On the iPhone `focusIsInView` already tells where VoiceOver is.
+    var voiceOverIsInView: () -> Bool = { false }
+
     /// Whether the listener is in the text, or on the way into it: a skip or
     /// a jump then takes VoiceOver along (`commandMoved(to:)`).
     var holdsListener: Bool {
@@ -415,10 +420,6 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// whatever it is (after a load, and when focus leaves the view).
     private var painted: FormattedTextFollowPolicy.Ranges?
 
-    /// Whether the next paint scrolls whatever has focus: the first paint of
-    /// a page, which loads scrolled to its top.
-    private var scrollsOnNextPaint = false
-
     /// The block speech was in when the page shown was last asked to follow
     /// it; nil when it was in none, or the page is new. VoiceOver is moved
     /// only when speech comes to another (`movesVoiceOver`).
@@ -573,6 +574,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Where that text says the names of a table's columns
     /// (`Chapter.columnNames`), which the book's own document doesn't.
     private var shownNames: [Range<Int>] = []
+
+    /// That text's pictures, which a press in a book's own document finds
+    /// there (FU146).
+    private var shownPictures: [PictureLine] = []
 
     /// The book's pages as they were when the page shown was loaded; nil for
     /// one that shows a chapter (`Reader.pages`).
@@ -1025,6 +1030,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let following = reader.following()
         let marks = marksSpokenBlock(of: reader)
         let focusIsInView = focusIsInView()
+        // Either cursor holds the page still, including during its first
+        // paint. Even with following on, never bring VoiceOver back from
+        // another control or window where the listener has taken it.
+        let holdsPage = focusIsInView || voiceOverIsInView()
+        let followsInView = following.movesVoiceOver && focusIsInView && windowIsActive() && !voiceOverIsElsewhere()
         // The view goes with VoiceOver only as speech itself moves: a
         // refresh that brings the same place again (a paused book's) leaves
         // a person who reads elsewhere, in another part, where they are.
@@ -1034,11 +1044,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         followedPlace = place
         // The iPhone's VoiceOver is outside the text while a question about
         // one of its links is up, and Cancel takes it back to that link.
-        let mayMove = commandMovesView || (landing == nil && linkQuestion == nil && FormattedTextFollowPolicy.mayMove(
-            focusIsInView: focusIsInView,
-            movesVoiceOver: following.movesVoiceOver && speechMoved,
+        let canFollow = landing == nil && linkQuestion == nil && FormattedTextFollowPolicy.mayMove(
+            focusIsInView: holdsPage,
+            movesVoiceOver: followsInView,
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
-        ))
+        )
+        let mayMove = commandMovesView || (canFollow && (!holdsPage || speechMoved))
+        // Giving a block focus scrolls it into view too. Respect the same
+        // pause after the listener scrolls or opens a link's question.
+        let mayMoveFocus = canFollow && focusIsInView
         switch FormattedTextFollowPolicy.step(
             for: place, in: chapter.text, shown: shown, mayMove: mayMove, pages: reader.pages()
         ) {
@@ -1055,10 +1069,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 marks: marks,
                 scrolls: scrolls
             )
-            moveVoiceOver(to: spokenBlock, following: following, focusIsInView: focusIsInView)
+            moveVoiceOver(to: spokenBlock, following: following, focusIsInView: mayMoveFocus)
         case .clear:
             paint(.none, following: following, marks: marks, scrolls: false)
-            moveVoiceOver(to: nil, following: following, focusIsInView: focusIsInView)
+            moveVoiceOver(to: nil, following: following, focusIsInView: mayMoveFocus)
         }
     }
 
@@ -1078,8 +1092,6 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         painted = ranges
         paintedFollowing = following
         paintedMark = marks
-        let scrolls = scrolls || scrollsOnNextPaint
-        scrollsOnNextPaint = false
         call("return textmouth.show(s0, s1, w0, w1, scroll, mark, paintsWord)", [ // l10n: no (script)
             "s0": ranges.sentence.lowerBound, "s1": ranges.sentence.upperBound,
             "w0": ranges.word.lowerBound, "w1": ranges.word.upperBound,
@@ -1278,6 +1290,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         askedLink = nil
         shownText = chapter.text
         shownNames = chapter.columnNames
+        shownPictures = chapter.pictures
         shownPages = reader?.pages()
         shown = FormattedTextFollowPolicy.Shown(
             // A document's range is its window clamped to the chapter.
@@ -1288,7 +1301,6 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         problem = nil
         painted = nil
         lastSpokenBlock = nil
-        scrollsOnNextPaint = true
         focusedBlock = nil
         endWaitForVoiceOver()
         tellsOfSwipes = false
@@ -1399,11 +1411,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 self.refuseOwnPage(why: "script") // l10n: no (a log line's word)
                 return
             }
-            let page = FormattedTextAlignment.Page(texts: texts, blocks: blocks)
+            let pictures = zip(
+                answer["pictures"] as? [Int] ?? [], answer["pictureWords"] as? [String] ?? [] // l10n: no (the script's answer)
+            ).map(FormattedTextAlignment.Picture.init)
+            let page = FormattedTextAlignment.Page(texts: texts, blocks: blocks, pictures: pictures)
+            let lines = self.shownPictures
             let began = Date()
             self.loadTask = Task { [weak self] in
                 let aligned = await Task.detached(priority: .userInitiated) {
-                    FormattedTextAlignment.align(chapter: index, of: readings, names: names, page: page)
+                    FormattedTextAlignment.align(chapter: index, of: readings, names: names, pictures: lines, page: page)
                 }.value
                 guard let self, generation == self.generation else { return }
                 let milliseconds = Int((Date().timeIntervalSince(began) * 1000).rounded())
@@ -1462,15 +1478,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
         // The page is the book's, so there is no document of TextMouth's:
         // only the blocks, each with its stretch of the reading text.
-        chapter = FormattedChapter(html: "", blocks: part.blocks, range: shown.window)
+        let pictures = stride(from: 0, to: aligned.pictures.count, by: 2)
+        chapter = FormattedChapter(
+            html: "", blocks: part.blocks, range: shown.window, pictureStarts: pictures.map { aligned.pictures[$0 + 1] }
+        )
         let whole = 0..<shown.textLength
         let labels = labels(forChapter: shown.chapterIndex)
         let titles = labels.partTitles(around: shown.window, of: whole)
         let generation = generation
-        call("return textmouth.setupAligned(words, map, length, trims, edges, parts)", [ // l10n: no (script)
+        call("return textmouth.setupAligned(words, map, length, trims, edges, parts, pictures)", [ // l10n: no (script)
             "words": part.words, "map": part.blockMap, // l10n: no (script)
             "length": part.pageLength, "trims": ownPage.isShared, // l10n: no (script)
             "edges": aligned.edges(of: shown.window), // l10n: no (script)
+            "pictures": pictures.map { aligned.pictures[$0] }, // l10n: no (script)
             "parts": [ // l10n: no (script)
                 "previous": titles.previous ?? "", "next": titles.next ?? "", "language": labels.language, // l10n: no (script)
             ],
@@ -1925,12 +1945,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// A block was activated: while the book is paused, play from its
-    /// start. A block the page shown does not hold is passed over.
+    /// start. The numbers after the last block are the pictures'
+    /// (`FormattedChapter.pictureStarts`). A block the page shown does not
+    /// hold is passed over.
     private func activate(_ block: Int) {
         lastClick = nil
-        guard let reader, reader.isPaused(), let shown, let chapter,
-              chapter.blocks.indices.contains(block) else { return }
-        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].spokenStart))
+        guard let reader, reader.isPaused(), let shown, let chapter else { return }
+        let starts = chapter.blocks.map(\.spokenStart) + chapter.pictureStarts
+        guard starts.indices.contains(block) else { return }
+        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: starts[block]))
     }
 
     /// The page's focus, and VoiceOver's cursor with it, came to `block` of

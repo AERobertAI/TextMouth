@@ -179,6 +179,10 @@ final class OutsideTranscriptTests: XCTestCase {
             "The book has a transcript already, so TextMouth kept it."
         )
         XCTAssertEqual(
+            OutsideTranscriptError.changedMeanwhile.localizedDescription,
+            "The transcript changed in the meantime, so TextMouth kept it."
+        )
+        XCTAssertEqual(
             OutsideTranscriptError.unusable("files[0].sentences[1].startMilliseconds is 0").localizedDescription,
             "The transcript's times don't fit together, so TextMouth can't use it."
         )

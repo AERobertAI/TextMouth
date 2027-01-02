@@ -158,3 +158,23 @@ extension Date {
         formatted(Date.FormatStyle(date: date, time: time).locale(InterfaceLanguage.current.locale))
     }
 }
+
+extension String {
+    /// The date that this text gives, as a book's file writes one, in the interface language and as exactly as the text says
+    /// it: "April 2019" for "2019-04", "April 2, 2019" for "2019-04-02". A time of day after the day is left out: calibre writes
+    /// one to the millionth of a second. calibre's date for an unknown one, in the year 101, gives "". A year alone stays as it
+    /// is, and so does any text that gives no such date.
+    package var interfaceDate: String {
+        guard let match = wholeMatch(of: #/([0-9]{4})-([0-9]{2})(?:-([0-9]{2})(?:[T ].*)?)?/#) else { return self }
+        let (_, year, month, day) = match.output
+        // The years of the file are Gregorian, whatever calendar the language's region uses.
+        let calendar = Calendar(identifier: .gregorian), zone = TimeZone.gmt
+        let parts = DateComponents(
+            calendar: calendar, timeZone: zone, year: Int(year), month: Int(month), day: day.flatMap { Int($0) } ?? 1
+        )
+        guard parts.isValidDate, let date = parts.date else { return self }
+        if parts.year == 101 { return "" }
+        let style = Date.FormatStyle(locale: InterfaceLanguage.current.locale, calendar: calendar, timeZone: zone)
+        return date.formatted(day == nil ? style.year().month(.wide) : style.year().month(.wide).day())
+    }
+}

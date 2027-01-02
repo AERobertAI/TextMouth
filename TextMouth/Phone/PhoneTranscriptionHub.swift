@@ -199,12 +199,11 @@ final class PhoneTranscriptionHub: ObservableObject {
     /// Whether the app is on screen and active: an end heard while it is not gets a card, since its announcement
     /// reaches nobody.
     private var isAppActive = true
-    /// The book whose offer to transcribe was accepted, until its sheet opens.
-    private var acceptedOfferBookID: UUID?
     /// What the hub hears: the center, the presenter, and the library.
     private var subscriptions: Set<AnyCancellable> = []
-    /// Whether `listen(to:)` has run.
-    private var isListening = false
+    /// The library whose offers this hub receives, also used to resume
+    /// waiting offers after an alert or file picker closes.
+    private weak var listeningTo: LibraryViewModel?
 
     /// A hub over `presenter` and `center`: the app's own unless a test passes others. The app's presenter says what it
     /// does through the phone's announcer, queued after VoiceOver's own speech, as the Library's other words are.
@@ -305,6 +304,9 @@ final class PhoneTranscriptionHub: ObservableObject {
         guard !presenter.isShowingAny, attachChoice == nil, let closing = lastPresented else { return }
         lastPresented = nil
         closedBooks.send(closing)
+        if let library = listeningTo {
+            showAcceptedOffer(in: library, questionWaiting: !library.importDecisions.isEmpty)
+        }
     }
 
     // MARK: - The Library and the App
@@ -313,10 +315,10 @@ final class PhoneTranscriptionHub: ObservableObject {
     /// (`showAcceptedOffer(in:questionWaiting:)`), and the books' transcripts are looked for whenever the number of
     /// books changes, as the Mac's Library window looks (`LibraryTranscriptionSupport`), so the rows say Transcribed.
     func listen(to library: LibraryViewModel) {
-        guard !isListening else { return }
-        isListening = true
+        guard listeningTo == nil else { return }
+        listeningTo = library
         library.acceptedTranscriptionOffers
-            .sink { [weak self] acceptance in self?.acceptedOfferBookID = acceptance.bookID }
+            .sink { [weak self] acceptance in self?.presenter.acceptOffer(acceptance) }
             .store(in: &subscriptions)
         // The library sends the new value before storing it. Read the books a turn later, once they are in place.
         library.libraryPublisher
@@ -349,13 +351,9 @@ final class PhoneTranscriptionHub: ObservableObject {
     /// is still closing would be refused. While another question waits (`questionWaiting`), the sheet waits too, for
     /// that question's sheet to close.
     func showAcceptedOffer(in library: LibraryViewModel, questionWaiting: Bool) {
-        guard !questionWaiting, let bookID = acceptedOfferBookID else { return }
-        acceptedOfferBookID = nil
-        guard let book = library.bookByID(bookID) else { return }
-        lastPresented = PhoneTranscriptionClosing(bookID: bookID, origin: .library)
-        // A turn later, so the sheet that has just closed has finished going.
-        DispatchQueue.main.async { [presenter] in
-            presenter.transcribe([book], library: library, window: nil, startsAtOnce: true)
+        guard !questionWaiting, attachChoice == nil else { return }
+        presenter.showAcceptedOffer(in: library, window: nil) { [weak self] bookID in
+            self?.lastPresented = PhoneTranscriptionClosing(bookID: bookID, origin: .library)
         }
     }
 

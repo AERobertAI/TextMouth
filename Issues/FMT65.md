@@ -2,16 +2,16 @@
 id: FMT65
 title: Word documents from before Word 6, which are plain files (.doc)
 kind: format
-status: open
+status: done
 priority: P3
 platform: both
 assignee:
 created: 2026-12-26
-updated: 2026-12-26
+updated: 2027-01-02
 found-by: orchestrator
 branch:
 merged:
-reason:
+reason: Done, by the triage of January 1, 2027; see the comment.
 related:
 docs:
 labels:
@@ -35,3 +35,12 @@ Files of this kind are more than 30 years old and rare. Nobody has asked for the
 Step 1 is done on `fix/0617-readers-rest` (f6a5a2731, both apps, all languages): a file that can't be read and begins with one of the signatures above is refused with "This document was saved by a version of Word from the early 1990s or before, which TextMouth can't read. Open it in a program that can, such as LibreOffice, save a copy as a .docx file, then import that copy." (`DocumentReadFailure.olderWord`). The years stand for the versions, since Word 6 for DOS and Windows Write begin with the same bytes as Word for DOS.
 
 A file damaged inside its first bytes is still called damaged, such as the sample `doc6/libreoffice-ww5-ooo37322-1-WW2.doc`. Step 2, reading such files, is open.
+
+### 2027-01-02, orchestrator, at dc97f93ab5 (main), 2 lines
+
+A document from Word's first years is refused with a sentence that says what it is and what to do (f6a5a2731, `DocumentReadFailure.olderWord`, both apps, tested).
+Reading such files isn't worth a reader of our own: they are more than 30 years old, and nobody has asked.
+
+### 2027-01-02, orchestrator, 1 line
+
+Closed as done: Done, by the triage of January 1, 2027; see the comment.

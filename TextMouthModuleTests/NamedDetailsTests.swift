@@ -23,6 +23,22 @@ final class NamedDetailsTests: XCTestCase {
     func testSeveralNarratorsAreNamedOnceEach() {
         let details = NamedDetails(narrators: ["Odile Przybylski", "Benedikt Vandersloot", "Odile  Przybylski"])
         XCTAssertEqual(details.narrator, "Odile Przybylski, Benedikt Vandersloot")
+        XCTAssertEqual(details.narratorNames, ["Odile Przybylski", "Benedikt Vandersloot"])
+    }
+
+    /// The same text can credit one person or two. An old single-line
+    /// editor can change the credit while retaining an unknown array.
+    func testNarratorBoundariesSurviveCodingAndFilling() throws {
+        let names = ["Díaz, Ana", "B. Poole"]
+        let read = NamedDetails(narrators: names)
+        let one = NamedDetails(narrators: [read.narrator])
+        XCTAssertEqual(one.narratorNames, ["Díaz, Ana, B. Poole"])
+        var saved = try JSONDecoder().decode(NamedDetails.self, from: JSONEncoder().encode(read))
+        XCTAssertEqual(NamedDetails().filling(from: saved).narratorNames, names)
+        saved.narrator = "Poole, Bea"
+        XCTAssertEqual(saved.narratorNames, ["Poole, Bea"])
+        saved.setNarrators([" ", "\n"])
+        XCTAssertTrue(saved.isEmpty)
     }
 
     /// Older details need no authors key. A single name stays in the old
@@ -42,6 +58,29 @@ final class NamedDetailsTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(NamedDetails.self, from: JSONEncoder().encode(several)), several)
         XCTAssertEqual(empty.filling(from: several), several)
         XCTAssertEqual(several.filling(from: NamedDetails(authors: ["A", "B"])), several)
+    }
+
+    /// calibre's note on itself is no credit, but stays in the list for the
+    /// file. A person can have the same role.
+    func testTheProgramThatMadeTheFileIsNoCredit() {
+        let person = NamedDetails.Contributor("P. Lund", role: "bkp")
+        var details = NamedDetails()
+        details.setContributors([.init("calibre (5.36.0) [http://calibre-ebook.com]", role: "bkp"), person])
+        XCTAssertEqual(details.creditedContributors, [person])
+        XCTAssertEqual(details.contributors?.count, 2)
+    }
+
+    /// Kindle books and calibre's EPUBs hold their description in HTML. Its
+    /// paragraphs are kept, and plain text stays as the file has it.
+    func testADescriptionInHTMLReadsAsText() {
+        let written = "<p class=\"description\">Salt &amp; rope.</p><p>A <b>second</b> part,<br>with a line.</p>"
+        XCTAssertEqual(NamedDetails.description(written), "Salt & rope.\n\nA second part,\nwith a line.")
+        for plain in ["Depths a < b, <3.\n\n  Indented & kept.", "Fish & chips"] {
+            XCTAssertEqual(NamedDetails.description(" \(plain)\n"), plain)
+        }
+        for empty in [nil, " \n", "<p> </p>", "<div><!-- none --></div>"] {
+            XCTAssertNil(NamedDetails.description(empty), empty ?? "nil")
+        }
     }
 
     /// A number without a series is dropped; one written with a decimal

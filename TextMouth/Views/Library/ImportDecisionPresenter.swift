@@ -125,7 +125,7 @@ struct LibraryWindowSheets: ViewModifier {
 /// Every Library window watches the one queue of questions, and exactly one
 /// asks the question at its front: the window its import started in while
 /// that window is open, or else the first open Library window
-/// (`ImportDecisionQueue.askingWindow(for:among:)`). While that is this
+/// (`LibraryWindowRouter.asks(_:for:)`). While that is this
 /// window, it shows the question sheet. Answering a question shows the next
 /// one in the same sheet, or closes the sheet when the next is asked
 /// elsewhere or none is left.
@@ -173,10 +173,8 @@ struct ImportDecisionPresenter: ViewModifier {
 
     /// Whether a question is waiting and this window is the one to ask it now.
     private var asksCurrentQuestion: Bool {
-        guard isUp || !waits, let decision = libraryViewModel.importDecisions.current,
-              let thisWindow = ImportOrigin(window: window) else { return false }
-        let openWindows = router.registeredLibraryWindows.compactMap { ImportOrigin(window: $0) }
-        return ImportDecisionQueue.askingWindow(for: decision.request.origin, among: openWindows) == thisWindow
+        guard isUp || !waits, let decision = libraryViewModel.importDecisions.current else { return false }
+        return router.asks(window, for: decision.request.origin)
     }
 
     /// Whether the user is in `window`, a Library window, or in the sheet

@@ -186,6 +186,8 @@ final class AudioEditorEditingTests: XCTestCase {
     func testAPasteRightAfterACutMovesTheAudio() async throws {
         let harness = try await openRamp(seconds: 10)
         let model = harness.model
+        model.move(to: 3)
+        model.addMarker()
         model.select(AudioTimeRange(start: 2, end: 4))
         await model.cut()
         model.move(to: 6)
@@ -195,6 +197,7 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.undoName, "Move 2 Seconds")
         XCTAssertEqual(harness.announcements.sentences.last, "Moved 2 seconds to 6 seconds.")
         XCTAssertEqual(model.cursor, 8, accuracy: 0.000_1)
+        XCTAssertEqual(model.markers.map(\.time), [7], "the marker stays in the middle of the moved sound")
         let samples = try await editedSamples(model)
         XCTAssertEqual(samples[checked: 16_000].map(AudioTestFixtures.rampSample), .some(.frame(.book, 32_000)))
         XCTAssertEqual(samples[checked: 48_000].map(AudioTestFixtures.rampSample), .some(.frame(.book, 16_000)))
@@ -202,7 +205,10 @@ final class AudioEditorEditingTests: XCTestCase {
         await model.undo()
         XCTAssertFalse(model.session.canUndo, "the move and the cut took two undos")
         XCTAssertEqual(model.duration, 10, accuracy: 0.000_1)
+        XCTAssertEqual(model.markers.map(\.time), [3])
 
+        model.move(to: 4)
+        model.addMarker()
         model.select(AudioTimeRange(start: 3, end: 5))
         await model.cut()
         await model.paste()
@@ -210,6 +216,7 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.duration, 10, accuracy: 0.000_1)
         XCTAssertTrue(model.session.canRedo)
         XCTAssertNil(model.clip?.cut, "a second Paste would move nothing")
+        XCTAssertEqual(model.markers.map(\.time), [3, 4], "Paste in place restores each marker separately")
     }
 
     /// A hair past the cut's own place, where a step on and one back can
@@ -404,6 +411,26 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.cursor, 8, "the cursor is past the silence")
     }
 
+    /// Another Mac trims the recording while it is open here. A silence past the new end is refused, and the editor then
+    /// shows and plays the recording as it is now (B503).
+    func testARefusedEditShowsWhatAnotherMacDid() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.select(AudioTimeRange(start: 5, end: 8))
+        let other = AudioEditMarker(id: UUID(), time: 1, name: "Other")
+        try harness.fixture.changeEdits {
+            $0.record(.trimEnd(at: 2), at: Date())
+            $0.setMarkers([other])
+        }
+        await model.insertSilence(1, at: 6)
+        XCTAssertEqual(model.duration, 2)
+        XCTAssertEqual(model.session.list.entries.map(\.edit), [.trimEnd(at: 2)])
+        XCTAssertEqual(harness.player.loadedFrames.last, model.session.timeline.length)
+        XCTAssertLessThanOrEqual(model.cursor, 2)
+        XCTAssertNil(model.selection)
+        XCTAssertEqual(model.markers, [other])
+    }
+
     /// Markers follow the sound through an edit and back through its undo.
     func testMarkersFollowTheSound() async throws {
         let harness = try await openRamp(seconds: 10)
@@ -560,6 +587,37 @@ final class AudioEditorEditingTests: XCTestCase {
         await harness.backend.record(seconds: 1)
         await model.stopPunchIn()
         XCTAssertEqual(model.duration, 7, accuracy: 0.001)
+    }
+
+    /// A book that plays is paused before the count-in, so it isn't in the
+    /// take, and nothing plays it on afterwards (B513). A punch-in that the
+    /// microphone's permission refuses leaves it playing.
+    func testAPunchInPausesTheBookThatPlays() async throws {
+        let readers = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+        let book = FakeReader(playing: true, in: readers)
+        let fixture = try AudioEditorTestBook.ramp(seconds: 2, for: self)
+        let refused = try await EditorHarness.open(
+            fixture, for: self, permission: FakeMicrophonePermission(.denied), readers: readers
+        ).model
+        addTeardownBlock { @MainActor in refused.windowClosed() }
+        await refused.startPunchIn()
+        XCTAssertTrue(book.isPlaying, "a punch-in that never began paused the book")
+        refused.windowClosed()
+
+        var playedAtTheCountIn: Bool?
+        let harness = try await EditorHarness.open(
+            try AudioEditorTestBook.ramp(seconds: 2, for: self), for: self, readers: readers,
+            countIn: { playedAtTheCountIn = book.isPlaying }
+        )
+        let model = harness.model
+        addTeardownBlock { @MainActor in model.windowClosed() }
+        await model.startPunchIn()
+        XCTAssertEqual(model.punchIn?.isRecording, true)
+        XCTAssertEqual(playedAtTheCountIn, false, "the book played on into the take")
+        await harness.backend.record(seconds: 1)
+        await model.stopPunchIn()
+        XCTAssertFalse(book.isPlaying)
+        XCTAssertEqual(book.pauses, 1)
     }
 
     /// A microphone lost mid-take ends it, says why, and keeps what was

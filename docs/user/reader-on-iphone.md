@@ -47,6 +47,7 @@ A book opened from the Reading List also has Previous in Reading List and Next i
 
 - The book moved to shows on the same screen in place of the book you leave, and VoiceOver's focus stays on the button you pressed, so pressing it again goes one further.
 - If you open another book during a phone call, neither book starts when the call ends.
+- If you press Pause just as a call comes, the book stays paused when the call ends.
   Press Play when you're ready.
 - VoiceOver says which book, once: "Starting: Dune" from a book that was playing, which then plays, or "Opening: Dune" from one that wasn't.
 - With no book that way nothing changes, and VoiceOver says why, as in "No more books in folder." or "No next book in the reading list."
@@ -67,39 +68,43 @@ An iPhone app shows one reader's screen and has no windows to choose between, so
 ## Book content
 <!-- id: iphone-reader-book-content; keys: text area, highlight, follow, scroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift -->
 
-Book content is one element holding the passage at the reading place, so one swipe passes the whole text.
-The passage begins with the sentence just spoken, and with a heading only while the place is in it.
-VoiceOver's rotor moves through it by line, word, and character, and its Sentences rotor by the rules of [Skip by sentence](reader-windows.md#skip-by-sentence-by-paragraph-and-by-seconds).
-It is the main area of the screen, about twelve lines by default (see [Book content height](reader-settings-on-iphone.md#under-reading)) and never more than 55% of the height, so Play is on the first screen at any text size.
-For an audiobook it holds the transcript, once there is one, from the sentence being heard.
+One swipe passes Book content, a single element.
+It begins with the sentence just spoken, or a heading while you're in it.
+For an audiobook it shows the transcript, if any.
+VoiceOver's rotor moves by line, word or character.
+Its Sentences rotor follows the rules of [Skip by sentence](reader-windows.md#skip-by-sentence-by-paragraph-and-by-seconds).
+[Book content height](reader-settings-on-iphone.md#under-reading) starts at about twelve lines and stops at 55% of the screen so Play fits at any text size.
 
-- With the book paused, a double tap on the text plays from where a braille display's routing key or the Sentences rotor last put you in it, or else from its start.
-- A three-finger swipe turns a page, and with the book paused the place moves with it.
-  In a transcript, both go to the time the sentence there was heard.
-- The sentence being spoken has a yellow background, for sight; it changes nothing VoiceOver reads and moves no focus.
-- While the book plays, the highlight moves with the speech once a second and the text scrolls to keep it in view.
-  It holds still while VoiceOver's focus is in the text, unless Move VoiceOver to the spoken paragraph is on (see [the reader's settings](reader-settings-on-iphone.md)), and for 5 seconds after you scroll the text with a finger.
-- While the book plays, a new passage replaces the text about every 10 seconds, under the same rules.
-- A text changed while the book is open, as by Edit Text… or a cleanup of its transcript, shows at once, or, while VoiceOver's focus is in the text, as soon as it leaves.
-
+- When paused, double tap to play from the cursor you set with a braille routing key or the Sentences rotor, or else from the passage's start.
+- A three-finger swipe turns a page.
+  Turning back returns to the passage you left.
+  VoiceOver's Read All continues across pages, even within one long transcript entry.
+  When paused, turning moves your place.
+  Pages within one transcript entry share its time.
+- A yellow highlight follows the spoken sentence without changing VoiceOver's reading or focus.
+  While the book plays, it moves once a second and the text scrolls to keep it in view.
+  A new passage appears about every 10 seconds.
+  Both wait 5 seconds after you scroll by touch.
+  While VoiceOver is in the text, both wait unless [Move VoiceOver to the spoken paragraph](reader-settings-on-iphone.md) is on.
+- Edited text and cleaned transcripts appear at once unless VoiceOver is in the text.
+  Then they wait for focus to leave.
 
 ## Book Actions and the Sleep Timer
 <!-- id: iphone-reader-book-actions; keys: menu, Search in Book, Voice, Book Info, Export, Speak Info, Edit Text…, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Models/BookSearchTiming.swift -->
 
-- Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Book Settings, or Export this book.
-  Each opens its sheet, and when the sheet closes, VoiceOver's focus returns to Book Actions.
-- Speak Info and Speak Full Info are the menu's last two items, for every book, and are also actions of the Book Actions button: swipe up or down on it to one of them, then double tap.
-  Each says the book's summary and opens nothing.
-  With VoiceOver on, it speaks behind VoiceOver's own speech while the book goes on playing; with VoiceOver off, it speaks in TextMouth's voice, with the book paused until the summary ends (see Speak Info on the iPhone in [Letter keys and Speak Info](library-typing-and-speak-info.md)).
+- Double tap Book Actions for Search in Book, Sleep Timer, Book Settings and Export this book.
+  VoiceOver returns to Book Actions when the sheet closes.
+  If the next book starts while the menu is open, your choice still applies to the book you opened it for.
+  Search in Book, Sleep Timer and Go to Spoken Passage bring that book back on screen.
+  If it has left the Library, VoiceOver names the missing book.
+- For Speak Info or Speak Full Info, go to the end of the menu or swipe up or down on Book Actions and double tap.
+  The summary waits for VoiceOver while the book plays.
+  With VoiceOver off, the book pauses while TextMouth speaks (see [Letter keys and Speak Info](library-typing-and-speak-info.md)).
 - Search in Book opens on the Search text field.
-  In a transcribed audiobook you can [type a time](reader-search.md#search-in-book) such as 1:03:45 or 63:45 to find the sentence spoken then.
-  It comes before matches for the text you typed.
-  After the status line are two switches, Match Case and Use regular expression.
-  Both start off, and each change searches again.
-  In a text book, Display after them chooses whether each result says its place as a percentage, a time or, where the book has several pages, a page.
-  It starts at Percentage each time you open the sheet.
-- VoiceOver's rotor lists the headings in Headings, the results in Search in Book and the bookmarks in Bookmarks.
-  Turn it to Heading Levels, Search Results or Bookmarks, then swipe up or down.
+  In a transcribed audiobook, [type a time](reader-search.md#search-in-book) such as 1:03:45 or 63:45 to find the sentence heard then, before any text matches.
+  After the status line, Match Case and Use regular expression both start off and search again when changed.
+  In a text book, Display starts at Percentage each time and can show each result's time or, in a book of several pages, its page.
+- In Headings, Search in Book or Bookmarks, set VoiceOver's rotor to Heading Levels, Search Results or Bookmarks and swipe up or down to move through the list.
 - An empty Bookmarks list says how to add one: with Add Bookmark, or, with a hardware keyboard, "Command + B adds a bookmark at the current position."
   The key works there too, and adds the bookmark at once, without a note.
 - A bookmark's actions and menu have Edit Note and Delete.
@@ -107,12 +112,11 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   Remove takes only the bookmark the question named: if it changed meanwhile, as when a sync brings another note, VoiceOver says "Bookmark 3 changed.
   Nothing was removed."
 - In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
-- [Move to Library…](feeds-on-iphone.md#move-to-library) appears for an episode or article downloaded in its feed.
-  The book stays open.
-  When the sheet closes, VoiceOver returns to Book Actions; after a move it says where the episode went.
-- Edit Audio… follows Export this book, for the audiobooks whose Library row offers it.
-  It closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
-  See [Editing audio](editing-audio.md).
+- [Move to Library…](feeds-on-iphone.md#move-to-library) moves a downloaded episode or article out of its feed and keeps the book open.
+  VoiceOver returns to Book Actions and says where the item went.
+- [Edit Audio…](editing-audio.md) follows Export this book for audiobooks whose Library row offers it.
+  It pauses playback and closes that book's reader.
+  If the book was on screen, closing the editor leaves you on its Library row.
 - [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for books whose pictures TextMouth can use, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
 - Edit Text… is for a transcribed audiobook or an unprotected text book other than a feed's article, and Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
@@ -126,16 +130,19 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 ### The sleep timer on the iPhone
 <!-- id: iphone-reader-sleep-timer; keys: Sleep Timer, Reset Timer, Cancel Timer, shake, still loading, phone call; src: TextMouth/Phone/PhoneSession.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneShakeRestart.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Phone/PhoneAudioEventPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSleepTimerSheet.swift -->
 
-- When setting the Sleep Timer starts the book, playback waits for VoiceOver to finish the announcement, up to four seconds.
-  If you interrupt the announcement, playback starts then.
-- A timer set in a book that still loads, downloads, or asks for its password plays the book once it is ready, as a press of Play does there (see Moving to another book, above).
-  Until then the timer goes on with the book you hear, or stands still when you hear none.
-  If it runs out or you cancel it first, the new book doesn't start.
+- The timer waits up to four seconds for VoiceOver to finish before starting the book.
+  Interrupting the announcement starts it at once.
+  Cancelling or replacing the timer first withdraws its request to play.
+  Your own press of Play still counts.
+- If the book is loading, downloading or waiting for a password, the timer starts playback when it's ready.
+  Until then it counts down only while you hear another book.
+  If it runs out or you cancel it first, the new book stays paused.
 - While a timer runs, the Sleep Timer shows after Skip forward with the time left.
-  Double tap it to open the Sleep Timer sheet, or choose one of its actions first:
-  - Reset Timer starts it again at its full length and plays the book, and VoiceOver's focus stays on the control;
-  - Cancel Timer stops it, and focus goes to Play.
-- When a timer ends by itself, focus goes to Play, not to the top of the screen.
+  Double tap it for the Sleep Timer sheet, or use one of its actions.
+  - Reset Timer gives you the full time again and plays the book.
+    VoiceOver stays on the timer.
+  - Cancel Timer stops it and moves focus to Play.
+- When a timer ends by itself, focus goes to Play.
 - Within a minute after a timer ends by itself, shaking the iPhone starts the same timer again and plays the book.
   It plays the book the timer paused, even with another book open over it.
   This works anywhere a book is open while TextMouth is in front, and Settings' Shake to restart the timer switch, which is on, turns it off.
@@ -291,7 +298,7 @@ Limits today:
 - VoiceOver's return to the link after Cancel was heard in the simulator, not yet on a phone.
 
 ## A book's own pages in formatted text
-<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Dark Mode, text size, pinch zoom; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
+<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Dark Mode, text size, pinch zoom; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: Q107 -->
 
 Formatted text shows a chapter of an EPUB, an HTML book, a DAISY 2.02 book, or a web archive as the book's own page when its words match the chapter's, as on the Mac (see [Reader windows](reader-windows.md#a-books-own-pages-in-formatted-text)).
 The page has the book's pictures, tables, math, and footnote links, in the publisher's style.
@@ -315,7 +322,7 @@ Limits today (FU55):
 - Hearing the book's page with VoiceOver and checking its layout on an iPhone still need a reader's help.
 
 ## Following the speech, and a long chapter's parts
-<!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU56 -->
+<!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: Q107 -->
 
 In the formatted text, three settings under Reading in Settings decide how it follows the speech (see [the reader's settings](reader-settings-on-iphone.md)).
 By default the text holds still while VoiceOver is in it, and nothing but the highlight follows the speech.
@@ -352,12 +359,14 @@ Today's limits:
   - how many swipes it takes to go from the text to Play in a long chapter.
 
 ## Go To's value
-<!-- id: iphone-reader-go-to-value; keys: page, time, Go To; src: TextMouth/Phone/PhoneReaderControls.swift -->
+<!-- id: iphone-reader-go-to-value; keys: page, time, Go To; src: TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneGoToModel.swift, TextMouth/Platform/iOS/Views/Reader/PhoneGoToSheet.swift -->
 
-Go To reads the place it would start from, as the sheet's fields do: the page and then the time, as in "Page 112 of 300, 1:02:03".
-A book of fewer than two pages leaves the page out, and a book still loading has no value.
-VoiceOver reads it when you reach Go To and doesn't announce it as the place moves.
-In the Go To sheet, Percent through the book and the time field take your region's decimal mark, the Arabic one, or a point, and the full-width colons and points of a Chinese or Japanese keyboard.
+VoiceOver reads your place when you reach Go To, as in "Page 112 of 300, 1:02:03".
+It doesn't announce changes as you move.
+It leaves out the page in a book with fewer than two pages and says no place while the book loads.
+If you press Jump while it loads, Go To stays open until it can jump or tell you what to correct.
+Editing a field or choosing Cancel withdraws the jump.
+Percent and time take your region's decimal mark, the Arabic one, or a point, and full-width colons and points.
 Percent through the book also accepts a percent sign before or after the number.
 Pitch uses the same mark in Settings' Default pitch, Book Settings and Export.
 

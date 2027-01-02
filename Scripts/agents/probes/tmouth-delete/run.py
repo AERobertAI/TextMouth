@@ -182,9 +182,11 @@ class Probe:
                    answer.status == 1 and "It is open in a reader." in answer.errors and self.stays(crates))
 
         self.end()
-        # The listener works in another app, and none may be active after the forced end of the one in front.
-        # TextMouth comes to the front all the same once a book is really removed: B391 looks for the cause.
-        subprocess.run(["open", "-a", "Finder"], check=True, timeout=COMMAND_SECONDS)
+        # The listener works in another app, which is opened here: while nothing but Finder has been since login, macOS
+        # brings TextMouth to the front all the same (B391).
+        letter = Path(scratch) / "Letter.txt"
+        letter.write_text("A letter.\n", encoding="utf-8")
+        subprocess.run(["open", "-a", "TextEdit", str(letter)], check=True, timeout=COMMAND_SECONDS)
         time.sleep(3)
         before = self.front()
         answer = self.delete("-y", crates.title)

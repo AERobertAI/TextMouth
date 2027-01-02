@@ -72,7 +72,7 @@ final class BookDataTravelTests: XCTestCase {
     func testRecordTwinsFollowTheirRowKeys() {
         XCTAssertEqual(BookDataTravel.verdict(forRecordKey: "publisher"), .travels(.register(.publisher)))
         XCTAssertEqual(BookDataTravel.verdict(forRecordKey: "bookID"), .travels(.register(.presence)))
-        XCTAssertEqual(BookDataTravel.verdict(forRecordKey: "isbn")?.travels, false)
+        XCTAssertEqual(BookDataTravel.verdict(forRecordKey: "isbn"), .travels(.details))
         XCTAssertEqual(BookDataTravel.verdict(forRecordKey: "revision")?.travels, false)
         XCTAssertNil(BookDataTravel.verdict(forRecordKey: "aKeyNobodyClassified"))
     }

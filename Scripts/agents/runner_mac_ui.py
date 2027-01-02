@@ -10,12 +10,14 @@ It does nothing anywhere but on a GitHub runner: the tests open the app, which w
 
 Python 3 standard library only.
 
-Usage: python3 -I -B Scripts/agents/runner_mac_ui.py --derived DIR --log FILE CLASS...
+Usage: python3 -I -B Scripts/agents/runner_mac_ui.py --derived DIR --log FILE [--xcodebuild-arg=ARG ...] CLASS...
+An ARG goes to the xcodebuild that runs the tests (the runner repeats them that way).
 """
 import argparse
 import os
 import subprocess
 import sys
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -25,8 +27,12 @@ AGENTS = Path(__file__).resolve().parent
 ROOT = AGENTS.parents[1]
 sys.path.insert(0, str(AGENTS))
 sys.path.insert(0, str(AGENTS.parent / "test"))
+import crash_reports  # noqa: E402  (reading a crash report)
+import process_groups  # noqa: E402  (a stopped run ends xcodebuild with it)
 import runner_audio_probe as common  # noqa: E402  (the runner's shared command runner, `run`)
+import runner_mac_ui_site  # noqa: E402  (the web site and the files that the screen walks open)
 import runner_settings  # noqa: E402  (the one check that a step runs on a GitHub runner)
+import runner_size_trial  # noqa: E402  (finding TextMouth's crash reports)
 import runner_voiceover_probe  # noqa: E402  (the command that builds the Mac app)
 import testkit  # noqa: E402  (reading an xcodebuild log)
 
@@ -36,11 +42,15 @@ SPEC = AGENTS / "mac-ui" / "MacUITests.yml"
 # The project XcodeGen makes from SPEC, its scheme and its test target.
 PROJECT = "TextMouthMacUITests.xcodeproj"
 SCHEME = "TextMouthMacUITests"
-# What the tests read from their environment (FormattedTextTreeMacUITests), by the names xcodebuild hands a runner.
+# What the tests read from their environment (MacUITestCase, ScreenWalk), by the names xcodebuild hands a runner: that they may
+# run, the app's path, the folder of the files and the address of the site that runner_mac_ui_site.py makes.
 ALLOWED_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_TESTS"
 APP_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_APP"
-# The most one test may take, in seconds.
+FILES_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_FILES"
+SITE_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_SITE"
+# The seconds one test may take, and the most that a test may ask for itself (ScreenWalk.allowance).
 TEST_ALLOWANCE = 300
+LONGEST_ALLOWANCE = 600
 # Launch Services' own tool: with -u it forgets the app at a path.
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/"
               "lsregister")
@@ -49,6 +59,8 @@ LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/Laun
 DEBUG_LOG = Path.home() / ".TextMouth" / "Logs" / "textmouth_debug.log"
 LOG_SHOW = ["log", "show", "--last", "15m", "--style", "compact", "--predicate", 'process == "TextMouth"']
 APP_LINES = 80
+# How many frames of a crash's thread a failed run shows: enough to see a cycle of calls come round.
+CRASH_FRAMES = 40
 
 
 def classes_of(request):
@@ -56,12 +68,12 @@ def classes_of(request):
     return list(request.get(REQUEST_KEY, [])) if isinstance(request, dict) else []
 
 
-def test_command(project, derived, classes):
-    """The xcodebuild command that builds the bundle of `project` in `derived` and runs `classes` of it."""
+def test_command(project, derived, classes, extra=()):
+    """The xcodebuild command that builds the bundle of `project` in `derived` and runs `classes` of it, with the arguments `extra`."""
     return ["xcodebuild", "test", "-project", str(project), "-scheme", SCHEME, "-destination", "platform=macOS",
             "-derivedDataPath", str(derived), "-test-timeouts-enabled", "YES",
             "-default-test-execution-time-allowance", str(TEST_ALLOWANCE),
-            "-maximum-test-execution-time-allowance", str(TEST_ALLOWANCE),
+            "-maximum-test-execution-time-allowance", str(LONGEST_ALLOWANCE), *extra,
             *(f"-only-testing:{SCHEME}/{name}" for name in classes)]
 
 
@@ -77,29 +89,36 @@ def forget_other_copies(app, run=common.run, build=ROOT / "build"):
             for path in others]
 
 
-def run_tests(classes, derived, log, environment, run=subprocess.run, app_run=common.run):
-    """Generates the project, builds the app, and runs `classes`, all output in `log`. `run` runs each command and
-    `app_run` the ones about other copies of the app (a test's stand-ins record them instead). Returns the exit
-    status of the first step that failed, or of the tests."""
+def run_tests(classes, derived, log, environment, run=process_groups.run, app_run=common.run, extra=()):
+    """Generates the project, builds the app, and runs `classes` with the xcodebuild arguments `extra`, all output in `log`.
+    `run` runs each command and returns its exit status, and `app_run` runs the ones about other copies of the app (a
+    test's stand-ins record them instead). Returns the exit status of the first step that failed, or of the tests."""
     work = Path(derived) / "mac-ui"
     project = work / "project"
     # XcodeGen writes the project into a folder that exists, and fails when there is none.
     project.mkdir(parents=True, exist_ok=True)
     app_derived = work / "app-DerivedData"
     app = app_derived / "Build" / "Products" / "Debug" / "TextMouth.app"
+    files = work / "files"
+    files.mkdir(exist_ok=True)
+    runner_mac_ui_site.write_archive(files)
+    site, address = runner_mac_ui_site.serve()
     steps = [(["xcodegen", "generate", "--spec", str(SPEC), "--project", str(project)], {}),
              (runner_voiceover_probe.app_build_command(app_derived), {}),
-             (test_command(project / PROJECT, work / "bundle-DerivedData", classes),
-              {ALLOWED_VARIABLE: "1", APP_VARIABLE: str(app)})]
-    with open(log, "wb") as out:
-        out.writelines(line.encode() for line in forget_other_copies(app, app_run))
-        for command, variables in steps:
-            out.flush()
-            status = run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
-                         env={**environment, **variables}).returncode
-            if status:
-                return status
-    return 0
+             (test_command(project / PROJECT, work / "bundle-DerivedData", classes, extra),
+              {ALLOWED_VARIABLE: "1", APP_VARIABLE: str(app), FILES_VARIABLE: str(files), SITE_VARIABLE: address})]
+    try:
+        with open(log, "wb") as out:
+            out.writelines(line.encode() for line in forget_other_copies(app, app_run))
+            for command, variables in steps:
+                out.flush()
+                status = run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, env={**environment, **variables})
+                if status:
+                    return status
+        return 0
+    finally:
+        site.shutdown()
+        site.server_close()
 
 
 def append_app_lines(log, run=common.run, debug_log=DEBUG_LOG):
@@ -116,23 +135,40 @@ def append_app_lines(log, run=common.run, debug_log=DEBUG_LOG):
             out.writelines(f"APP-LOG {name}: {line}\n" for line in text.splitlines()[-APP_LINES:])
 
 
-def main(argv, environment=None, run=subprocess.run, app_run=common.run):
+def append_crashes(log, paths):
+    """Appends a line to the file `log` for each of TextMouth's crash reports `paths`: the crash's kind, and the calls of the
+    thread it came to, the innermost first."""
+    with open(log, "a", encoding="utf-8") as out:
+        for path in paths:
+            report = crash_reports.read_crash_report(path)
+            body = report[1] if report else {}
+            thread = crash_reports.crashed_thread(body)
+            exception = body.get("exception") or {}
+            calls = " < ".join(crash_reports.frame_symbols(thread, limit=CRASH_FRAMES))
+            out.write(f"CRASH-REPORT {path.name}: {exception.get('type', '?')} {exception.get('subtype', '')} on "
+                      f"{thread.get('queue') or thread.get('name') or 'an unnamed thread'}: {calls or 'not readable'}\n")
+
+
+def main(argv, environment=None, run=process_groups.run, app_run=common.run, crashes=runner_size_trial.crash_reports):
     """Runs the tests and prints the result; exits by it."""
     parser = argparse.ArgumentParser(prog="runner_mac_ui.py", description=__doc__.splitlines()[0])
     parser.add_argument("--derived", required=True)
     parser.add_argument("--log", required=True)
+    parser.add_argument("--xcodebuild-arg", action="append", default=[])
     parser.add_argument("classes", nargs="+")
     args = parser.parse_args(argv)
     environment = dict(os.environ if environment is None else environment)
     if not runner_settings.on_github_runner(environment):
         print("runner_mac_ui.py: the Mac's interface tests run on GitHub's runners only\nFAILED")
         return 1
-    status = run_tests(args.classes, args.derived, args.log, environment, run, app_run)
+    began = time.time()
+    status = run_tests(args.classes, args.derived, args.log, environment, run, app_run, args.xcodebuild_arg)
     summary = testkit.summarize_log(Path(args.log).read_text(encoding="utf-8", errors="replace"), ROOT)
     if status:
         summary = replace(summary, succeeded=False)
     if not summary.passed:
         append_app_lines(args.log, app_run)
+        append_crashes(args.log, crashes(began))
     print("\n".join(testkit.format_summary(summary)))
     return 0 if summary.passed else 1
 

@@ -265,13 +265,15 @@ def classes_of(request):
     """The test classes a request names, in order and without repeats: its areas expanded by
     run-area.py (which lists an area's classes, and every class for "all"), then its own classes,
     or the Mac's interface classes in their place. The full suite is every class, whether or not the request
-    names "all" beside it."""
+    names "all" beside it. A method whose class is there too is left out, as run-area.py leaves it out: dealt to
+    another slice than its class it would run twice (TL132)."""
     names = test_command.area_names([testkit.ALL_AREA] if request.get("full") else request["areas"])
     listed = []
     if names:
         listed = subprocess.run(["python3", "-I", "Scripts/test/run-area.py", "--list", *names], cwd=ROOT,
                                 capture_output=True, text=True, check=True).stdout.split()
-    return list(dict.fromkeys(listed + list(request["classes"]) + runner_mac_ui.classes_of(request)))
+    return testkit.drop_covered_methods(list(dict.fromkeys(
+        listed + list(request["classes"]) + runner_mac_ui.classes_of(request))))
 
 
 def dealt(names, count):
@@ -288,12 +290,15 @@ def dealt(names, count):
 
 def sliced(request, number, count):
     """The request narrowed to shard `number` of `count` (1-based): only that shard's classes, never
-    the full-suite flag. With a count of 1 the request is returned as it is."""
-    # The Mac's interface tests and probe programs are not dealt: every shard runs them as given.
-    if count <= 1 or runner_mac_ui.classes_of(request) or runner_program.program_of(request):
+    the full-suite flag, and the whole request beside them, which merge_shards.py gives back.
+    With a count of 1 the request is returned as it is."""
+    # A probe program is not dealt: every shard runs it as given.
+    if count <= 1 or runner_program.program_of(request):
         return request
     mine = dealt(classes_of(request), count)[number - 1]
-    return {**request, "areas": [], "classes": mine, "full": False, "shard": f"{number} of {count}"}
+    # The Mac's interface classes stay under the key of their own run.
+    key = runner_mac_ui.REQUEST_KEY if runner_mac_ui.classes_of(request) else "classes"
+    return {**request, "areas": [], key: mine, "full": False, "shard": f"{number} of {count}", shard.WHOLE_REQUEST: request}
 
 
 # The least time, in minutes, that must be left of the limit for a retry to be worth starting.
@@ -345,11 +350,12 @@ def set_first_try_bundle_aside(bundle):
 HUNG_RUN_MINUTES = 15
 
 
-def watch_for_a_hung_run(log, finished, derived, configuration="Debug"):
+def watch_for_a_hung_run(log, finished, derived, configuration="Debug", bundles=()):
     """Stop only this build's silent test host, or xcodebuild itself after the final suite ended.
 
     A quiet compile has no host and no finished suite. A hung test can be killed without ending the
-    other tests. Once all results are in the log, a lingering xcodebuild can be stopped safely.
+    other tests. Once all results are in the log, a lingering xcodebuild can be stopped safely: for
+    a run that goes through `bundles`, once each of them has ended (TL146).
     Both process patterns name this run's derived-data folder.
     """
     # Match the executable itself. bundles_beside.py carries the whole command as arguments
@@ -360,7 +366,7 @@ def watch_for_a_hung_run(log, finished, derived, configuration="Debug"):
     while not finished.wait(60):
         try:
             idle = time.time() - log.stat().st_mtime
-            ended = test_results.tests_have_ended(log)
+            ended = test_results.tests_have_ended(log, bundles)
         except OSError:
             continue  # The build hasn't created the log yet.
         if ended and idle >= test_results.HUNG_AFTER_TESTS_MINUTES * 60:
@@ -388,7 +394,9 @@ def execute(derived, command, sink_log, request, log, limit_minutes):
     process = subprocess.Popen(command, cwd=ROOT, stdout=sink, stderr=subprocess.STDOUT, env=runner_environment(request))
     finished = threading.Event()
     configuration = "Release" if request.get("candidate") == "mac" else "Debug"
-    threading.Thread(target=watch_for_a_hung_run, args=(log, finished, derived, configuration), daemon=True).start()
+    # The full suite is the scheme's whole test action, one bundle after the other.
+    bundles = testkit.MAC_TEST_FOLDERS if request["full"] else ()
+    threading.Thread(target=watch_for_a_hung_run, args=(log, finished, derived, configuration, bundles), daemon=True).start()
     threading.Thread(target=print_progress, args=(log, finished), daemon=True).start()
     timed_out = False
     try:
@@ -428,7 +436,7 @@ def run_tests(request, out, limit_minutes, derived):
                 "PASSED in 0 seconds\n"), False
     if interface:
         command = ["python3", "-I", "-B", "Scripts/agents/runner_mac_ui.py", "--derived", str(derived),
-                   "--log", str(log), *interface]
+                   "--log", str(log), *(f"--xcodebuild-arg={argument}" for argument in iteration_arguments(request)), *interface]
     elif request["full"]:
         command = test_command.full_suite_command(derived, out / "result.xcresult",
                                                   extra=runner_arguments(request, read_skips()))

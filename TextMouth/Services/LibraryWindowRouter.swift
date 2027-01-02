@@ -133,11 +133,14 @@ final class LibraryWindowRouter: ObservableObject {
         return libraryWindows.first
     }
 
+    /// The window receiving keystrokes now; a sheet counts as the window under it.
+    private var windowInUse: PlatformWindow? { currentKeyWindow().map { WindowCommandRouting.rootWindow(for: $0) } }
+
     /// The Library window the listener is in, itself or under its sheets, if they are in one. With none open the key window
     /// isn't asked for: at launch there may be no application yet to know it.
     var libraryWindowInUse: PlatformWindow? {
         let windows = registeredLibraryWindows
-        guard !windows.isEmpty, let key = currentKeyWindow().map({ WindowCommandRouting.rootWindow(for: $0) }) else { return nil }
+        guard !windows.isEmpty, let key = windowInUse else { return nil }
         return windows.first { $0 === key }
     }
 
@@ -165,6 +168,14 @@ final class LibraryWindowRouter: ObservableObject {
         guard let window else { return false }
         let shown = Self.selectedWindow(from: registeredLibraryWindows, keyWindow: origin)
         return shown == nil || shown === window
+    }
+
+    /// Whether `window` is the Library window that asks the questions of an import, an offer or a text started in `origin`
+    /// (`ImportDecisionQueue.askingWindow(for:among:)`): that one while it is open, or else the first open one. A view that
+    /// doesn't know its window yet asks nothing.
+    func asks(_ window: PlatformWindow?, for origin: ImportOrigin?) -> Bool {
+        guard let here = ImportOrigin(window: window) else { return false }
+        return ImportDecisionQueue.askingWindow(for: origin, among: registeredLibraryWindows.compactMap { ImportOrigin(window: $0) }) == here
     }
 
     /// Drops Library and reader windows that SwiftUI has already released.
@@ -247,7 +258,8 @@ final class LibraryWindowRouter: ObservableObject {
     ///
     /// - Parameters:
     ///   - action: The app-wide action to take.
-    ///   - keyWindow: The window currently receiving keystrokes, if any.
+    ///   - keyWindow: The window currently receiving keystrokes, if any, or
+    ///     the one under it for a sheet.
     ///   - registeredLibraryWindows: The registered Library windows, in the
     ///     order they registered.
     ///   - readerWindows: The registered reader windows, in the order they
@@ -298,7 +310,7 @@ final class LibraryWindowRouter: ObservableObject {
     private func decide(_ action: GlobalAction) -> GlobalActionHandler {
         let handler = Self.handler(
             for: action,
-            keyWindow: currentKeyWindow(),
+            keyWindow: windowInUse,
             registeredLibraryWindows: registeredLibraryWindows,
             readerWindows: registeredReaderWindows
         )

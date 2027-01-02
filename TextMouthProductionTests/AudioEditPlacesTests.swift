@@ -50,13 +50,15 @@ final class AudioEditPlacesTests: XCTestCase {
         XCTAssertEqual(route.made.count, 1)
     }
 
-    /// An undo that isn't the route's newest made edit doesn't fit it.
+    /// An undo that isn't the route's newest made edit doesn't fit it. One of the same edit made again does.
     func testAnUndoThatDoesntFitIsRefused() {
         var route = AudioEditorTimeMap.Route()
         route.make(crossing(.insertSilence(at: 1, duration: 2), before: 10, after: 12))
         let before = route
         XCTAssertFalse(route.undo(crossing(.cut(AudioTimeRange(start: 0, end: 1)), before: 12, after: 11)))
         XCTAssertEqual(route, before)
+        XCTAssertTrue(route.undo(crossing(.insertSilence(at: 1, duration: 2), before: 10, after: 12)))
+        XCTAssertTrue(route.isEmpty)
     }
 
     // MARK: - Places Over the Chapters

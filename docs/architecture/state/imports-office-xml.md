@@ -14,6 +14,8 @@ Only when there is no enclosing run or paragraph does the converter give it one,
 A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which finds none with one `memchr` and gives the run whole.
 `ParserUtilities.stripNamespacePrefix(_:)` cuts an ASCII element name at its last colon byte, and gives any other name to Foundation (see [Shared helpers: readers and markup guards](../shared-helpers-parsers.md)).
 
+- Parts: `DOCXParser.Parts` takes the main story from the package's relationships and the other parts from the story's, relative to it and in any capitals.
+  The usual names serve where a link is missing or leads nowhere, and never in place of a part that is named and absent.
 - Hidden text: w:vanish is resolved by DOCXHiding.isHidden(documentDefaults:table:paragraph:character:direct:) (0.4.1; DOCXParser+Styles) from five levels, each keeping its stated value (true, or false for a w:val of 0):
   - the document defaults (w:docDefaults),
   - the table's style (a w:tblStyle, or the default table style, w:default="1", for a table that names none; a nested table takes its own style, not the outer one's; a w:tblStyle inside w:tblPrChange is ignored),
@@ -50,7 +52,7 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
 - Notes: footnotes.xml, then endnotes.xml, then comments.xml when the listener asks for comments, go through the same converter (readsNotes) after the body.
   It skips the separator, continuationSeparator, and continuationNotice entries, and reads only the notes that DOCXNoteReferences records for a reference the converter read, in the file's order.
   Both w:customMarkFollows and a note's first run in a reference style are the mark and are not read.
-  `reportIncompleteContent` handles broken markup and oversized notes, but a wrong ZIP checksum stops the import even in notes, headers and footers.
+  `reportIncompleteContent` handles broken markup, oversized notes and a missing part where the text refers to a note in it, but a wrong ZIP checksum stops the import even in notes, headers and footers.
   A w:hyperlink in a note keeps its label only; a HYPERLINK field holds its address itself.
 - Links: `endHyperlink()` writes the words of a w:hyperlink as one link, and the white space at either end of them outside it (B344).
   In a heading a link over a line break is one on each side of it, since a heading ends at the break.

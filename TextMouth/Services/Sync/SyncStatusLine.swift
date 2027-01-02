@@ -38,6 +38,8 @@ enum SyncStatusLine {
             return SyncWording.libraryNotLocal(isPhone: isPhone)
         case .cannotOpen:
             return SyncWording.cannotOpen(device: device)
+        case .deviceFull:
+            return ImportFailure.outOfSpaceDescription
         case .notDownloaded, .exists, .damaged, .folderBusy, nil:
             break
         }

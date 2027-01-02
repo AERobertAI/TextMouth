@@ -314,7 +314,9 @@ final class DOCXMarginTests: XCTestCase {
         var third = DOCXSection()
         third.margins.add(.header, ["r:id": "d"])
         let targets = ["a": "same.xml", "b": "./same.xml", "c": "next.xml", "d": "past.xml", "unused": "unused.xml"]
-        let result = try reader.margins(of: [first, second, third, DOCXSection()], targets: targets, limit: 6)
+        let result = try reader.margins(of: [first, second, third, DOCXSection()], limit: 6) { id in
+            targets[id].flatMap { OfficePartPaths.resolve($0, relativeTo: DOCXParser.Part.document) }
+        }
         XCTAssertEqual(visited, ["word/same.xml", "word/next.xml"])
         XCTAssertEqual(decoded, visited)
         XCTAssertEqual(result.map { $0.map { $0.line(page: nil) } }, [

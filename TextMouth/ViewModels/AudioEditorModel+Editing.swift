@@ -112,7 +112,7 @@ extension AudioEditorModel {
     /// has begun its work (`beginWork()`), then lets `settle` put the cursor
     /// and the selection where the edit leaves them and return what to say,
     /// reloads the preview there, and says it. The markers follow the sound
-    /// first. A refusal or a failure is said, and changes nothing.
+    /// first. A refusal or a failure is said, and makes no edit.
     @discardableResult
     func performEdit(
         _ work: () async throws -> AudioEditEntry,
@@ -120,15 +120,16 @@ extension AudioEditorModel {
     ) async -> AudioEditorEditOutcome? {
         stopPlayingForEdit()
         let before = duration
+        let known = session.timeline
         let outcome: AudioEditorEditOutcome
         do {
             let entry = try await work()
             outcome = AudioEditorEditOutcome(entry: entry, before: before, after: duration)
         } catch {
             announceFailure(error)
+            await reloadPreview(ifChangedSince: known)
             return nil
         }
-        followMarkers { AudioEditorTimeMap.forward($0, through: outcome.entry.edit, before: outcome.before, after: outcome.after) }
         let sentence = settle(outcome)
         cursor = clamped(cursor)
         await loadPreview()
@@ -136,15 +137,15 @@ extension AudioEditorModel {
         return outcome
     }
 
-    /// Moves every marker by `map`, dropping none: two markers may come to
-    /// one place. They change in one step, so they are kept once.
-    func followMarkers(_ map: (TimeInterval) -> TimeInterval) {
-        guard !markers.isEmpty else { return }
-        markers = markers.map { marker in
-            var moved = marker
-            moved.time = clamped(map(marker.time))
-            return moved
-        }
+    /// Plays the audio as the session has it now, when that isn't `known`
+    /// any more: a command that failed can have found edits that another
+    /// device made meanwhile, and taken them over (B503). As after Undo, the
+    /// selection, whose times were of the audio before, is cleared.
+    func reloadPreview(ifChangedSince known: AudioEditTimeline) async {
+        guard session.timeline != known else { return }
+        clearSelectionQuietly()
+        cursor = clamped(cursor)
+        await loadPreview()
     }
 
     /// Clears the selection, as an edit that removed or replaced it does.
@@ -234,12 +235,13 @@ extension AudioEditorModel {
         let afterCut = duration
         let beforeCut = afterCut + cut.range.duration
         let place = AudioEditorTimeMap.backward(cursor, through: .cut(cut.range), before: beforeCut, after: afterCut)
+        let known = session.timeline
         do {
-            _ = try await session.undo()
+            guard try await session.undo(forPaste: cut.entryID) != nil else { throw AudioEditError.anotherFile }
         } catch {
-            return announceFailure(error)
+            announceFailure(error)
+            return await reloadPreview(ifChangedSince: known)
         }
-        followMarkers { AudioEditorTimeMap.backward($0, through: .cut(cut.range), before: beforeCut, after: afterCut) }
         // Asked of the cursor, on the audio after the cut: a hair past the
         // cut's place, `place` already lies past the audio put back.
         guard abs(cursor - cut.range.start) > Self.timeTolerance else {
@@ -248,11 +250,13 @@ extension AudioEditorModel {
             await loadPreview()
             return announce(AudioEditorWording.pastedBack(cut.range.duration))
         }
-        await performEdit({ try await session.perform(.move(cut.range, to: place)) }) { outcome in
+        let moved = await performEdit({ try await session.perform(.move(cut.range, to: place)) }) { outcome in
             let landed = AudioEditorTimeMap.forward(cut.range.start, through: outcome.entry.edit, before: outcome.before, after: outcome.after)
             cursor = landed + cut.range.duration
             return AudioEditorWording.moved(cut.range.duration, to: landed)
         }
+        // The cut has already been undone even if the move failed.
+        if moved == nil { await loadPreview() }
         // The clip stays for another Paste, now as audio inserted.
         clip = AudioEditorClip(file: clip?.file, duration: cut.range.duration, cut: nil)
     }
@@ -386,7 +390,7 @@ extension AudioEditorModel {
         stopPlayingForEdit()
         do {
             var place: TimeInterval?
-            while let entry = try await stepBack() {
+            while let entry = try await session.undo() {
                 place = AudioEditorTimeMap.place(of: entry.edit)
                 // The first edit of a Trim to Selection goes with the second.
                 guard let partner = pairedEdits[entry.id], session.list.nextUndo?.id == partner else { break }
@@ -401,28 +405,6 @@ extension AudioEditorModel {
         }
     }
 
-    /// Undoes the newest edit through the session, the markers following
-    /// the sound back, and returns it; nil when none can be undone.
-    func stepBack() async throws -> AudioEditEntry? {
-        // The lengths around the edit as it was made: with it, then
-        // without it.
-        let edited = duration
-        guard let entry = try await session.undo() else { return nil }
-        let unedited = duration
-        followMarkers { AudioEditorTimeMap.backward($0, through: entry.edit, before: unedited, after: edited) }
-        return entry
-    }
-
-    /// Redoes the oldest undone edit through the session, the markers
-    /// following the sound, and returns it; nil when none was undone.
-    func stepForward() async throws -> AudioEditEntry? {
-        let before = duration
-        guard let entry = try await session.redo() else { return nil }
-        let after = duration
-        followMarkers { AudioEditorTimeMap.forward($0, through: entry.edit, before: before, after: after) }
-        return entry
-    }
-
     /// Redoes the oldest undone edit, both edits of a Trim to Selection,
     /// saying what was redone.
     func redo() async {
@@ -432,7 +414,7 @@ extension AudioEditorModel {
         stopPlayingForEdit()
         do {
             var place: TimeInterval?
-            while let entry = try await stepForward() {
+            while let entry = try await session.redo() {
                 place = AudioEditorTimeMap.place(of: entry.edit)
                 // The second edit of a Trim to Selection goes with the first.
                 guard let next = session.list.nextRedo, pairedEdits[next.id] == entry.id else { break }

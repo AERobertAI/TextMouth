@@ -176,6 +176,11 @@ NAMES_ONLY = {
     "BookSettingsModelTests.swift": ("ReaderViewModel", "playbackScope"),
     # The made-up book of the long lists' tests (B221), in a stopped reader over no file, whose speech is handed to nothing.
     "LongBookSupport.swift": ("ReaderViewModel",),
+    # A reader over a missing file, whose speech is handed to nothing and whose renders never start, pressed and paused as headphones
+    # come and go (B508). The headphones are numbers of the test's own, and AVFoundation gives the iPhone's reasons for a route change.
+    "LostOutputTests.swift": ("AVFoundation", "AudioEngineService", "ReaderViewModel", "playOrResume", "togglePlayPause"),
+    # A static function of the reader's, which reads a book's text and weighs its row against its record (B433). No reader is made.
+    "MergedPlaceHistoryTests.swift": ("ReaderViewModel",),
     # A pure function of the reader's: which sentence of a narration belongs to a time of its recording. No reader is made.
     "NarrationTranscriptTests.swift": ("ReaderViewModel",),
     # AVMetadataItem's names of iTunes tags, which the conversion of an audio file writes; nothing is played.
@@ -187,6 +192,8 @@ NAMES_ONLY = {
     "PhoneLaunchRequestTests.swift": ("PhoneAppModel",),
     # The Library screen's model for a list of thousands of books (FU28): its sounds go to SilentSoundEffectPlayer, and it opens no book.
     "PhoneLongListTests.swift": ("PhoneAppModel",),
+    # Play and Pause of LongBookSupport.swift's reader, whose speech is handed to nothing, as headphones leave (B508).
+    "PhoneMediaCommandsTests.swift": ("playOrResume", "togglePlayPause"),
     # One sentence of the speech service's, compared as text; no service is made.
     "PhoneReaderControlsTests.swift": ("SpeechService",),
     # The hook that takes what would be said in the place of the voice.
@@ -389,33 +396,43 @@ def _scope_runs(code):
     return [run for run in runs if run[0] < run[1]]
 
 
-def _counts_of(files, base, *, release=False):
+def _counts_of(files, base, *, release=False, own=False):
     """How many test methods each test class declared in `files` (paths) holds, as {class: count}: a test class is one
     that inherits `base`, or inherits a class of these files that is one (so a shared helper base such as the Mac tests'
     `CloudMaintenanceTestCase` counts). A method counts for the class or extension it follows, wherever that is in the
     files: an extension of a test class adds to its count, an extension of any other type (or a class that inherits
-    something else) adds to none, and a class nested in a test class holds only its own braces (`_scope_runs`). The
-    runner checks that at least this many results came back (a run that returns fewer
+    something else) adds to none, and a class nested in a test class holds only its own braces (`_scope_runs`). A class
+    also runs the tests it inherits from a class of these files, as each walk through the iPhone's screens does, so they
+    count for it too, unless `own`. The runner checks that at least this many results came back (a run that returns fewer
     has lost tests)."""
     codes = [without_mac_only(path.read_text(encoding="utf-8", errors="replace"), release=release) for path in files]
     # First every test class of the files, so an extension may come before its class or in another file. A class that
     # inherits one found already is found in a later pass, so the order of the files does not matter.
     declared = [(match.group("class"), match.group("base").split(".")[-1])
                 for code in codes for match in _SCOPE.finditer(code) if match.group("class")]
-    bases, counts = {base}, {}
+    bases, methods = {base: None}, {}
     grown = True
     while grown:
         grown = False
         for name, parent in declared:
-            if parent in bases and name not in counts:
-                counts[name] = 0
-                bases.add(name)
+            if parent in bases and name not in methods:
+                methods[name] = []
+                bases[name] = parent
                 grown = True
     for code in codes:
         for start, end, name in _scope_runs(code):
-            if name in counts:
+            if name in methods:
                 # pos and endpos, not a slice: `^` still matches only where a line of the file begins.
-                counts[name] += len(TEST_METHOD.findall(code, start, end))
+                methods[name] += TEST_METHOD.findall(code, start, end)
+    counts = {name: len(held) for name, held in methods.items()}
+    for name in () if own else methods:
+        known, parent = set(methods[name]), bases[name]
+        while parent in methods:
+            # A test that the class overrides runs once.
+            inherited = [test for test in methods[parent] if test not in known]
+            counts[name] += len(inherited)
+            known.update(inherited)
+            parent = bases[parent]
     return counts
 
 
@@ -622,6 +639,15 @@ def wanted(request, root=ROOT, *, counts=None):
     if request.get("full") or any(area in AREAS_THAT_RUN_THEM for area in request.get("areas", [])):
         return every
     return named
+
+
+def iterations_of(request):
+    """How many times the request's "test_iterations" asks each test to run: 2 to 100, else 1 (as the Mac's runner
+    reads it, `run-on-runner.py`'s `iteration_arguments`)."""
+    count = request.get("test_iterations") if isinstance(request, dict) else None
+    if isinstance(count, bool) or not isinstance(count, int) or not 2 <= count <= 100:
+        return 1
+    return count
 
 
 def executed_with_counts(lines):

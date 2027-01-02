@@ -37,7 +37,12 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertEqual(book.epubPublisher, "Pierhead Press")
         XCTAssertEqual(book.epubPublicationDate, "2026")
         XCTAssertEqual(book.epubISBN, "978-0-00-000000-2")
-        XCTAssertEqual(book.details, BookDetails(NamedDetails(series: "Harbour Tales", number: "2", authors: authors)))
+        var details = NamedDetails(series: "Harbour Tales", number: "2", authors: authors)
+        details.translators = ["Bram Oyelaran"]
+        details.subjects = ["prose_contemporary"]
+        details.bookDescription = "Two clerks and a crate that nobody will sign for."
+        XCTAssertEqual(book.details, BookDetails(details))
+        XCTAssertTrue(SemanticVersion.isOutdated(stored: "1.2.0", current: ImportedFileMetadata.readerVersion(for: .fictionBook)))
 
         let cached = try openedContent(of: book)
         XCTAssertEqual(headingLines(of: cached), [

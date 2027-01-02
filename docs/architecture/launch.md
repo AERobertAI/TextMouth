@@ -62,7 +62,9 @@ Loading reads library.json and every feed's own index, the feeds' rows onto the 
 - a book's own file (`unlockFile(of:)`), and in the background every file in the packages of audiobooks, braille, DAISY, Kindle, and RTFD books (`unlockPackages(of:)`, FU97), that is locked in Finder is unlocked: only inside the library's own packages, never behind a symbolic link;
 - a read-only folder in the same packages is made writable then too, but no read-only file (B340);
 - legacy books move into packages, and [packages that two books shared](state/shared-packages.md) are separated; a package that a stopped run left is found by its ending, the book's ID, whatever an older version made of the title (`TextMouthPaths.ownTMBName`, B84);
-- a package found after an interrupted folder move can supply its row's new location (`PACKAGE_FOLLOWED`);
+- `PACKAGE_FOLLOWED` records a package found after an interrupted move.
+  Its folder row follows too when the books moved together and none from elsewhere joined them.
+  `FEED_FOLDERS_LISTED_AGAIN` counts folders restored from subscriptions saved before their first index write.
 - misplaced packages move into their folders;
 - packages missing from the index are adopted;
   - one in the cloud stays out, and so does one whose record is there and can't be read, with one ORPHAN_RECORD_UNREADABLE line; while the index can't be read, the Rebuild choice says how many stayed out, a folder that can't be listed counted as one (`LibraryIndexRecovery.leftOut`);
