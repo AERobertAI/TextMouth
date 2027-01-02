@@ -109,17 +109,21 @@ extension FileImportService {
     /// (`reinstate`) instead of copied again. Otherwise, and always for a
     /// private home, `source` is imported as a staged copy
     /// (`importPackageCopy`).
-    /// - Parameter observer: told as each step on the package begins.
+    /// - Parameters:
+    ///   - alwaysCopies: Takes nothing back, for a temporary book that is saved to the library (FR131): a retained
+    ///     package of the same file holds neither its edited text nor its edited audio.
+    ///   - observer: told as each step on the package begins.
     /// - Throws: an `ImportFailure` naming the package and the step that
     ///   failed.
     static func importTMBPackage(
         _ source: TMBImportSource,
+        alwaysCopies: Bool = false,
         observer: ImportStepObserver? = nil
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: source.packageURL.lastPathComponent, observer: observer) { run in
             // A private home takes no book back from what the library retains.
             var takenBack: ImportedBook?
-            if ImportRun.home == .shared, let retained = try retainedPackage(matching: source) {
+            if !alwaysCopies, ImportRun.home == .shared, let retained = try retainedPackage(matching: source) {
                 takenBack = try reinstate(retained, for: source, run: &run)
             }
             let imported = try takenBack ?? importPackageCopy(source, run: &run)

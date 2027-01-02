@@ -1381,16 +1381,19 @@ enum FileImportService {
     /// position, bookmarks, and settings, and loses any removal marker it
     /// carried. Either way the book's content is read as the reader will,
     /// and the book is published only once its bookInfo.json reads back.
-    /// See `importTMBPackage(_:observer:)`.
-    /// - Parameter observer: told as each step on the package begins.
+    /// See `importTMBPackage(_:alwaysCopies:observer:)`.
+    /// - Parameters:
+    ///   - alwaysCopies: Whether the package is copied even when the library retained one of the same content.
+    ///   - observer: told as each step on the package begins.
     /// - Throws: an `ImportFailure` naming the package and the step that
     ///   failed. Whatever was staged is removed, and the chosen package is
     ///   never changed unless it is the retained package being taken back.
     static func importTMBPackageWithReport(
         from sourceURL: URL,
+        alwaysCopies: Bool = false,
         observer: ImportStepObserver? = nil
     ) throws -> ImportedBook {
-        try importTMBPackage(try identifyTMBPackage(at: sourceURL), observer: observer)
+        try importTMBPackage(try identifyTMBPackage(at: sourceURL), alwaysCopies: alwaysCopies, observer: observer)
     }
 
     /// Builds a Book from validated package metadata and a trusted package
@@ -3099,7 +3102,7 @@ enum FileImportService {
     ///
     /// A TextMouth package in the archive (a .tmb folder) is one book,
     /// imported with its record as a package opened from the Finder is
-    /// (`importTMBPackage(_:observer:)`): at the library's top level,
+    /// (`importTMBPackage(_:alwaysCopies:observer:)`): at the library's top level,
     /// whatever `folderPath` says, or, when the library holds the package
     /// Remove from Library Only retained for the book, by taking that one
     /// back where it is. One whose book the library already lists, by its
@@ -3499,7 +3502,7 @@ enum FileImportService {
     /// A TextMouth package (`isTMBPackageFolder(_:)`) is identified once, by
     /// its record or its removal marker (`identifyTMBPackage(at:)`), whose
     /// checksum and book ID the duplicate check compares, and imported as a
-    /// package opened from the Finder is (`importTMBPackage(_:observer:)`),
+    /// package opened from the Finder is (`importTMBPackage(_:alwaysCopies:observer:)`),
     /// never through `checksum` or `importer`: at the library's top level,
     /// whatever `folderPath` says, or, for a book whose package Remove from
     /// Library Only retained, by taking that one back where it is. A package
