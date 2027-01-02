@@ -218,6 +218,16 @@ enum PhoneLaunchRequest {
         sandboxText(formattedWindowVariable, environment).flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
     }
 
+    /// An absolute path: a file to open as a temporary book once the first screen shows (FR131). It is the interface
+    /// tests' way in, until a listener has ways of their own.
+    static let temporaryBookVariable = "TEXTMOUTH_UI_TEMPORARY_BOOK"
+
+    /// The file `environment` has opened as a temporary book, in a sandbox alone; nil without one.
+    static func temporaryBook(_ environment: [String: String]) -> URL? {
+        guard let path = sandboxText(temporaryBookVariable, environment), path.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: path, isDirectory: false)
+    }
+
     /// Some text: what each page of a scan is read as the first time (`PhoneUITestRecognizer`).
     static let scanVariable = "TEXTMOUTH_UI_SCAN"
 

@@ -286,6 +286,10 @@ final class PhoneAppModel: ObservableObject {
         hasStartedAfterFirstWindow = true
         VoiceCatalog.shared.loadIfNeeded()
         DiagnosticLog.event(.app, BuildIdentity.current.diagnosticLine)
+        // An interface test's temporary book (FR131), in a sandbox alone. No listener has a way in yet.
+        if let file = PhoneLaunchRequest.temporaryBook(ProcessInfo.processInfo.environment) {
+            Task { @MainActor [library] in _ = await library.openTemporaryBook(from: file) }
+        }
     }
 }
 
