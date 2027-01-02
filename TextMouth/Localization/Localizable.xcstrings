@@ -885157,6 +885157,78 @@
         }
       }
     },
+    "temporaryBook.closeMessage.changed" : {
+      "comment" : "Alert text when a temporary book with the listener's changes (bookmarks, notes, edits, settings) is closed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is not in the library. Deleting it also deletes what you changed in it."
+          }
+        }
+      }
+    },
+    "temporaryBook.closeMessage.unchanged" : {
+      "comment" : "Alert text when an unchanged temporary book is closed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is not in the library."
+          }
+        }
+      }
+    },
+    "temporaryBook.closeQuestion" : {
+      "comment" : "Alert title when a temporary book (opened without adding it to the library) is closed. %@: book title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the temporary book “%@”?"
+          }
+        }
+      }
+    },
+    "temporaryBook.saveToLibrary" : {
+      "comment" : "Button and menu command that adds an open temporary book to the library.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to Library"
+          }
+        }
+      }
+    },
+    "temporaryBook.saved" : {
+      "comment" : "VoiceOver announcement after a temporary book was added to the library.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved to the library."
+          }
+        }
+      }
+    },
+    "temporaryBook.windowTitlePrefix" : {
+      "comment" : "Reader window title prefix (instead of \"Book\") for a book that was opened without adding it to the library and is deleted when closed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporary Book"
+          }
+        }
+      }
+    },
     "textEncoding.automaticNote" : {
       "comment" : "In re-read confirmation: explains Automatic encoding.",
       "extractionState" : "manual",
