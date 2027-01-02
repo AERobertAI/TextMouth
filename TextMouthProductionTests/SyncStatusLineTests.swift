@@ -66,6 +66,22 @@ final class SyncStatusLineTests: XCTestCase {
         XCTAssertEqual(SyncSettingsModel.sentence(for: SyncProblem.folderBusy, isPhone: false), SyncWording.folderBusy)
     }
 
+    /// A full disk here is never told as iCloud Drive's or as a wrong folder, in the status and where sync is set up, also
+    /// when the system says it in an error of its own (B504).
+    @MainActor
+    func testAFullDiskHereIsSaidAsOne() {
+        var status = upToDate
+        status.pendingChanges = 3
+        status.problem = .deviceFull
+        for isPhone in [false, true] {
+            XCTAssertEqual(line(status, phone: isPhone), "There isn’t enough free space on the disk.")
+            for error in [SyncProblem.deviceFull, CocoaError(.fileWriteOutOfSpace), POSIXError(.ENOSPC)] as [any Error] {
+                XCTAssertEqual(SyncSettingsModel.sentence(for: error, isPhone: isPhone), ImportFailure.outOfSpaceDescription)
+            }
+            XCTAssertEqual(SyncSettingsModel.sentence(for: CocoaError(.fileReadCorruptFile), isPhone: isPhone), SyncWording.notASyncFolder)
+        }
+    }
+
     /// Held-back removals are said, with how many and what to do, before "up to date".
     func testHeldRemovalsAreSpoken() {
         var status = upToDate

@@ -44,6 +44,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     private var copies: [String] = []
     private var copiedFromRoot: [String] = []
     private var failCopiesAfter: Int?
+    private var copyFailure: any Error = SyncProblem.outOfSpace
     private var limits: [Duration] = []
     private var reads: [String] = []
     private var listingHooks: [String: @Sendable () -> Void] = [:]
@@ -79,8 +80,11 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     func setBusy(_ name: String, _ value: Bool = true) {
         locked { if value { busy.insert(name) } else { busy.remove(name) } }
     }
-    /// Lets `count` more copies work, then fails the next (a crash or a full drive).
-    func failCopies(after count: Int?) { locked { failCopiesAfter = count } }
+    /// Lets `count` more copies work, then fails the next with `error` (a crash or a full drive, or an error of the
+    /// system's).
+    func failCopies(after count: Int?, with error: any Error = SyncProblem.outOfSpace) {
+        locked { (failCopiesAfter, copyFailure) = (count, error) }
+    }
     /// Runs `body` once, at the next listing of the folder named `name`. A backup lists a book's folder between its
     /// look at the package and its copy of the files, so a test can change the package there.
     func atNextListing(of name: String, _ body: @escaping @Sendable () -> Void) { locked { listingHooks[name] = body } }
@@ -154,7 +158,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
             }
             return false
         }
-        if refused { throw SyncProblem.outOfSpace }
+        if refused { throw locked { copyFailure } }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         if isThere { try FileManager.default.removeItem(at: file) }
         try FileManager.default.copyItem(at: local, to: file)

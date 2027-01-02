@@ -417,7 +417,7 @@ struct SyncCenterEnvironment {
         } catch {
             DiagnosticLog.event(.storage, "SYNC_RUN: the sync's own files can't be opened (\(error.logSummary))") // l10n: no (debug log text)
             openingFailure = error
-            status.problem = .cannotOpen
+            status.problem = SyncProblem(onThisDevice: error)
         }
         return engine
     }
@@ -501,8 +501,9 @@ struct SyncCenterEnvironment {
             let isReady = await readyEngine() != nil
             guard installs == installed, host?.isLibraryMoving != true else { continue }
             if isReady { break }
+            let problem = openingFailure.map { SyncProblem(onThisDevice: $0) } ?? .cannotOpen
             stop()
-            throw SyncProblem.cannotOpen
+            throw problem
         }
         requestRun(.launch)
     }
@@ -1061,14 +1062,23 @@ struct SyncCenterEnvironment {
             status.isOffline = problem == .offline
             announcement = outcomeLine
         } catch {
+            let problem = await Self.problem(behind: error, through: access)
             guard self.engine === engine else { return }
-            status.problem = .folderMissing
+            status.problem = problem
             announcement = outcomeLine
         }
         if reason == .syncNow {
             let held = status.heldRemovals > 0 || status.heldFeedRemovals > 0
             environment.announce(held && status.problem == nil ? heldRemovalReport : announcement)
         }
+    }
+
+    /// The problem behind an error that names none itself. The folder is looked at once more, as it may have gone during the
+    /// sync; while it is there, the fault is this device's, whose full disk was told as a missing folder (B504).
+    private static func problem(behind error: any Error, through access: any SyncFolderAccess) async -> SyncProblem {
+        DiagnosticLog.event(.storage, "SYNC_RUN: the sync stopped (\(error.logSummary))") // l10n: no (debug log text)
+        do { try await access.withFolder { _ in } } catch { return .folderMissing }
+        return SyncProblem(onThisDevice: error)
     }
 
     /// The problem of an exchange, in the order the status line speaks them: an upload refused, no
@@ -1361,8 +1371,9 @@ struct SyncCenterEnvironment {
                         await self.noteCopied(next.bookID, waiting)
                         await self.finishUpload(of: next.bookID, waiting, backup: backup, engine: engine)
                         await self.noteBackupDone(next.bookID)
-                    } catch let problem as SyncProblem where problem == .outOfSpace {
-                        // The drive refused for room: the status says so (the local budget is checked above, not thrown).
+                    } catch let problem as SyncProblem where problem == .outOfSpace || problem == .deviceFull {
+                        // The drive, or this device, refused for room: the status says so (the local budget is checked
+                        // above, not thrown).
                         throw problem
                     } catch where error is StoreBackup.FilesAreAway || error is StoreFetch.UpdateDeferred || error is StoreFetch.PackageGone {
                         // A file of the book was deleted since the scan, or holds nothing, or can't be compared now: the
