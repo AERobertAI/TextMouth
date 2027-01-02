@@ -109,6 +109,37 @@ final class AudioEditSaveTests: XCTestCase {
         XCTAssertTrue(session.hasUnsavedEdits)
     }
 
+    /// A save keeps the original before it renders, and fails afterwards when the book is opened in a reader meanwhile. That is
+    /// no other device's edit, so the next command is carried out, be it a cut or Revert to Original (B512).
+    func testACommandAfterAFailedSaveIsCarriedOut() async throws {
+        for reverts in [false, true] {
+            let (model, book, package) = try makeLibraryBook(named: "Canal Survey.wav", frames: 80_000)
+            let session = try await AudioEditSession.open(bookID: book.id, in: model)
+            defer { session.close() }
+            try await session.perform(.cut(AudioTimeRange(start: 1, end: 2)))
+            let readers = model.audioEditActivity, id = book.id
+            do {
+                try await session.save(progress: { _ in readers.setOpenInReader(id, true) })
+                XCTFail("a book opened in a reader meanwhile was saved")
+            } catch {
+                XCTAssertEqual(error as? AudioEditError, .bookIsOpen)
+            }
+            readers.setOpenInReader(id, false)
+            XCTAssertNotNil(try history(in: package).list(for: "Canal Survey.wav")?.original, "the save kept no original first")
+
+            if reverts {
+                _ = try await session.revertToOriginal(deleting: [])
+            } else {
+                try await session.perform(.cut(AudioTimeRange(start: 3, end: 4)))
+            }
+            try await session.save()
+            let samples = try AudioTestFixtures.floatSamples(of: book.bookFileURL)
+            XCTAssertEqual(samples.count, reverts ? 80_000 : 64_000)
+            // The first frame after the second cut was at five seconds of the original.
+            XCTAssertEqual(samples[checked: 24_000].map(AudioTestFixtures.rampSample), .some(.frame(.book, reverts ? 24_000 : 40_000)))
+        }
+    }
+
     /// Once the book's audio changes, a transcript made of the old audio no
     /// longer matches its fingerprint, so it is stale, and the reading text
     /// kept of the book is dropped.
