@@ -21,7 +21,7 @@ It is the same sheet on the Mac and the iPhone, whether the book is open or not.
 There are up to four headings, in this order, and one with nothing under it isn't there:
 - Voice and Speed, or Audio for an audiobook ([below](#voice-and-speed-or-audio)).
 - Details: the title, every author, the series, and what else TextMouth knows of the book, each read as one line, then [Edit Details…](editing-book-details.md).
-  A contributor's role follows the name.
+  What a contributor did follows the name, such as "illustrations" or "cover".
   A date is in words, as exactly as the file gives it: the day, the month and year, or the year alone.
   Only an EPUB's identifier and version can't be edited.
 - The kind of file, by its name, as Braille or Web Page, for a kind with choices of its own:
