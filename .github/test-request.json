@@ -1,5 +1,5 @@
 {
-  "list_jobs": 4,
+  "mail_to": "53322167286",
   "list": [
     {
       "name": "j3-iphone-1",
@@ -96,6 +96,62 @@
           "AudioEditSetAsideTests",
           "AudioSectionSaveTests",
           "AudioEditorSavingTests"
+        ]
+      }
+    },
+    {
+      "name": "j3-iphone-rest-1",
+      "kind": "iphone-tests",
+      "minutes": 55,
+      "version": "dd3e443373351a192efcd7cbb88665038dfd913e",
+      "request": {
+        "ios_ui_classes": [
+          "SyncMergePropertyTests",
+          "SyncNetworkCaseTests",
+          "SyncOrderKeyTests",
+          "SyncProjectionTests",
+          "SyncRegistersTests",
+          "SyncStampTests",
+          "SynthesizerQueueTests",
+          "TableCellPictureRereadTests",
+          "TemporaryLibraryTests",
+          "TextAnchorRecordTests",
+          "UEBMathTranslatorTests",
+          "UnicodeCoordinateTests",
+          "WebAdmissionTests",
+          "XMLInputGuardTests",
+          "ScreenOrderUITests",
+          "SpanishUITests",
+          "SyncTwoDeviceTests",
+          "TTMLReaderTests",
+          "TableCellPictureTests",
+          "TextAnchorTests",
+          "TextEncodingCatalogTests",
+          "TextPlausibilityTests",
+          "UndescribedPictureTests",
+          "ViewsAndWindowsCloudStatesTests",
+          "VoiceOverArrivalTests",
+          "WordDocExportWriterTests",
+          "SealedTextTests",
+          "SkippedTimeTests",
+          "SourceScanSymlinkTests",
+          "StoreBackupTests",
+          "SyncBaselineTests",
+          "SyncFeedTests",
+          "SyncFeedTwoDeviceTests",
+          "SyncFolderHistoryTests",
+          "SyncFolderIOTests",
+          "SyncFormatTests",
+          "SyncWordingTests",
+          "TMBNameTests",
+          "TextAnchorFineWordsTests",
+          "TextCacheFingerprintTests",
+          "TextEncodingChoiceDecoderTests",
+          "TimedTextModelTests",
+          "TranscriptFixtureLookupTests",
+          "UnmarkedUnicodeTests",
+          "WordMLMarginTests",
+          "ZIP64SizeTests"
         ]
       }
     },
