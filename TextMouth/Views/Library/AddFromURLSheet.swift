@@ -517,11 +517,18 @@ extension AddLink {
     /// as a key pressed in it is (`WindowCommandRouting`). A window whose
     /// list is yet to come up takes the link as it appears.
     @MainActor
-    static func fillIn(_ address: URL?, inLibraryWindow window: PlatformWindow?, at date: Date = Date()) {
-        waiting = FilledIn(address: address, arrival: date)
+    static func fillIn(_ address: URL?, inLibraryWindow window: PlatformWindow?) {
+        hold(address)
         var info: [AnyHashable: Any] = [isLinkKey: true]
         if let window { info["sourceWindow"] = window }
         NotificationCenter.default.post(name: .addFromURL, object: nil, userInfo: info)
+    }
+
+    /// Keeps a link's `address`, or nil for a link that can't be used, for
+    /// the Library window that takes it (`takeWaiting(at:)`), from `date` on.
+    @MainActor
+    static func hold(_ address: URL?, at date: Date = Date()) {
+        waiting = FilledIn(address: address, arrival: date)
     }
 
     /// The link that waits for a Library window, which no window takes

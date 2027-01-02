@@ -167,24 +167,23 @@ final class AddLinkTests: XCTestCase {
 
     // MARK: - The Library Window
 
-    /// The window that the router chose hears of the link, alone, and takes
-    /// it once. A window opened much later takes nothing.
+    /// A link is kept for the Library window that the router chose, which
+    /// takes it once. A window opened much later takes nothing. (That the
+    /// window hears of it and opens its sheet is `AddLinkMacUITests`': a
+    /// notification posted here would reach the windows of the tests' app.)
     func testALinkWaitsForItsWindowOnceAndNotForLong() throws {
         let address = try XCTUnwrap(URL(string: "https://example.com/book.epub"))
         let arrival = Date(timeIntervalSinceReferenceDate: 1_000)
-        // The menu command's own notification, marked as a link's.
-        let heard = expectation(forNotification: .addFromURL, object: nil) { $0.userInfo?[AddLink.isLinkKey] != nil }
 
-        AddLink.fillIn(address, inLibraryWindow: nil, at: arrival)
-        wait(for: [heard], timeout: 1)
+        AddLink.hold(address, at: arrival)
         XCTAssertEqual(AddLink.takeWaiting(at: arrival.addingTimeInterval(1))?.address, address)
         XCTAssertNil(AddLink.takeWaiting(at: arrival.addingTimeInterval(1)), "taken twice")
 
-        AddLink.fillIn(nil, inLibraryWindow: nil, at: arrival)
+        AddLink.hold(nil, at: arrival)
         let refused = try XCTUnwrap(AddLink.takeWaiting(at: arrival))
         XCTAssertNil(refused.address)
 
-        AddLink.fillIn(address, inLibraryWindow: nil, at: arrival)
+        AddLink.hold(address, at: arrival)
         XCTAssertNil(AddLink.takeWaiting(at: arrival.addingTimeInterval(AddLink.longestWait + 1)))
         XCTAssertNil(AddLink.takeWaiting(at: arrival), "one that waited too long is dropped")
     }
