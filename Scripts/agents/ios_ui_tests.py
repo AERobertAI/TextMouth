@@ -43,6 +43,7 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "test"))
 import difflint  # noqa: E402
 sys.path.append(str(Path(__file__).resolve().parents[1] / "ios"))
 import mac_only_screens  # noqa: E402
+from test_tries import iterations_of  # noqa: E402, F401  (the tools ask this module for it, also that of an older version)
 
 # The repository's root, and the folders holding the two bundles' tests (each folder is named for its bundle).
 ROOT = Path(__file__).resolve().parents[2]
@@ -192,8 +193,9 @@ NAMES_ONLY = {
     "PhoneLaunchRequestTests.swift": ("PhoneAppModel",),
     # The Library screen's model for a list of thousands of books (FU28): its sounds go to SilentSoundEffectPlayer, and it opens no book.
     "PhoneLongListTests.swift": ("PhoneAppModel",),
-    # Play and Pause of LongBookSupport.swift's reader, whose speech is handed to nothing, as headphones leave (B508).
-    "PhoneMediaCommandsTests.swift": ("playOrResume", "togglePlayPause"),
+    # Play and Pause of LongBookSupport.swift's reader, whose speech is handed to nothing, as headphones leave (B508). The audio
+    # session is held as for a recording, which never begins, so that it refuses to start a book (FR128).
+    "PhoneMediaCommandsTests.swift": ("playOrResume", "togglePlayPause", "PhoneAudioSession"),
     # One sentence of the speech service's, compared as text; no service is made.
     "PhoneReaderControlsTests.swift": ("SpeechService",),
     # The hook that takes what would be said in the place of the voice.
@@ -639,15 +641,6 @@ def wanted(request, root=ROOT, *, counts=None):
     if request.get("full") or any(area in AREAS_THAT_RUN_THEM for area in request.get("areas", [])):
         return every
     return named
-
-
-def iterations_of(request):
-    """How many times the request's "test_iterations" asks each test to run: 2 to 100, else 1 (as the Mac's runner
-    reads it, `run-on-runner.py`'s `iteration_arguments`)."""
-    count = request.get("test_iterations") if isinstance(request, dict) else None
-    if isinstance(count, bool) or not isinstance(count, int) or not 2 <= count <= 100:
-        return 1
-    return count
 
 
 def executed_with_counts(lines):

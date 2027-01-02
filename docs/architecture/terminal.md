@@ -216,3 +216,4 @@ A failure names the seed and everything that happened up to there.
 `Scripts/agents/probes/tmouth-delete/run.py`, a [program of a shared list](../developer/testing-github-list.md#time-limits-and-logs-of-a-part), runs the built command and app on GitHub's Macs.
 Only it shows that the command finds or opens the app, and only once, and that files reach the real Trash.
 It opens TextEdit before it checks that the same app stays in front (B391).
+`Scripts/agents/probes/older-mac/run.py` reads a book and converts it to every format with the built command, and runs on macOS 15 for each push to main (Q108).

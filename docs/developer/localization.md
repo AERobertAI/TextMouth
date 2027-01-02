@@ -26,6 +26,7 @@ Every line is a call, written in a `…Wording` enum so that a test can name it:
 - A `%` in a literal with interpolations is doubled for you; a literal with none is kept as written.
 - A line that holds a count and several forms is a plural line (below).
 - Write no `String(localized:)`, `LocalizedStringResource`, `NSLocalizedString`, or SwiftUI literal key (`Text("…")`, `Button("…")`): no table of Apple's ships, so each would show its key.
+  Only `TextMouth/Intents` names a line by `LocalizedStringResource(ID, defaultValue:, table: "Intents")`, for [the system's own tables](../architecture/app-actions.md#words-and-what-a-release-keeps).
   `make lint-l10n` refuses them, and a `comment:` argument, a call with no note above it, and a line that holds two calls.
 - A string that no person reads (a stored value, an identifier, a log line) is marked `// l10n: no (reason)` at the end of its line, and is no call.
 
@@ -141,7 +142,7 @@ Under hosted tests System is English with `en_US`, and both schemes (`TextMouth`
 ## What the apps ship
 <!-- id: localization-what-ships; keys: Strings.pack, lproj, verify_packs.py, InterfaceTextShippedPackTests, PluralRules, remove-apple-tables, TextMouth Test, TEXTMOUTH_TEST_DISPLAY_NAME; src: Scripts/l10n/pack.py, Scripts/l10n/verify_packs.py, Scripts/l10n/pack-probe/main.swift, TextMouthProductionTests/InterfaceTextShippedPackTests.swift, Scripts/check.sh, project.yml, TextMouth/Resources/Info.plist -->
 
-Each app ships one `Strings.pack` and no table of Apple's.
+Each app ships one `Strings.pack` and no table of Apple's but those of its [actions for Shortcuts and Siri](../architecture/app-actions.md#words-and-what-a-release-keeps).
 The build phase "Pack interface text" (`project.yml`) builds the pack from the catalog with `Scripts/l10n/pack.py`, writes each language's `InfoPlist.strings`, and removes any Localizable table of Apple's that an earlier build left (`--remove-apple-tables`).
 For `build`, `verify` and `corrupt-fixture`, pass the same `--platform` as the app's build phase.
 The default is `macosx`.

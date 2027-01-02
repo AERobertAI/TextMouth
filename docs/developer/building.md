@@ -7,6 +7,7 @@ Part of [TextMouth's documentation](../../README.md).
 <!-- id: what-you-need; keys: prerequisites, requirements, Apple silicon, ARCHS, jq, iOS platform download, downloadPlatform, signing identity; src: project.yml, Makefile, Scripts/check.sh, Scripts/make-signing-identity.sh, .github/actions/setup-xcode/action.yml -->
 
 - A Mac with Apple silicon and macOS 14 or later runs TextMouth.
+  GitHub's oldest Macs have macOS 15, so on 14 no test runs: there only the compiler checks the calls.
   Every Mac target builds for arm64 alone (`ARCHS[sdk=macosx*]` in project.yml), whatever the scheme.
   Development uses Xcode 27.2 (build 27B52), the version the continuous-integration job selects.
 - XcodeGen generates TextMouth.xcodeproj from project.yml.
@@ -289,6 +290,7 @@ The `suite` job runs the hosted suite through `.github/workflows/tests.yml`, the
 It runs only for a push and for a pull request from this repository, not from a fork, because it starts 5 macOS jobs and GitHub runs 5 at once.
 It asks for a build from nothing (`"cold": true`, since xcodebuild prints a file's warnings only when it compiles that file) and no Swift warning in it (`"no_warnings": true`, which `run-on-runner.py` checks by the gate's rule).
 One machine could not finish the whole suite in the old job's 60-minute limit (run 42765562754 was cancelled at it); the shards finish it in about 20 minutes cold.
+Then the `older` job takes the app that the gate built to macOS 15, the oldest GitHub has: there its command reads and converts a book, and the app opens three.
 
 ### The gate's self-test
 <!-- id: make-check-selftest; keys: check-selftest, dry run, CHECK_ARGS, gate tests, stand-ins; src: Scripts/check-selftest.sh, Scripts/check.sh, Scripts/make-signing-identity.sh, Makefile -->

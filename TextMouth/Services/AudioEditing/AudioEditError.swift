@@ -32,6 +32,10 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
     /// is left is an edit saved earlier whose audio file has changed since.
     /// The listener hears one sentence for every reason.
     case editDoesNotFit(String)
+    /// Another device has edited the audio since the editor here last read
+    /// its edits, so a command given on what was heard before isn't carried
+    /// out. The editor takes those edits over (B512).
+    case editedElsewhere
     /// A filter or a gain change was asked for where nothing can render one.
     case processingUnavailable
     /// The book is open in a reader, which plays the file a render replaces.
@@ -120,6 +124,9 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
         case .editDoesNotFit:
             // Translators: Audio edit error when an edit fails to apply. May follow an open or save failure.
             return InterfaceText.line("audioEditError.editDoesNotFit", "An edit doesn't fit the audio.")
+        case .editedElsewhere:
+            // Translators: Audio edit error: another device edited the same audio, so the command just given was not carried out.
+            return InterfaceText.line("audioEditError.editedElsewhere", "This audio was edited elsewhere in the meantime, so nothing was done. The editor now has those edits. Check where you are, then try again.")
         case .processingUnavailable:
             // Translators: Error when filters or volume change are unavailable.
             return InterfaceText.line("audioEditError.processingUnavailable", "Filters can't be applied here.")
@@ -158,6 +165,7 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
         case .historyUnusable: return "historyUnusable"
         case .invalidEdit: return "invalidEdit"
         case .editDoesNotFit: return "editDoesNotFit"
+        case .editedElsewhere: return "editedElsewhere"
         case .processingUnavailable: return "processingUnavailable"
         case .bookIsOpen: return "bookIsOpen"
         case .audioInCloud: return "audioInCloud"

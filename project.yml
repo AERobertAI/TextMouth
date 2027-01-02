@@ -322,7 +322,15 @@ targetTemplates:
   # tests compare with the catalog. The program is an input, so the phase waits for the linker.
   #
   # Script sandboxing is off: the script reads the repository and writes into the product.
+  #
+  # The system shows the app's actions in Shortcuts and Siri (FR128) while the app does not run, so their few lines also
+  # go into two tables of each language's .lproj, from the same catalog. They are written before the compile: once the
+  # app is linked, Xcode trains Siri for the phrases it finds there, and waits for no later phase.
   PackInterfaceText:
+    preBuildScripts:
+      - name: Write the actions' tables
+        script: /usr/bin/python3 -I -B "$SRCROOT/Scripts/l10n/action_tables.py" --out "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+        basedOnDependencyAnalysis: false
     postBuildScripts:
       - name: Pack interface text
         script: /usr/bin/python3 -I -B "$SRCROOT/Scripts/l10n/pack.py" build --catalog "$SRCROOT/TextMouth/Localization/Localizable.xcstrings" --out "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack" --remove-apple-tables --display-name "$TEXTMOUTH_TEST_DISPLAY_NAME" --stamp "$DERIVED_FILE_DIR/Strings.pack.stamp" --platform "$PLATFORM_NAME" --program "$INTERFACE_TEXT_PROGRAM"
@@ -704,6 +712,13 @@ targets:
           # -no_exported_symbols: Xcode warns when OTHER_LDFLAGS holds it.
           # Scripts/test/release-goldens.sh sets it back to YES.)
           LD_EXPORT_SYMBOLS: NO
+        Debug:
+          # A Debug build, the tests' app, tells the system of no actions for Shortcuts and Siri
+          # (FR128): it has the installed app's bundle ID, and Shortcuts on the Mac that built it
+          # could list the actions twice, or start a test's copy for one. Xcode then writes no
+          # Metadata.appintents into it. The Mac's interface tests, which run the actions as the
+          # system does, build their app with the setting NO (Scripts/agents/runner_mac_ui.py).
+          LM_SKIP_METADATA_EXTRACTION: YES
     dependencies:
       - package: ZIPFoundation
       # The HTML and XML parser, vendored (Vendor/SwiftSoup).

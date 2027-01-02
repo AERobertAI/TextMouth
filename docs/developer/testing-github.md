@@ -224,6 +224,9 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   Ordinary suites leave it unset.
   The file is read strictly: a line that does not parse stops the job, and `test_run_on_runner.py` checks that each entry names a test class, and a test of that class where it names one, that its reason says the Mac still runs it, and that version control keeps the file.
   A run's `summary.md` says how many entries it left out.
+- **The Mac's actions for Shortcuts** (`AppActionsMacUITests`) have never run.
+  Apple's AppIntentsTesting needs a macOS as new as its Xcode, which the runner's isn't, and one missing symbol keeps the whole test bundle from loading.
+  So `runner_mac_ui.py` compiles the class only when a request names it.
 - **Check the skip list** against the classes you requested.
   Report skipped tests as unverified, even when the part passed.
   A part in which all tests were skipped fails.
@@ -276,7 +279,7 @@ The `RETRIED` and `ITERATIONS` lines say how many failed tries had unreadable re
 A final try missing its result fails if an assertion failed.
 Otherwise the Mac omits it (a lost pass or a crash reported under `CRASH`), and the iPhone counts a failure and says "started and never finished" unless it has an earlier error.
 The runner omits tests on its skip list, but investigate other intermittent failures on this Mac if they occur twice in a row on a quiet change.
-To check a fix, set `test_iterations` to 2 through 100 to repeat the selected Mac, Mac interface and iPhone tests without retries, each repeat counted by the time check (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
+To check a fix, set `test_iterations` to 2 through 100 (a list refuses any other number) to repeat the selected Mac, Mac interface and iPhone tests without retries, each repeat counted by the time check (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
 The iPhone reads the request and the Mac looks under `Command line invocation:` in the log for `-test-iterations` above 1 without `-retry-tests-on-failure`.
 Only absent or conflicting commands make the Mac infer repetition from a pass immediately followed by try 2 or later.
 Each try counts in the `Executed` and bundle totals, and any failure fails the test.

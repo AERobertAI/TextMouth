@@ -151,6 +151,11 @@ extension AudioEditorModel {
         let range = selection
         let punch = AudioEditorPunchIn(range: range, place: range?.start ?? cursor, microphone: device.name, isRecording: false)
         punchIn = punch
+        // Audio that another device has edited meanwhile would refuse the
+        // take only once it is spoken, so look before it is (B512).
+        guard await isAudioAsHeard() else { return clearPunchIn() }
+        // Clear Selection may have discarded it by now.
+        guard punchIn == punch else { return }
         let lead = recorder.announcementLead
         let countIn = recorder.countIn
         await recorder.service.start(from: device) { [weak self] in

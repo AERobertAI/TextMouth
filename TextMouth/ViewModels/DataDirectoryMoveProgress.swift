@@ -436,7 +436,7 @@ enum DataDirectoryMoveWording {
     /// as bringing the Library window forward.
     static func refusal(of action: GlobalAction) -> String? {
         switch action {
-        case .openBookFile, .newFromText, .importDAISYFolder:
+        case .openBookFile, .newFromText, .importDAISYFolder, .addFromURL:
             // Translators: Library window refusal when adding a book during library move.
             return InterfaceText.line("dataDirectoryMove.refusal.openBookFile", "Books can't be added while the library is moving.")
         case .openBookWindow, .continueToNextBook:

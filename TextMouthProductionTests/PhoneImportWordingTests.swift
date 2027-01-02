@@ -108,9 +108,9 @@ final class PhoneImportWordingTests: XCTestCase {
 
     /// One item is named; several are counted; none says nothing.
     func testImportingSaysTheBookOrTheCount() {
-        XCTAssertEqual(PhoneImportWording.importing(["Dune"]), "Importing Dune")
-        XCTAssertEqual(PhoneImportWording.importing(["Dune", "Emma", "Ulysses"]), "Importing 3 books")
-        XCTAssertNil(PhoneImportWording.importing([]))
+        XCTAssertEqual(ImportProgressWording.importing(["Dune"]), "Importing Dune")
+        XCTAssertEqual(ImportProgressWording.importing(["Dune", "Emma", "Ulysses"]), "Importing 3 books")
+        XCTAssertNil(ImportProgressWording.importing([]))
     }
 
     /// A count in a sentence is a count, grouped for the region as every
@@ -118,7 +118,7 @@ final class PhoneImportWordingTests: XCTestCase {
     func testACountInASentenceIsGroupedForTheRegion() {
         let many = Array(repeating: "Dune", count: 1234)
         let grouped = 1234.formatted()
-        XCTAssertEqual(PhoneImportWording.importing(many), "Importing \(grouped) books")
+        XCTAssertEqual(ImportProgressWording.importing(many), "Importing \(grouped) books")
         XCTAssertEqual(
             PhoneImportWording.stoppedWhenClosed(many),
             "Importing \(grouped) books was stopped when TextMouth closed. Add them again."

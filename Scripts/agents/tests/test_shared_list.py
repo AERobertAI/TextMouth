@@ -97,6 +97,11 @@ class RequestTests(unittest.TestCase):
                              ({**speed, "request": {"classes": []}}, "takes no request"), ({"name": "a", "kind": "mac-tests"}, "needs"),
                              ({**speed, "slice": [3, 2]}, "slice must"), ({**speed, "slice": 2}, "slice must")):
             self.refused({"list": [entry]}, words)
+        # A run takes 2 to 100 rounds. With any other number it did each test once, and its pass looked like 150 of them (TL149).
+        hunt = {"name": "hunt", "kind": "iphone-tests"}
+        for rounds in (150, 1, 0, True, "50", None):
+            self.refused({"list": [{**hunt, "request": {"ios_ui": True, "test_iterations": rounds}}]}, "test_iterations must be .* 2 to 100")
+        self.assertEqual(shared_list.parts({"list": [{**hunt, "request": {"ios_ui": True, "test_iterations": 100}}]})[0].name, "hunt")
         self.refused({"list": []}, "1 to 20 parts")
         self.refused({"list": [practice(name) for name in names(21)]}, "1 to 20 parts")
         self.refused({"list": [speed, speed]}, "same name")

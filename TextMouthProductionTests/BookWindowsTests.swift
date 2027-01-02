@@ -13,6 +13,69 @@ import XCTest
 /// audiobooks are silent, and the editors play through a player without sound.
 @MainActor
 final class BookWindowsTests: XCTestCase {
+    // MARK: - Continue Listening and Pause from Outside (FR128)
+
+    /// Continue Listening plays the open book, and never pauses one that plays.
+    func testContinueListeningPlaysTheOpenBookAndLeavesItPlaying() async throws {
+        let world = try makeWorld("Book Windows Continue")
+        let (_, reader, _) = try await openBook("Slipway", in: world)
+        reader.play()
+        let plays = await eventually(timeout: 30) { reader.isHeard }
+        XCTAssertTrue(plays, "The book never played")
+        XCTAssertTrue(BookWindows.shared.playFromAnywhere())
+        XCTAssertTrue(reader.isPlaybackUnderWay, "The book was paused")
+
+        BookWindows.shared.pauseFromAnywhere()
+        XCTAssertFalse(reader.isPlaybackUnderWay, "Pause left the book playing")
+    }
+
+    /// With no window open, the book last read opens and is to play once it has
+    /// loaded; Pause takes that play back, and the book opens in silence.
+    func testContinueListeningOpensTheBookLastReadToPlay() throws {
+        let world = try makeIntegrationWorld("Book Windows Last Read")
+        let book = try world.makeSilentAudioBook(title: "Towpath", trackDurations: [30])
+        let saved = ConfigService.shared.config.lastOpenedBookID
+        defer { ConfigService.shared.config.lastOpenedBookID = saved }
+        ConfigService.shared.config.lastOpenedBookID = book.id.uuidString
+        let router = LibraryWindowRouter()
+        let windows = BookWindows(
+            editors: AudioEditorWindowController(), router: router, autoplayRequests: world.autoplayRequests
+        )
+        XCTAssertFalse(windows.playFromAnywhere(), "A library that has not come up yet named a book")
+
+        windows.attach(to: world.library)
+        XCTAssertTrue(windows.playFromAnywhere())
+        XCTAssertEqual(router.waitingActions, [.openBookWindow(book.id)])
+        XCTAssertTrue(world.autoplayRequests.hasRequest(for: book.id), "The book would open in silence")
+        XCTAssertTrue(windows.aPlayWaits, "The action would end before the book plays")
+
+        windows.pauseFromAnywhere()
+        XCTAssertFalse(windows.aPlayWaits, "Pause left a play waiting")
+    }
+
+    // MARK: - The Reader in Reach (FR128)
+
+    /// A command from outside the windows reaches the book that is heard,
+    /// wherever its window is, and with none heard the one in front. A closed
+    /// book is out of reach.
+    func testACommandFromOutsideReachesTheHeardBookAndElseTheOneInFront() async throws {
+        let world = try makeWorld("Book Windows Reach")
+        let behind = try await openBook("Slipway", in: world)
+        let front = try await openBook("Towpath", in: world)
+        let reached = { BookWindows.shared.readerInReach(frontToBack: [front.window, behind.window])?.book.title }
+        XCTAssertEqual(reached(), "Towpath")
+
+        behind.reader.play()
+        let plays = await eventually(timeout: 30) { behind.reader.isHeard }
+        XCTAssertTrue(plays, "The book behind never played")
+        XCTAssertEqual(reached(), "Slipway")
+
+        behind.reader.pause()
+        XCTAssertEqual(reached(), "Towpath")
+        front.reader.close()
+        XCTAssertEqual(reached(), "Slipway")
+    }
+
     // MARK: - Readers
 
     /// The removed book's window closes, and its reader has stopped and saved

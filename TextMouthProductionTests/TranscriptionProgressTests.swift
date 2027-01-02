@@ -1,4 +1,5 @@
 import Combine
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -428,6 +429,37 @@ final class TranscriptionProgressTests: XCTestCase {
         try FileManager.default.removeItem(at: TextMouthPaths.transcriptPath(in: transcribed.tmbDirectory))
         await store.refresh([transcribed])
         XCTAssertEqual(store.bookIDs, [], "a book no longer looked at, or without a transcript, kept its note")
+    }
+
+    /// A book can bring its transcript, as from a file beside its audio. Its row says "Transcribed" and the Book menu offers
+    /// Clean Up Transcript as soon as it is in the library, without a look away from TextMouth and back.
+    func testABookAddedWithItsTranscriptIsKnownAtOnce() async throws {
+        /// What `LibraryView` has of it: the window follows the library, and gives it to the part that looks.
+        struct Window: View {
+            @ObservedObject var library: LibraryViewModel
+            let presenter: TranscriptionPresenter
+            var body: some View {
+                Text(verbatim: "Library")
+                    .modifier(LibraryTranscriptionSupport(presenter: presenter, library: library, hostWindow: nil))
+            }
+        }
+        let world = try makeIntegrationWorld("Transcript Beside The Audio")
+        let store = TranscribedBooks.shared
+        let known = try world.makeSilentAudioBook(title: "Breakwater Notes", trackDurations: [3, 2])
+        let added = try world.makeSilentAudioBook(title: "Long Pier Recordings", trackDurations: [3, 2])
+        defer { [known, added].forEach { store.record($0.id, isTranscribed: false) } }
+        for book in [known, added] {
+            try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks), for: book)
+        }
+        world.library.library.books.removeAll { $0.id == added.id }
+        let (window, _) = hostOffscreen(Window(library: world.library, presenter: TranscriptionPresenter()))
+        defer { takeDown(window) }
+        let looked = await eventuallyHolds { store.contains(known.id) }
+        XCTAssertTrue(looked, "the window never looked")
+
+        world.library.library.addBook(added)
+        let found = await eventuallyHolds { store.contains(added.id) }
+        XCTAssertTrue(found, "the added book isn't known to have a transcript")
     }
 
     /// A transcription records its book in the store it was given: the row

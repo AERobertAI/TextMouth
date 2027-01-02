@@ -92,11 +92,13 @@ final class PhoneAudioSession {
 
         let nowPlaying = NowPlayingService.shared
         audio.carryOut = { nowPlaying.perform($0) }
-        // Editors and remote Pause must both reach a book paused by a call.
+        // Editors, remote Pause, and Pause in Shortcuts must all reach a book paused by a call or by Siri.
         nowPlaying.onListenerPause = { [weak audio] in audio?.listenerPaused() }
-        session.installEditorPauses(text: .shared, audio: .shared) {
-            nowPlaying.cancelInterruptionResume()
-        }
+        session.interruption = PhoneSession.Interruption(
+            pausedReaderID: { [weak audio] in audio?.policy.interruptedReaderID },
+            cancelResume: { nowPlaying.cancelInterruptionResume() }
+        )
+        session.installEditorPauses(text: .shared, audio: .shared)
         // A killed app the system wakes for a Play opens the book last open
         // and plays it, as the magic tap does with no book open.
         nowPlaying.noOwnerPlayHandler = { [weak session] in
@@ -261,10 +263,36 @@ final class PhoneAudioSession {
         // book as it opens, and none starts until it has closed, whether
         // from the lock screen, a headset's button, or a magic tap.
         guard !isHeldForRecording, activateForPlayback() else {
-            PhoneAnnouncer.important(PhoneAudioWording.cannotPlayNow)
+            sayWhyNothingPlays()
             return false
         }
         return true
+    }
+
+    /// Why a reader's audio could not start, for each action in Shortcuts that
+    /// runs now (`collectingRefusals(during:)`). Each has its own list, as two
+    /// that run at once may end in either order.
+    private var refusals: [UUID: [String]] = [:]
+
+    /// Tells the listener that nothing can play just now: VoiceOver, at
+    /// once, unless an action in Shortcuts collects the sentence to answer
+    /// with it, so that it is heard once.
+    private func sayWhyNothingPlays() {
+        let words = PhoneAudioWording.cannotPlayNow
+        guard !refusals.isEmpty else { return PhoneAnnouncer.important(words) }
+        for action in refusals.keys { refusals[action]?.append(words) }
+    }
+
+    /// Runs `body`, and returns the sentences with which a reader's Play was
+    /// refused until it ended, as during a call or a recording, instead of
+    /// having VoiceOver say them (FR128): an action in Shortcuts or Siri
+    /// answers with them.
+    func collectingRefusals(during body: @MainActor () async throws -> Void) async rethrows -> [String] {
+        let action = UUID()
+        refusals[action] = []
+        defer { refusals[action] = nil }
+        try await body()
+        return refusals[action] ?? []
     }
 
     /// Lets the session go, with word to other apps that they may resume

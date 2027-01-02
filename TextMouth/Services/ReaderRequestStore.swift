@@ -142,6 +142,12 @@ final class ReaderRequestStore<Request: ReaderRequest> {
         return madeAt.map { request.createdAt == $0 } ?? true
     }
 
+    /// Whether a usable request waits for any book.
+    var hasRequests: Bool {
+        let date = now()
+        return waiting.values.contains { isUsable($0, at: date) }
+    }
+
     /// Throws away the request waiting for `bookID`, if any, whatever its
     /// age, so no reader of the book claims it: the open it was made for was
     /// refused (`ReaderOpenRefusal`, FR02).

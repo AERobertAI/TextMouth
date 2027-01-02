@@ -1,4 +1,5 @@
-"""Tests of runner_program.py, shared-list program checks, and the probes app-sizes (TL124) and tmouth-delete (FR132)."""
+"""Tests of runner_program.py, shared-list program checks, and the probes app-sizes (TL124), tmouth-delete (FR132) and
+older-mac (Q108)."""
 import contextlib
 import gzip
 import importlib.util
@@ -328,6 +329,162 @@ class TerminalDeleteProbeTests(unittest.TestCase):
         self.assertIn("error: no", out.getvalue())
 
 
+class OlderMacProbeTests(unittest.TestCase):
+    """Scripts/agents/probes/older-mac/run.py uses the real app on GitHub's oldest macOS, and never on anyone's own Mac (Q108)."""
+
+    # Stands in for the command: its help ends as the real one's, it knows three formats, and the lines in the middle can spoil one.
+    COMMAND = """#!/bin/sh
+case "$1 $2" in "convert -h") printf "%%s\\n" "tmouth convert FILE" "txt, md, epub" "- [--from txt|md|html]" "--to, --out"; exit ;; esac
+%s
+case "$1" in convert) cp "$2" "$6" ;; read) cat "$2" ;; esac
+"""
+
+    def setUp(self):
+        self.probe = load_module("older_mac_probe", ROOT / "Scripts/agents/probes/older-mac/run.py")
+
+    def converted(self, spoiled=""):
+        """What the cases of the command print, and how many were checked and failed, when the command does `spoiled` first."""
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(out):
+            command = Path(folder) / "tmouth"
+            command.write_text(self.COMMAND % spoiled, encoding="utf-8")
+            command.chmod(0o755)
+            probe = self.probe.Probe(None, command, Path(folder))
+            probe.run_command(Path(folder))
+        return out.getvalue(), probe.checks, probe.failed
+
+    def test_refuses_off_a_runner_and_in_anyone_elses_home(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for environment, home in (({}, "runner"), (RUNNER_ENV, "reader")):
+                err = io.StringIO()
+                with self.subTest(environment=environment, home=home), contextlib.redirect_stderr(err):
+                    status = self.probe.run(folder, 30, Path(folder), environment=environment, home=Path(folder) / home,
+                                            run_command=lambda *a, **k: self.fail("should not run"))
+                self.assertEqual(status, 1)
+                self.assertIn("GitHub", err.getvalue())
+
+    def test_an_app_that_is_not_there_is_one_failed_check(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(out):
+            status = self.probe.run(folder, 30, Path(folder) / "TextMouth.app", environment=RUNNER_ENV, home=Path(folder) / "runner",
+                                    run_command=lambda command, **_: subprocess.CompletedProcess(command, 0, stdout="15.7"))
+        self.assertEqual((status, runner_program.parse_checks(out.getvalue())), (1, (1, 1)))
+
+    def test_an_app_that_cannot_be_opened_is_a_failure_that_keeps_the_logs(self):
+        def refuses(probe, folder, epub):
+            (probe.data / "Logs").mkdir(parents=True)
+            (probe.data / "Logs/app.log").write_text("the last words", encoding="utf-8")
+            raise subprocess.CalledProcessError(1, ["open"])
+
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(out):
+            folder = Path(folder)
+            program = folder / "TextMouth.app/Contents/MacOS/TextMouth"
+            program.parent.mkdir(parents=True)
+            program.touch()
+            with mock.patch.object(self.probe.Probe, "run_command", lambda *_: None), \
+                 mock.patch.object(self.probe.Probe, "run_app", refuses):
+                status = self.probe.run(folder, 30, folder / "TextMouth.app", environment=RUNNER_ENV, home=folder / "runner",
+                                        run_command=lambda command, **_: subprocess.CompletedProcess(command, 0, stdout="15.7"))
+            kept = (folder / "app-logs/app.log").read_text(encoding="utf-8")
+        self.assertEqual((status, runner_program.parse_checks(out.getvalue()), kept), (1, (1, 1), "the last words"))
+
+    def test_every_format_the_command_names_is_written_and_read_back(self):
+        said, checks, failed = self.converted()
+        self.assertEqual((checks, failed), (8, 0), said)
+        for form in ("txt", "md", "epub"):
+            self.assertIn(f"ok: the {form} is read back", said)
+
+    def test_an_empty_file_an_error_and_lost_words_are_failures(self):
+        for spoiled, what in (
+            ('case "$4" in epub) : > "$6"; exit ;; esac', "the book is converted to epub"),
+            ('case "$4" in epub) exit 1 ;; esac', "the book is converted to epub"),
+            ('case "$2" in *.epub) echo "nothing"; exit ;; esac', "the epub is read back"),
+        ):
+            said, _, failed = self.converted(spoiled)
+            with self.subTest(spoiled=spoiled):
+                self.assertEqual(failed, 1, said)
+                self.assertIn(f"FAILED: {what}", said)
+
+
+class AppIntentsProbeTests(unittest.TestCase):
+    """Scripts/agents/probes/app-intents/run.py builds the iPhone app signed to run locally, runs one test of the actions,
+    and says whether the system still refused (FR128)."""
+
+    LISTING = json.dumps({"devices": {"iOS-27-2": [
+        {"name": "iPad Air", "isAvailable": True}, {"name": "iPhone 16", "isAvailable": True},
+        {"name": "iPhone 17", "isAvailable": True}, {"name": "iPhone 18 Pro Max", "isAvailable": False},
+    ]}}).encode()
+
+    def setUp(self):
+        self.probe = load_module("app_intents_probe", ROOT / "Scripts/agents/probes/app-intents/run.py")
+
+    def run_probe(self, status, said, listing=LISTING):
+        """Runs the probe on a runner whose xcodebuild ends with `status` and says `said`. Returns its status, its output,
+        and the commands it ran."""
+        ran = []
+
+        def fake(command, **options):
+            ran.append(command)
+            if command[:2] == ["xcrun", "simctl"]:
+                return subprocess.CompletedProcess(command, 0, stdout=listing)
+            return subprocess.CompletedProcess(command, status, stdout=said.encode())
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                result = self.probe.run(folder, 60, environment=RUNNER_ENV, run_command=fake)
+        return result, out.getvalue(), ran
+
+    def test_refuses_off_a_runner(self):
+        with tempfile.TemporaryDirectory() as folder:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                status = self.probe.run(folder, 30, environment={}, run_command=lambda *a, **k: self.fail("should not run"))
+        self.assertEqual(status, 1)
+        self.assertIn("GitHub", err.getvalue())
+
+    def test_the_build_is_signed_to_run_locally_in_an_iphone_17(self):
+        status, output, ran = self.run_probe(0, "** TEST SUCCEEDED **\n")
+        command = ran[-1]
+        self.assertEqual((status, runner_program.parse_checks(output)), (0, (1, 0)))
+        self.assertIn("platform=iOS Simulator,name=iPhone 17", command)
+        self.assertIn("CODE_SIGN_IDENTITY=-", command)
+        self.assertIn("CODE_SIGN_STYLE=Manual", command)
+        self.assertNotIn("CODE_SIGNING_ALLOWED=NO", command)
+        self.assertIn("-only-testing:TextMouthiOSUITests/AppActionsUITests/testWhereAmIAnswersForTheOpenBook", command)
+        self.assertIn("signing to run locally is enough.", output)
+        self.assertEqual(command[command.index("-test-iterations") + 1], "10")
+        self.assertIn("-retry-tests-on-failure", command)
+
+    def test_a_pass_at_a_later_try_says_that_the_system_needed_time(self):
+        tries = ("Test Case '-[T testWhereAmI]' failed (42.4 seconds).\n" * 3 + "Test Case '-[T testWhereAmI]' passed (40.0 seconds).\n"
+                 + 'error: "com.textmouth.TextMouth.iOS is not present"\n** TEST SUCCEEDED **\n')
+        status, output, _ = self.run_probe(0, tries)
+        self.assertEqual((status, runner_program.parse_checks(output)), (0, (1, 0)))
+        self.assertIn("ran the action at try 4", output)
+
+    def test_an_app_the_system_never_comes_to_know_is_told_from_the_refusal(self):
+        tries = "Test Case '-[T testWhereAmI]' failed (42.4 seconds).\n" * 10 + 'error: "com.textmouth.TextMouth.iOS is not present"\n'
+        status, output, _ = self.run_probe(65, tries)
+        self.assertEqual((status, runner_program.parse_checks(output)), (1, (1, 1)))
+        self.assertIn("gets past the refusal, but in 10 tries", output)
+
+    def test_the_systems_refusal_is_told_from_another_failure(self):
+        refused = 'error: caught error: "Unable to run internal tests on a Customer build"\n** TEST FAILED **\n'
+        status, output, _ = self.run_probe(65, refused)
+        self.assertEqual((status, runner_program.parse_checks(output)), (1, (1, 1)))
+        self.assertIn("signing to run locally is not enough", output)
+        status, output, _ = self.run_probe(65, "error: no such module\n")
+        self.assertEqual((status, runner_program.parse_checks(output)), (1, (1, 1)))
+        self.assertIn("ANSWER: none.", output)
+
+    def test_without_an_iphone_simulator_it_fails_and_says_so(self):
+        status, output, ran = self.run_probe(0, "", listing=json.dumps({"devices": {}}).encode())
+        self.assertEqual((status, runner_program.parse_checks(output), len(ran)), (1, (1, 1), 1))
+        self.assertIn("No iPhone simulator", output)
+
+
 class AppSizesProbeTests(unittest.TestCase):
     """Scripts/agents/probes/app-sizes/run.py runs its steps and reports Checks: 2, failed: F."""
 
@@ -343,7 +500,10 @@ class AppSizesProbeTests(unittest.TestCase):
         self.assertIn("GitHub", err.getvalue())
 
     def test_passing_and_failing_runs_report_two_checks(self):
-        for statuses, expected_status, expected_failed in (([0, 0, 0], 0, 0), ([1, 0, 0], 1, 1), ([0, 1], 1, 1)):
+        # Two commands for the iPhone and three for the Mac; an app's first failure ends its own. The third run has
+        # actions on the iPhone that the system can't run.
+        for statuses, expected_status, expected_failed in (([0, 0, 0, 0, 0], 0, 0), ([1, 0, 0, 0], 1, 1),
+                                                           ([0, 1, 0, 0, 0], 1, 1), ([0, 0, 1], 1, 1)):
             ran, answers = [], list(statuses)
 
             def fake(command, **options):
@@ -359,6 +519,19 @@ class AppSizesProbeTests(unittest.TestCase):
             self.assertIn("== iPhone app:", out.getvalue())
             self.assertIn("== Mac app:", out.getvalue())
             self.assertEqual(len(ran), len(statuses))
+
+    def test_the_full_probe_builds_both_apps_with_the_full_profile(self):
+        full, ran = load_module("app_sizes_full_probe", ROOT / "Scripts/agents/probes/app-sizes-full/run.py").app_sizes, []
+
+        def fake(command, **options):
+            ran.append(" ".join(command))
+            return subprocess.CompletedProcess(command, 0, stdout=b"")
+
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            full.run(folder, 30, profile="full", environment=RUNNER_ENV, run_command=fake, build=folder)
+        self.assertEqual([command for command in ran if "light" in command], [])
+        self.assertEqual(sum("full" in command for command in ran), 3)
+        self.assertEqual([command.split()[-1] for command in ran if "app_actions.py" in command], [full.IPHONE_APP, full.MAC_APP])
 
     def test_brings_each_apps_linker_map_back(self):
         with tempfile.TemporaryDirectory() as folder:

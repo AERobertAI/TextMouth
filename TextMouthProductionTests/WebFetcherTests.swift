@@ -263,4 +263,19 @@ final class WebFetcherTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: fresh.path), "both were made at the same moment")
     }
+
+    /// A launch removes them too: no other fetch may ever come after the
+    /// files that an action in Shortcuts copied (FR128).
+    @MainActor
+    func testALaunchSweepsStaleDownloads() throws {
+        let old = MachineLocalPaths.webDownloads.appendingPathComponent("old-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        folders.append(old)
+        let made = Date(timeIntervalSinceNow: -WebFetcher.staleAfter - 60)
+        try FileManager.default.setAttributes([.creationDate: made], ofItemAtPath: old.path)
+
+        LibraryViewModel(initializeServices: false).removeLeftoverArchiveExtractions()
+
+        XCTAssertTrue(eventually(within: 20) { !FileManager.default.fileExists(atPath: old.path) }, "The launch left it behind")
+    }
 }

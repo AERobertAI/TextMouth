@@ -14,7 +14,7 @@ final class AudioEditTwoDevicesTests: XCTestCase {
         let devices = try await makeDevices(bookmarksAt: [80, 80])
         try await devices.on(0) { try await $0.perform(.cut(.init(start: 0, end: 1))) }
         try await devices.on(1) {
-            try await $0.perform(.cut(.init(start: 4, end: 6)))
+            try await $0.performAgain(.cut(.init(start: 4, end: 6)))
             try await $0.save()
         }
         XCTAssertEqual(devices.offsets(on: 1), [50, 50])
@@ -36,7 +36,7 @@ final class AudioEditTwoDevicesTests: XCTestCase {
             await editor.markersKept()
         }
         try await devices.on(1) { editor in
-            try await editor.perform(.cut(.init(start: 4, end: 6)))
+            try await editor.performAgain(.cut(.init(start: 4, end: 6)))
             XCTAssertEqual(editor.list.markers.map(\.id), [one.id, two.id])
             XCTAssertEqual(editor.list.markers.map(\.time), [5, 3])
         }
@@ -63,7 +63,10 @@ final class AudioEditTwoDevicesTests: XCTestCase {
             XCTAssertEqual(devices.offsets(on: 0), [70, 70], "\(policy)")
             XCTAssertEqual(devices.offsets(on: 1, inTheFileOf: 0), [70, 70], "\(policy)")
             try await devices.on(1) {
-                try await $0.perform(.cut(.init(start: 4, end: 6)))
+                var ways: [AudioEditorTimeMap.Route?] = []
+                $0.onTakenOver = { ways.append($0) }
+                try await $0.performAgain(.cut(.init(start: 4, end: 6)))
+                XCTAssertEqual(ways, [nil], "\(policy): after the other's save, nobody can tell where a chosen stretch went")
                 try await $0.save()
             }
             XCTAssertEqual(devices.offsets(on: 1), [50, 50], "\(policy)")
@@ -150,6 +153,29 @@ final class AudioEditTwoDevicesTests: XCTestCase {
         XCTAssertEqual(devices.editors[0].duration, 1)
     }
 
+    /// The other device puts a second of silence first and saves, and no original is kept. What is known here, laid over that
+    /// file, would be an export without the last second, and nobody would hear of it. It is refused, and the next is whole
+    /// (B512).
+    func testAnExportLooksForTheOtherDevicesSaveFirst() async throws {
+        let devices = try await makeDevices(bookmarksAt: [])
+        try await devices.on(0) {
+            try await $0.setPolicyOverride(.delete)
+            try await $0.perform(.insertSilence(at: 0, duration: 1))
+            try await $0.save()
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Levels \(UUID().uuidString).wav")
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        try await devices.on(1) { editor in
+            do {
+                try await editor.export(to: file, as: .wav)
+                XCTFail("This was exported, and nobody here has heard it: \(try devices.blocks(of: file))")
+            } catch AudioEditError.editedElsewhere {}
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+            try await editor.export(to: file, as: .wav)
+        }
+        XCTAssertEqual(try devices.blocks(of: file), [Int?](repeating: nil, count: 5) + (0..<50).map { $0 })
+    }
+
     /// A redo that can't be made, as of a filter that isn't there, leaves the audio and the history as they were, and the
     /// next edit is made as ever.
     func testARedoThatCantBeMadeChangesNothing() async throws {
@@ -203,12 +229,12 @@ final class AudioEditTwoDevicesTests: XCTestCase {
                 let edit = anyEdit(ofBlocks: Int((devices.editors[at].duration * 5).rounded()), using: &random)
                 log.append("\(at): \(edit)")
                 // One that no longer fits after the other device's is refused.
-                do { try await devices.on(at) { try await $0.perform(edit) } } catch is AudioEditError { log.append("refused") }
+                do { try await devices.onceKnown(at) { try await $0.perform(edit) } } catch is AudioEditError { log.append("refused") }
             case 4, 5:
-                let undone = try await devices.on(at) { try await $0.undo() }
+                let undone = try await devices.onceKnown(at) { try await $0.undo() }
                 log.append("\(at): undo \(undone.map { "\($0.edit)" } ?? "nothing")")
             case 6:
-                let redone = try await devices.on(at) { try await $0.redo() }
+                let redone = try await devices.onceKnown(at) { try await $0.redo() }
                 log.append("\(at): redo \(redone.map { "\($0.edit)" } ?? "nothing")")
             case 7:
                 try await devices.reopen(at)
@@ -319,6 +345,12 @@ private final class TwoDevices {
         return try await work(editors[at])
     }
 
+    /// Does `work` as `on` does, and once more where the editor only then learned of the other device's edits (B512).
+    @discardableResult
+    func onceKnown<Result>(_ at: Int, _ work: (AudioEditSession) async throws -> Result) async throws -> Result {
+        do { return try await on(at, work) } catch AudioEditError.editedElsewhere { return try await on(at, work) }
+    }
+
     /// Closes the editor of the device `at`, and opens it again.
     func reopen(_ at: Int) async throws {
         editors[at].close()
@@ -346,11 +378,12 @@ private final class TwoDevices {
         try ToneWriting.writeWAVE(blocks, to: url, sampleRate: rate)
     }
 
-    /// The blocks of the recording in the order the file has them now, and nil where it has silence. Read from the bytes, since
-    /// no unit test of the iPhone may name the frameworks that play sound: past "RIFF", a size and "WAVE", each chunk has its
-    /// name and its size before what it holds. The recording has samples of 32-bit floats, and a saved one 32-bit integers.
-    func blocks() throws -> [Int?] {
-        let file = [UInt8](try Data(contentsOf: rows[0].bookFileURL))
+    /// The blocks of the recording in the order its file, or its export at `url`, has them now, and nil where it has silence.
+    /// Read from the bytes, since no unit test of the iPhone may name the frameworks that play sound: past "RIFF", a size and
+    /// "WAVE", each chunk has its name and its size before what it holds. The recording has samples of 32-bit floats, and a
+    /// saved one 32-bit integers.
+    func blocks(of url: URL? = nil) throws -> [Int?] {
+        let file = [UInt8](try Data(contentsOf: url ?? rows[0].bookFileURL))
         /// The little-endian number at the byte `at`.
         func number(at: Int) -> UInt32 { file[at..<(at + 4)].reversed().reduce(0) { $0 << 8 | UInt32($1) } }
         var chunk = 12, hasFloats = false
@@ -367,6 +400,21 @@ private final class TwoDevices {
             let sample = number(at: middle)
             let level = hasFloats ? Float(bitPattern: sample) : Float(Int32(bitPattern: sample)) / 0x1p31
             return Int(exactly: (level * Self.levels).rounded()).flatMap { $0 > 0 ? $0 - 1 : nil }
+        }
+    }
+}
+
+// MARK: - Edits That Were Started Over
+
+extension AudioEditSession {
+    /// Makes `edit` in an editor that doesn't know of the other device's edits yet: it is refused, as its times are of the
+    /// audio before them, and made once the editor has them (B512).
+    func performAgain(_ edit: AudioEdit) async throws {
+        do {
+            try await perform(edit)
+            XCTFail("The edit was made on audio that nobody here has heard")
+        } catch AudioEditError.editedElsewhere {
+            try await perform(edit)
         }
     }
 }

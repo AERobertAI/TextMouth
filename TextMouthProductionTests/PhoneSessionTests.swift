@@ -101,7 +101,8 @@ final class PhoneSessionTests: XCTestCase {
         var policy = PhoneAudioEventPolicy()
         let text = PhoneFileEditorHub()
         let audio = PhoneAudioEditorHub()
-        session.installEditorPauses(text: text, audio: audio) { policy.listenerPaused() }
+        session.interruption.cancelResume = { policy.listenerPaused() }
+        session.installEditorPauses(text: text, audio: audio)
 
         /// Playback itself stays silent. The policy remembers the same
         /// reader the session sees already paused when each editor opens.
@@ -209,6 +210,55 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertTrue(pair.session.reader === pair.first)
         XCTAssertNil(pair.session.listeningReader)
         XCTAssertFalse(pair.first.hasClosed)
+    }
+
+    /// A command from outside the screens, such as an action in Shortcuts
+    /// (FR128), reaches the book heard behind the screen, and the one on
+    /// screen once the listener has paused the other, as the app's own
+    /// commands do.
+    func testACommandFromOutsideReachesTheBookHeardAndElseTheOneOnScreen() throws {
+        let pair = try makePlayingPair("PhonePairReach")
+        XCTAssertTrue(pair.session.readerInReach === pair.first)
+
+        pair.first.pause()
+        XCTAssertTrue(pair.session.readerInReach === pair.second)
+
+        pair.session.closeBook(id: pair.secondBook.id)
+        XCTAssertTrue(pair.session.readerInReach === pair.first)
+        pair.session.closeBook(id: pair.firstBook.id)
+        XCTAssertNil(pair.session.readerInReach)
+    }
+
+    /// Siri pauses the book heard so as to hear the command, which still means
+    /// that book: Continue Listening plays it, never the one on screen, which
+    /// would close it.
+    func testACommandToSiriReachesTheBookThatSiriPaused() throws {
+        let pair = try makePlayingPair("PhonePairSiri")
+        pair.first.pause()
+        pair.session.interruption.pausedReaderID = { pair.first.readerID }
+        XCTAssertTrue(pair.session.readerInReach === pair.first)
+
+        XCTAssertTrue(pair.session.playFromAnywhere())
+        XCTAssertTrue(eventually(within: 30) { pair.first.isPlaybackActivelyAdvancing }, "The book heard didn't play on")
+        XCTAssertFalse(pair.second.isPlaybackUnderWay)
+        XCTAssertTrue(pair.session.listeningReader === pair.first)
+    }
+
+    /// The same pause leaves nothing for Pause to pause, and the book would
+    /// play on as Siri goes, unless Pause takes that back too.
+    func testPauseThroughSiriKeepsTheBookPausedAsSiriGoes() throws {
+        let pair = try makePlayingPair("PhonePauseSiri")
+        var policy = PhoneAudioEventPolicy()
+        pair.session.interruption.cancelResume = { policy.listenerPaused() }
+        let readerID = pair.first.readerID
+        let began = PhoneAudioEvent.interruptionBegan(becauseRouteDisconnected: false)
+        XCTAssertEqual(policy.respond(to: began, bookCountsAsPlaying: true, readerID: readerID), .pauseAndSave)
+        pair.first.pause()
+
+        pair.session.pauseFromAnywhere()
+
+        let ended = PhoneAudioEvent.interruptionEnded(shouldResume: true)
+        XCTAssertEqual(policy.respond(to: ended, bookCountsAsPlaying: false, readerID: readerID), .nothing)
     }
 
     // MARK: - Closing One Book
@@ -541,6 +591,123 @@ final class PhoneSessionTests: XCTestCase {
         let reader = try XCTUnwrap(session.reader)
         XCTAssertTrue(reader.cursorRestsAtEnd, "The book moved from its end")
         XCTAssertFalse(reader.isPlaybackUnderWay, "The book played")
+    }
+
+    // MARK: - Commands from Outside the App (FR128)
+
+    /// Continue Listening in Shortcuts only ever plays: asked twice, it leaves
+    /// the book playing, and the play that waits for its load waiting. Pause
+    /// takes both back.
+    func testContinueListeningNeverPausesAndPauseLeavesNothingToPlay() throws {
+        let world = try makeIntegrationWorld("PhoneContinuePause")
+        preserveLastOpenedBook()
+        let book = try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [30])
+        ConfigService.shared.config.lastOpenedBookID = book.id.uuidString
+        let session = makeSession(in: world)
+
+        XCTAssertTrue(session.playFromAnywhere(), "The book last read was not opened")
+        XCTAssertTrue(session.playFromAnywhere())
+        XCTAssertTrue(session.playWhenLoaded, "Asked twice, the play was taken back")
+        session.pauseFromAnywhere()
+        XCTAssertFalse(session.playWhenLoaded, "Pause left the play waiting")
+        let reader = try XCTUnwrap(session.reader)
+        waitForReaderToLoad(reader)
+        spinMainRunLoop(for: 0.2)
+        XCTAssertFalse(reader.isPlaybackUnderWay, "The play taken back still played")
+
+        XCTAssertTrue(session.playFromAnywhere())
+        XCTAssertTrue(eventually(within: 30) { reader.isPlaybackActivelyAdvancing }, "Never played")
+        XCTAssertTrue(session.playFromAnywhere())
+        XCTAssertTrue(reader.isPlaybackUnderWay, "Asked twice, the book was paused")
+        session.pauseFromAnywhere()
+        XCTAssertFalse(reader.isPlaybackUnderWay, "Pause left the book playing")
+    }
+
+    /// With no book ever read there is none to go on with, which the action
+    /// then says.
+    func testContinueListeningSaysWhenThereIsNoBook() throws {
+        let world = try makeIntegrationWorld("PhoneContinueNothing")
+        preserveLastOpenedBook()
+        ConfigService.shared.config.lastOpenedBookID = ""
+        XCTAssertFalse(makeSession(in: world).playFromAnywhere())
+    }
+
+    /// Has the actions of Shortcuts and Siri reach `session`, as the iPhone's
+    /// app has them reach its own.
+    private func installActions(over session: PhoneSession, in world: IntegrationWorld) {
+        AppActions.install(AppActions.App(
+            readerInReach: { session.readerInReach }, library: { world.library },
+            playFromAnywhere: { session.playFromAnywhere() }, aPlayWaits: { session.aPlayWaits }
+        ))
+        addTeardownBlock { @MainActor in AppActions.install(AppActions.App()) }
+    }
+
+    /// The action ends only once the book that it opened plays. An iPhone that
+    /// is locked may let no book begin later, and the next action of a
+    /// shortcut needs the book's reader.
+    func testContinueListeningEndsOnceTheBookItOpensPlays() async throws {
+        let world = try makeIntegrationWorld("PhoneContinueWaits")
+        preserveLastOpenedBook()
+        let book = try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [30])
+        ConfigService.shared.config.lastOpenedBookID = book.id.uuidString
+        let loads = holdLoads()
+        loadQueue = loads.queue
+        let session = makeSession(in: world)
+        installActions(over: session, in: world)
+
+        let action = Task { @MainActor in
+            _ = try await ContinueListeningIntent().perform()
+            return session.reader?.isPlaybackUnderWay
+        }
+        let isOpen = await eventually { session.reader != nil }
+        XCTAssertTrue(isOpen, "The book last read was not opened")
+        loads.letRead()
+
+        let plays = try await action.value
+        XCTAssertEqual(plays, true, "The action ended before the book played")
+    }
+
+    /// When nothing plays, the action says why, as Play does: of a book at its
+    /// end, of one whose file is gone, and of one that asks for its password.
+    func testContinueListeningSaysWhyNothingPlays() async throws {
+        let world = try makeIntegrationWorld("PhoneContinueWhy")
+        preserveLastOpenedBook()
+        let finished = try world.makeSilentAudioBook(
+            title: "Harbour Soundings",
+            trackDurations: [5],
+            savedPosition: ReadingPosition(chapterIndex: 0, characterOffset: 1_000)
+        )
+        let missing = Book(
+            title: "Missing Volume", format: .txt, filePath: "/nonexistent/\(UUID().uuidString).txt", md5Hash: UUID().uuidString
+        )
+        let locked = Book(
+            title: "Sealed Volume", format: .pdf, filePath: try makeLockedPDF().path, md5Hash: UUID().uuidString
+        )
+        world.library.library.addBook(missing)
+        world.library.library.addBook(locked)
+        let session = makeSession(in: world)
+        installActions(over: session, in: world)
+
+        for book in [missing, locked, finished] {
+            ConfigService.shared.config.lastOpenedBookID = book.id.uuidString
+            let words = await refusal { _ = try await ContinueListeningIntent().perform() }
+            let reader = try XCTUnwrap(session.reader)
+            XCTAssertEqual(reader.book.id, book.id)
+            switch book.id {
+            case missing.id: XCTAssertEqual(words, try XCTUnwrap(reader.loadErrorMessage))
+            case locked.id: XCTAssertEqual(words, "This book is locked. Open it and enter its password.")
+            default: XCTAssertEqual(words, "Finished: Harbour Soundings")
+            }
+            if book.id != finished.id { session.closeReader() }
+        }
+
+        // Asked again with the finished book open, the action alone says it.
+        var words: String?
+        let heard = await recordingAnnouncementsWhileAwaiting {
+            words = await refusal { _ = try await ContinueListeningIntent().perform() }
+        }
+        XCTAssertEqual(words, "Finished: Harbour Soundings")
+        XCTAssertEqual(heard.announcements.map(\.message), [], "VoiceOver said it too")
     }
 
     // MARK: - Play While Loading
@@ -1989,6 +2156,28 @@ final class PhoneSessionTests: XCTestCase {
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["The summary stops.", "One is in."])
         session.closeReader()
+    }
+
+    // MARK: - The Model of Its Readers
+
+    /// A session has one model for its readers, which goes with it. Kept by
+    /// the session's address, it outlived the session and answered for the
+    /// next one made there, whose book it didn't know: now and then a test of
+    /// the iPhone's keys heard nothing.
+    func testTheReadersModelGoesWithItsSession() throws {
+        let world = try makeIntegrationWorld("PhoneReadersModel")
+        weak var model: PhoneReaderModel?
+        autoreleasepool {
+            let session = PhoneSession(
+                library: world.library, settings: world.settings, soundEffects: makeSounds(),
+                notificationCenter: world.notifications, preferences: makeSandboxedPreferences("PhoneReadersModel"),
+                makeReader: { world.openReader(for: $0) }
+            )
+            model = PhoneReaderModel.attached(to: session)
+            XCTAssertNotNil(model)
+            XCTAssertTrue(model === PhoneReaderModel.attached(to: session), "Two screens of one session have two models")
+        }
+        XCTAssertTrue(eventually(within: 5) { model == nil }, "The model outlived its session")
     }
 
     // MARK: - Support

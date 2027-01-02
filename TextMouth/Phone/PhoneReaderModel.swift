@@ -151,22 +151,12 @@ final class PhoneReaderModel {
 
     // MARK: - The One Model per Session
 
-    /// The models made for each session, by its identity: the app has one
-    /// session, and so one model, for as long as it runs.
-    private static var models: [ObjectIdentifier: PhoneReaderModel] = [:]
-
     /// The one model for `session`, made the first time it's asked for. The
     /// app asks once the session exists, so the AirPods' moves take the
     /// phone's path before the reader's screen has ever shown; the reader's
     /// screen asks again and gets the same model.
     static func attached(to session: PhoneSession) -> PhoneReaderModel {
-        let key = ObjectIdentifier(session)
-        if let model = models[key] {
-            return model
-        }
-        let model = PhoneReaderModel(session: session)
-        models[key] = model
-        return model
+        session.readerModel
     }
 
     // MARK: - Reading the State

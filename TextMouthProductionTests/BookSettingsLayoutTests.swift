@@ -191,9 +191,22 @@ final class BookSettingsLayoutTests: XCTestCase {
         let facts = layout.facts
         XCTAssertEqual(facts.first { $0.label == "Translator" }?.value, "B. Webb")
         XCTAssertEqual(facts.first { $0.label == "Editor" }?.value, "S. Cole")
-        XCTAssertEqual(facts.first { $0.label == "Contributor" }?.value, "J. Das: ill")
+        XCTAssertEqual(facts.first { $0.label == "Contributor" }?.value, "J. Das: illustrations")
         XCTAssertEqual(facts.first { $0.label == "Description" }?.value, named.bookDescription)
         XCTAssertEqual(facts.first { $0.label == "Subject" }?.value, "Maps, early and Europe")
+    }
+
+    /// A code that books often give is said in words. A rare one, and what the listener wrote, stay, and a code for any
+    /// contributor adds nothing to the row's name.
+    func testAContributorsRoleIsSaidInWords() {
+        let said = ["ill": "J. Das: illustrations", "win": "J. Das: introduction", "stn": "J. Das: stn", "drew the maps": "J. Das: drew the maps",
+                    "ctb": "J. Das", "": "J. Das"]
+        for (role, value) in said {
+            var named = NamedDetails()
+            named.contributors = [.init("J. Das", role: role)]
+            let row = book(.txt) { $0.details = BookDetails(named) }
+            XCTAssertEqual(Layout(of: row, info: .simple).facts.first { $0.label == "Contributor" }?.value, value, role)
+        }
     }
 
     /// A row says how many names remain, but Book Settings gives the

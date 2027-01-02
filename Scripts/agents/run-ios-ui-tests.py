@@ -123,6 +123,7 @@ import app_log_lines  # noqa: E402
 from crash_reports import crashed_thread, frame_symbols, read_crash_report  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import quiet_simulator  # noqa: E402
+import runner_settings  # noqa: E402
 import runner_voiceover_probe  # noqa: E402
 import test_tries  # noqa: E402
 
@@ -567,10 +568,12 @@ def only_testing(classes, bundles=BUNDLES):
     return [f"-only-testing:{found[name]}/{name}" for name in classes]
 
 
-def test_command(udid, derived_data, result_bundle, classes, iterations=1, bundles=BUNDLES):
+def test_command(udid, derived_data, result_bundle, classes, iterations=1, bundles=BUNDLES, environment=None):
     """The argv of the run: `test-without-building` of the scheme, in the simulator `udid`, on the whole of `bundles` (or
     only `classes` of them, each as -only-testing), with a time limit for any one test, and each test run `iterations`
-    times when that is more than one (a request's "test_iterations", for a flaky test hunt)."""
+    times when that is more than one (a request's "test_iterations", for a flaky test hunt). It names the signing that
+    the build had (run-ios-build.py), by `environment` (this process's, unless given)."""
+    signing = runner_settings.simulator_signing(os.environ if environment is None else environment)
     only = only_testing(classes, bundles)
     repeats = ["-test-iterations", str(iterations)] if iterations > 1 else []
     return ["xcodebuild", "test-without-building", "-project", "TextMouth.xcodeproj", "-scheme", SCHEME,
@@ -578,7 +581,7 @@ def test_command(udid, derived_data, result_bundle, classes, iterations=1, bundl
             "-resultBundlePath", str(result_bundle), *parallel_arguments(), *repeats, "-test-timeouts-enabled", "YES",
             "-default-test-execution-time-allowance", str(TEST_SECONDS),
             "-maximum-test-execution-time-allowance", str(TEST_SECONDS),
-            "CODE_SIGNING_ALLOWED=NO", "COMPILER_INDEX_STORE_ENABLE=NO"]
+            *signing, "COMPILER_INDEX_STORE_ENABLE=NO"]
 
 
 def on_github_runner(environment):

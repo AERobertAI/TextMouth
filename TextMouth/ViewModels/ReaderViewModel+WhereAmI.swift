@@ -124,11 +124,16 @@ extension ReaderViewModel {
     private func speakWhereAmISummary(_ detail: SummaryDetail) {
         whereAmIDetail = detail
         guard let content else {
-            // Translators: What Where Am I? says when no book is open.
-            speakWhereAmI(InterfaceText.line("readerViewModel.speakWhereAmISummary", "No book is loaded."))
+            speakWhereAmI(Self.noBookIsLoaded)
             return
         }
         speakWhereAmI(detail == .full ? buildFullWhereAmI(content: content) : buildBriefWhereAmI())
+    }
+
+    /// What Where Am I? says with no book loaded.
+    nonisolated static var noBookIsLoaded: String {
+        // Translators: What Where Am I? says when no book is open.
+        InterfaceText.line("readerViewModel.speakWhereAmISummary", "No book is loaded.")
     }
 
     /// The page Where Am I? says (PG04): the reading position's "Page 112 of
@@ -141,19 +146,21 @@ extension ReaderViewModel {
 
     /// Brief summary: book title, current heading, heading number, the page
     /// (for a book with pages), percentage, and time remaining, then, for a
-    /// transcribed audiobook, the sentence being heard.
-    func buildBriefWhereAmI() -> String {
+    /// transcribed audiobook, the sentence being heard. An answer that leaves
+    /// the app may have to do without the book's own text, the heading's name
+    /// and that sentence (`AppActions`).
+    func buildBriefWhereAmI(quotingTheBook: Bool = true) -> String {
         let position = currentHeadingPosition
         return Self.briefWhereAmISummary(
             bookTitle: book.title,
-            locationTitle: locationTitle(for: position, chapterIndex: currentChapterIndex),
+            locationTitle: quotingTheBook ? locationTitle(for: position, chapterIndex: currentChapterIndex) : nil,
             headingPosition: position,
             pageLabel: whereAmIPageLabel,
             percentComplete: percentComplete,
             timeRemaining: timeRemaining,
             isFinished: cursorRestsAtEnd,
             speed: namedListeningSpeed,
-            heardSentence: heardTranscriptSentence
+            heardSentence: quotingTheBook ? heardTranscriptSentence : nil
         )
     }
 

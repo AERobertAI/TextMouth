@@ -470,6 +470,9 @@ struct LibraryWindowView: View {
         case .importDAISYFolder:
             bringToFront()
             presentDAISYFolderPanel()
+        case .addFromURL(let address):
+            bringToFront()
+            AddLink.fillIn(address, inLibraryWindow: hostWindow)
         case .goToLibrary:
             bringToFront()
         case .openFiles(let items):

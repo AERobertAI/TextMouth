@@ -24,7 +24,7 @@ final class FolderOptionsSyncTests: XCTestCase {
         SyncMerge.changes(from: baseline, to: SyncProjection.of(library, contents: [:]), atLaunch: false).filter { $0.key.isFolderOption }
     }
 
-    /// Leaves `device`'s own files as TextMouth 0.6.21 leaves them: without a folder option in them, and with its place in
+    /// Leaves `device`'s own files as TextMouth 0.6.22 leaves them: without a folder option in them, and with its place in
     /// the other devices' files past those that hold some.
     private func goBack(_ device: SyncTwoDevices.Device) throws {
         try device.files.forgetFirstOptions()
@@ -289,7 +289,7 @@ final class FolderOptionsSyncTests: XCTestCase {
         XCTAssertEqual(onPhone.folders.first?.listeningOptions, options)
     }
 
-    /// Going back to TextMouth 0.6.21 drops this device's note of its first record, and keeps what was recorded. A choice
+    /// Going back to TextMouth 0.6.22 drops this device's note of its first record, and keeps what was recorded. A choice
     /// made there is dated as it is found after the next update, and not as old.
     func testAChoiceMadeInAnEarlierTextMouthCountsAsNew() async throws {
         var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("folder-options-downgrade"))
@@ -319,7 +319,7 @@ final class FolderOptionsSyncTests: XCTestCase {
 }
 
 private extension SyncLocalFiles {
-    /// Drops the baseline's note that the folders' options were recorded with it, as TextMouth 0.6.21 and earlier do.
+    /// Drops the baseline's note that the folders' options were recorded with it, as TextMouth 0.6.22 and earlier do.
     func forgetFirstOptions() throws {
         var baseline = loadBaseline()
         baseline.hasFolderOptions = false
@@ -361,7 +361,7 @@ private final class FolderOptionsHistory {
             players.append(Player(device: try open(number), library: Fixtures.library(folders: folders)))
             old.append([:])
         }
-        // All know the folders, and TextMouth 0.6.21 recorded nothing of their options.
+        // All know the folders, and TextMouth 0.6.22 recorded nothing of their options.
         for _ in 0..<2 { for at in players.indices { try await sync(at) } }
         for at in players.indices {
             try players[at].device.files.forgetFirstOptions()

@@ -17,6 +17,7 @@ Each part below is a page of its own under docs/architecture, so an agent can re
   - [Recording and the audio editor on the iPhone](docs/architecture/platforms-phone-recording-editing.md)
 - [Launch](docs/architecture/launch.md)
 - [Terminal commands in the Mac executable](docs/architecture/terminal.md)
+- [Actions for Shortcuts and Siri](docs/architecture/app-actions.md), and the link for Add from URL
 
 ## Who owns each kind of state
 
@@ -33,6 +34,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Audio edits](docs/architecture/state/audio-edits.md)
 - [Audio edits in books of sections](docs/architecture/state/audio-edits-sections.md)
 - [Audio edits set aside](docs/architecture/state/audio-edits-set-aside.md)
+- [Audio edits from another device](docs/architecture/state/audio-edits-two-devices.md)
 - [Picture descriptions](docs/architecture/state/picture-descriptions.md): the evidence, the model sentence, descriptions.json, and the marker.
 - [Text caches and content indexes](docs/architecture/state/text-caches.md)
   - [Page markers and the page reader's version](docs/architecture/state/page-markers.md)

@@ -175,6 +175,12 @@ def read_part(entry):
         allowed = {"mac-tests": ("mac",), "iphone-tests": ("unit", "interface")}
         if len(request) != 1 or choice not in allowed.get(kind, ()) or (choice != "interface" and share != [1, 1]):
             raise ValueError(f"{name}: a candidate needs the whole Mac or iPhone unit suite, or a share of the interface suite")
+    # A Mac would do each test once and say nothing of it (TL149).
+    if "test_iterations" in request:
+        import test_tries
+        if test_tries.iterations_of(request) == 1:
+            raise ValueError(f"{name}: test_iterations must be a whole number from {test_tries.FEWEST_ITERATIONS} to "
+                             f"{test_tries.MOST_ITERATIONS}, not {request['test_iterations']!r}")
     if "program" in request:
         import runner_program
         if problem := runner_program.part_problem(name, kind, request):

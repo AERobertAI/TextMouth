@@ -3693,7 +3693,10 @@ extension ReaderViewModel {
         // did as it was asked for, and a finished book's was not chosen.
         hasBeenStarted = true
         guard !request.isForSleepTimer else {
-            DiagnosticLog.trace(.playback, "a sleep timer was set while this book loaded: starting it")
+            // Continue Listening's request has the timer's shape (`isForSleepTimer`),
+            // and is played as one: should Where Am I? speak just now, the play
+            // waits for it, and a timer changed meanwhile takes it back.
+            DiagnosticLog.trace(.playback, "a sleep timer or Continue Listening asked for this book while it loaded: starting it")
             playUnlessUnderWay(forSleepTimer: true)
             return
         }

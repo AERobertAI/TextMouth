@@ -533,8 +533,12 @@ def is_up_to_date(out, stamp, stamp_file=None):
 
 # The table the system reads the app's Info.plist strings from, in each language's .lproj folder.
 INFO_PLIST_TABLE = "InfoPlist.strings"
-# How each of them begins when this tool wrote it. By this the tool knows its own files from anybody else's.
-WRITTEN_HERE = "/* Written by Scripts/l10n/pack.py"
+# How every .strings file that a tool of ours writes begins (`strings_text`), before the writer's name.
+WRITTEN_BY = "/* Written by "
+# This tool's name there, and so how each InfoPlist.strings begins when this tool wrote it. By this the tool knows its
+# own files from anybody else's.
+OWN_NAME = "Scripts/l10n/pack.py"
+WRITTEN_HERE = WRITTEN_BY + OWN_NAME
 
 
 def info_plist_entries(plan, language, display_name=""):
@@ -561,13 +565,18 @@ def quote_strings_text(text):
     return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
-def info_plist_text(plan, language, display_name=""):
-    """The text of `language`'s InfoPlist.strings (UTF-8): a comment that names the tool that writes the file (so nobody
-    edits it by hand), then one `"key" = "text";` line for each entry of `info_plist_entries`, in key order."""
-    lines = [f"{WRITTEN_HERE} from the String Catalog's infoPlist.* IDs ({language}). Do not edit. */"]
-    entries = info_plist_entries(plan, language, display_name)
+def strings_text(writer, entries):
+    """The text of a .strings file (UTF-8): a comment that says what wrote it, `writer`, so that nobody edits it by hand, then
+    one `"key" = "text";` line for each of `entries`, in key order."""
+    lines = [f"{WRITTEN_BY}{writer}. Do not edit. */"]
     lines += [f'"{quote_strings_text(key)}" = "{quote_strings_text(entries[key])}";' for key in sorted(entries)]
     return "\n".join(lines) + "\n"
+
+
+def info_plist_text(plan, language, display_name=""):
+    """The text of `language`'s InfoPlist.strings, with the entries of `info_plist_entries`."""
+    return strings_text(f"{OWN_NAME} from the String Catalog's infoPlist.* IDs ({language})",
+                        info_plist_entries(plan, language, display_name))
 
 
 def info_plist_files(plan, folder, display_name=""):

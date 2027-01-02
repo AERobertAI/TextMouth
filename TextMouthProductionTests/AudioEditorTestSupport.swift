@@ -188,8 +188,6 @@ extension AudioEditorTestBook {
     }
 }
 
-// MARK: - Edits That Were Started Over
-
 extension AudioEditorTestBook {
     /// Changes the edits of `file`, an audio file by its path inside the package, or the book's own when nil, as the editor
     /// does.

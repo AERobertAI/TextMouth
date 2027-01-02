@@ -13,6 +13,9 @@ import WebKit
 /// Nothing here moves VoiceOver: the view follows the speech only while
 /// VoiceOver is outside it (`PhoneFormattedFocusWatcher`).
 ///
+/// While VoiceOver runs, the plain text stands in for the page until that is
+/// in (`PhoneTextModeWatcher.plainTextStandsIn(for:)`).
+///
 /// The coordinator lives as long as this view shows, so Show text as, moved
 /// on to Hidden or Plain text, ends the web view and its process. The reader's
 /// screen gives each reader a view of its own (`.id`), so a book that takes
@@ -29,12 +32,19 @@ struct PhoneFormattedText: View {
     let model: PhoneReaderModel
     /// The reader whose book is shown.
     let reader: ReaderViewModel
+    /// Whether the plain text stands in for the page now.
+    let isStoodInFor: Bool
+    /// Told whether the page of the formatted text given is in.
+    let pageIsIn: @MainActor (FormattedTextCoordinator, Bool) -> Void
     /// Runs the web view.
     @StateObject private var coordinator = FormattedTextCoordinator()
 
     var body: some View {
         VStack(spacing: 0) {
-            PhoneFormattedTextView(text: coordinator, noteReading: { model.noteReading() })
+            PhoneFormattedTextView(
+                text: coordinator, noteReading: { model.noteReading() },
+                isStoodInFor: isStoodInFor, pageIsIn: { pageIsIn(coordinator, $0) }
+            )
             if let problem = coordinator.problem {
                 Text(problem.line)
                     .font(.callout)
@@ -79,6 +89,12 @@ struct PhoneFormattedTextView: UIViewRepresentable {
     /// not, and VoiceOver is pointed at them on arrival, as at the
     /// sheet's text area before them.
     var isBookContent = true
+    /// Whether the plain text stands in for the page, which VoiceOver is kept
+    /// from meanwhile, or it would find the text twice (B389).
+    var isStoodInFor = false
+    /// Told whether the page is in: true once it can take its place from the
+    /// plain text, false when it has gone with its process.
+    var pageIsIn: @MainActor (Bool) -> Void = { _ in }
 
     func makeCoordinator() -> PhoneFormattedFocusWatcher {
         PhoneFormattedFocusWatcher()
@@ -91,10 +107,11 @@ struct PhoneFormattedTextView: UIViewRepresentable {
         webView.isOpaque = text.showsBookColors
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
-        context.coordinator.watch(webView, for: text, noteReading: noteReading)
+        context.coordinator.watch(webView, for: text, noteReading: noteReading, pageIsIn: pageIsIn)
         if isBookContent {
-            // Known as Book content, so a request for focus on the text finds it.
-            PhoneFocusRegistry.shared.register(webView, as: .bookContent)
+            // Known as Book content, so a request for focus on the text finds
+            // it; until the page is in, the plain text is.
+            if !isStoodInFor { PhoneFocusRegistry.shared.register(webView, as: .bookContent) }
         } else {
             text.takeKeyboardFocus = { [weak webView] in
                 guard let webView, webView.window != nil else { return }
@@ -111,6 +128,7 @@ struct PhoneFormattedTextView: UIViewRepresentable {
     /// page names both schemes, so its colors follow the box's.
     func updateUIView(_ webView: WKWebView, context: Context) {
         if webView.isOpaque != text.showsBookColors { webView.isOpaque = text.showsBookColors }
+        context.coordinator.plainText(standsIn: isStoodInFor)
     }
 
     /// Stops the watcher's observers, and its hold on the screen's sleep, as
@@ -157,35 +175,49 @@ final class PhoneFormattedFocusWatcher {
     private var observers: [NSObjectProtocol] = []
     /// Counts the book as read (`PhoneReaderModel.noteReading()`).
     private var noteReading: @MainActor () -> Void = {}
+    /// Whether the plain text stands in for the page (B389).
+    private var isStoodInFor = false
+    /// Begins and ends that (`PhoneFormattedTextView.pageIsIn`).
+    private var pageIsIn: @MainActor (Bool) -> Void = { _ in }
     /// Lets the screen sleep again: the hold taken while VoiceOver is in the
     /// text, or nil.
     private var endScreenHold: (@MainActor () -> Void)?
 
     /// Watches VoiceOver for `text`, whose web view is `webView`; VoiceOver's
-    /// coming into the text counts the book as read by `noteReading`.
-    func watch(_ webView: WKWebView, for text: FormattedTextCoordinator, noteReading: @escaping @MainActor () -> Void) {
+    /// coming into the text counts the book as read by `noteReading`, and
+    /// `pageIsIn` ends the plain text's standing in for the page.
+    func watch(
+        _ webView: WKWebView, for text: FormattedTextCoordinator,
+        noteReading: @escaping @MainActor () -> Void, pageIsIn: @escaping @MainActor (Bool) -> Void
+    ) {
         self.webView = webView
         self.text = text
         self.noteReading = noteReading
+        self.pageIsIn = pageIsIn
         text.focusIsInView = { [weak self] in self?.presence.isInText ?? false }
         // VoiceOver goes where a layout change points it; the page then
         // focuses the paragraph, which VoiceOver follows inside web content.
-        text.takeKeyboardFocus = { [weak webView] in
+        text.takeKeyboardFocus = { [weak self, weak webView] in
             guard let webView, webView.window != nil else { return }
+            self?.pageTakesPlace()
             // This is a direct navigation command. For Book Actions the menu wait has already ended.
             VoiceOverLanding.shared.arrive(at: .view { [weak webView] in webView }, immediately: true)
         }
         text.landingsAreTold = true
-        text.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
+        text.voiceOverRuns = { VoiceOverLanding.voiceOverRuns() }
         // The AirPods skip with the iPhone locked, too.
         text.voiceOverIsElsewhere = { UIApplication.shared.applicationState != .active }
         text.doubleTapSeconds = FormattedTextFollowPolicy.doubleTapSeconds
         text.pageTookFocus = { [weak self] in self?.pageTookFocus() }
         // VoiceOver keeps the elements it found as the screen opened, before
         // the page was there, and WebKit doesn't tell it of a loaded page: a
-        // swipe passed over the whole text (B357). The notice names no
-        // element, so VoiceOver stays where it is.
-        text.pageCameIn = { UIAccessibility.post(notification: .layoutChanged, argument: nil) }
+        // swipe passed over the whole text (B357).
+        text.pageCameIn = { [weak self] in
+            self?.pageTakesPlace()
+            // The plain text's going tells VoiceOver too, once it has gone.
+            if self?.isStoodInFor != true { Self.tellOfNewElements() }
+        }
+        text.pageWent = { [weak self] in self?.pageIsIn(false) }
         // In the background the system suspends the page's process and may
         // end it; a page whose process ended there loads once the app is
         // active again.
@@ -216,12 +248,40 @@ final class PhoneFormattedFocusWatcher {
         allowScreenSleep()
     }
 
+    /// Has VoiceOver list the elements around its place anew. The notice has
+    /// no sound and names no element, so VoiceOver stays where it is.
+    private static func tellOfNewElements() {
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    /// The plain text stands in for the page from this update of the screen
+    /// on, or has gone with it (B389), and the page is Book content again.
+    /// VoiceOver is told once the update is done.
+    func plainText(standsIn: Bool) {
+        guard standsIn != isStoodInFor, let webView else { return }
+        isStoodInFor = standsIn
+        webView.accessibilityElementsHidden = standsIn
+        if !standsIn { PhoneFocusRegistry.shared.register(webView, as: .bookContent) }
+        DispatchQueue.main.async { Self.tellOfNewElements() }
+    }
+
+    /// Gives a page that is in its place. Not called while VoiceOver is on the
+    /// plain text that stands in for it, which a listener reads on until they
+    /// leave it, unless a command takes them into the page.
+    private func pageTakesPlace() {
+        guard let webView, let text, text.isReady || text.problem == .cannotFollow else { return }
+        // At once, for a command's request for focus.
+        webView.accessibilityElementsHidden = false
+        pageIsIn(true)
+    }
+
     /// VoiceOver's cursor moved, or VoiceOver turned on or off: tell the
     /// coordinator where the cursor is now. With VoiceOver off there is no
     /// cursor, and the view follows the speech.
     private func voiceOverMoved() {
         guard let webView, let text else { return }
-        guard UIAccessibility.isVoiceOverRunning else {
+        guard VoiceOverLanding.voiceOverRuns() else {
+            pageTakesPlace()
             apply(presence.land(nil))
             return
         }
@@ -239,8 +299,10 @@ final class PhoneFormattedFocusWatcher {
             // logs the landings in the text.
             voiceOverFocusLog("FORMATTED_FOCUS outside")
             text.voiceOverLandedOutside()
+            pageTakesPlace()
         case .inText:
-            text.voiceOverMovedInText()
+            // The plain text standing in for the page is no paragraph of it.
+            if !isStoodInFor { text.voiceOverMovedInText() }
         case .unknown:
             voiceOverFocusLog("FORMATTED_FOCUS unplaced")
         }
@@ -250,7 +312,7 @@ final class PhoneFormattedFocusWatcher {
     /// The page reported focus on one of its elements: while VoiceOver runs,
     /// VoiceOver moved inside the text.
     private func pageTookFocus() {
-        apply(presence.pageFocused(voiceOverRuns: UIAccessibility.isVoiceOverRunning))
+        apply(presence.pageFocused(voiceOverRuns: VoiceOverLanding.voiceOverRuns()))
     }
 
     /// Acts on a change of VoiceOver's place. Coming into the text, it keeps
@@ -289,7 +351,8 @@ final class PhoneFormattedFocusWatcher {
 
 /// How the iPhone's reader shows its book's text (FR78), republished when
 /// the choice changes and not when anything else of the settings does, so
-/// the reader's screen draws itself again only then.
+/// the reader's screen draws itself again only then, and once as formatted
+/// text takes its place.
 @MainActor
 final class PhoneTextModeWatcher: ObservableObject {
     /// The choice of the reader being watched.
@@ -298,6 +361,25 @@ final class PhoneTextModeWatcher: ObservableObject {
     private var subscription: AnyCancellable?
     /// The reader being watched, by identity.
     private var watched: ObjectIdentifier?
+    /// The formatted text whose page is in and has its place. Held weakly, so
+    /// it is forgotten with its view: one shown anew has no page yet.
+    private weak var textInPlace: FormattedTextCoordinator?
+
+    /// Whether the plain text stands in for `reader`'s formatted text (B389):
+    /// until that has its place, while VoiceOver runs. The first page can take
+    /// WebKit seconds after a cold start, or once its process has ended, and
+    /// VoiceOver passed over the empty view as if the book had no text.
+    func plainTextStandsIn(for reader: ReaderViewModel) -> Bool {
+        VoiceOverLanding.voiceOverRuns() && (textInPlace == nil || textInPlace !== reader.formattedText)
+    }
+
+    /// The page of `text` is in and has its place, or has gone.
+    func page(of text: FormattedTextCoordinator, isIn: Bool) {
+        let new = isIn ? text : nil
+        guard textInPlace !== new else { return }
+        objectWillChange.send()
+        textInPlace = new
+    }
 
     /// The choice in force for `reader`. Until the watch has moved to a
     /// reader that has just opened, its own settings are read at once, so no
