@@ -827,7 +827,7 @@ final class LibraryViewModel: ObservableObject {
             DispatchQueue.main.async { self.bringBackTemporaryBooks(left) }
         }
         // Save to Library, in a temporary book's reader and in the question before one goes, saves into this library.
-        TemporaryBookSessions.shared.saver = { [weak self] id in await self?.saveTemporaryBook(id) ?? false }
+        TemporaryBookSessions.shared.saveBooks(to: self)
         // Clear the reading texts this Mac kept that went unused for a day,
         // off the main thread; they are this Mac's own, never in the cloud.
         ReadingTextCache.shared.removeExpiredInBackground()

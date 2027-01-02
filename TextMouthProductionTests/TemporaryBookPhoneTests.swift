@@ -188,7 +188,7 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
         let library = world.library
         library.listenerPlace = { .library }
         library.isScreenCovered = { false }
-        temporary.saver = { [unowned temporary] id in await library.saveTemporaryBook(id, sessions: temporary) }
+        temporary.saveBooks(to: library)
         addTeardownBlock { @MainActor in
             library.importOperationQueue.stepObserver = nil
             for book in library.library.books where book.folderPath.isEmpty { try? FileManager.default.removeItem(at: book.tmbDirectory) }

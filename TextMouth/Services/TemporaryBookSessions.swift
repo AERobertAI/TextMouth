@@ -193,6 +193,14 @@ final class TemporaryBookSessions {
 
     // MARK: - Save to Library
 
+    /// Has the books saved to `library`, the listener's.
+    func saveBooks(to library: LibraryViewModel) {
+        saver = { [weak self, weak library] id in
+            guard let self, let library else { return false }
+            return await library.saveTemporaryBook(id, sessions: self)
+        }
+    }
+
     /// Save to Library for the temporary book `id`, through `saver`.
     ///
     /// A book is saved once. Another call while a save is under way, as from a window that is closed meanwhile, waits for

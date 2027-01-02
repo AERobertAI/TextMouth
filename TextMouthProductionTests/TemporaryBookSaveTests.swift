@@ -75,18 +75,9 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
     private func makeSessions(savingTo library: LibraryViewModel) -> (TemporaryBookSessions, SaveTalk) {
         let sessions = TemporaryBookSessions()
         let talk = SaveTalk()
-        connect(sessions, to: library)
+        sessions.saveBooks(to: library)
         sessions.dialogs = talk.dialogs
         return (sessions, talk)
-    }
-
-    /// Has the books of `sessions` saved to `library`.
-    @MainActor
-    private func connect(_ sessions: TemporaryBookSessions, to library: LibraryViewModel) {
-        sessions.saver = { [weak sessions] id in
-            guard let sessions else { return false }
-            return await library.saveTemporaryBook(id, sessions: sessions)
-        }
     }
 
     // MARK: - A save that works
@@ -470,7 +461,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertEqual(talk.reasons, [away.reasonIndexWasNotSaved])
 
         let library = makeLibrary()
-        connect(sessions, to: library)
+        sessions.saveBooks(to: library)
         let obstruction = try WriteObstruction.place(at: TextMouthPaths.libraryIndexFile)
         defer { obstruction.clear() }
         saved = await sessions.save(id)

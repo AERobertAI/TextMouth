@@ -60,9 +60,9 @@ private final class SavesAndQuits {
 
     /// Takes the place of the app's save in `sessions`.
     func stand(in sessions: TemporaryBookSessions) {
-        sessions.saver = { [self, unowned sessions] id in
+        sessions.saver = { [self, weak sessions] id in
             saves += 1
-            if works { sessions.finishSaved(id, in: library) }
+            if works { sessions?.finishSaved(id, in: library) }
             return works
         }
     }
@@ -256,9 +256,9 @@ final class TemporaryBookWindowGuardTests: TemporaryBookTestCase {
             let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: note("\(works).txt"))))
             let saver = SavesAndQuits()
             let (release, gate) = AsyncStream<Void>.makeStream()
-            sessions.saver = { [unowned sessions] id in
+            sessions.saver = { [weak sessions] id in
                 for await _ in release { break }
-                if works { sessions.finishSaved(id, in: saver.library) }
+                if works { sessions?.finishSaved(id, in: saver.library) }
                 return works
             }
             let answers = Answers()
