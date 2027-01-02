@@ -19,7 +19,9 @@ final class ImportTalkTests: XCTestCase {
     override func setUp() async throws {
         folder = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Terminal", isDirectory: true)
         listener = AppChannelListener(in: folder) { [weak self] _, command in
-            self?.talks.append(ImportTalk(with: command) { [weak self] in self?.progress ?? "" })
+            self?.talks.append(ImportTalk(with: command, about: "sacks.txt") { [weak self] hasBegun in
+                (hasBegun ? "" : "waits ") + (self?.progress ?? "")
+            })
             return nil
         }
     }
@@ -39,7 +41,10 @@ final class ImportTalkTests: XCTestCase {
         let command = try await begin()
         let news: [ImportNews] = [
             .added(Self.crates, isInPlace: false),
-            .leftOut(AppRefusal(code: .inLibrary, words: "“sacks.txt” is in the library."), file: "sacks.txt", book: Self.crates),
+            .leftOut(
+                AppRefusal(code: .inLibrary, words: "“sacks.txt” is in the library."), file: "sacks.txt", book: Self.crates,
+                options: [.keepBoth, .replace]
+            ),
             .note("The cover stays in the archive.")
         ]
         for item in news { talks[0].tell(item) }
@@ -70,6 +75,7 @@ final class ImportTalkTests: XCTestCase {
     /// too late, or twice, is never taken for the next question's.
     func testEachAnswerIsToItsOwnQuestion() async throws {
         let command = try await begin()
+        XCTAssertTrue(talks[0].begin())
         let choice = ImportQuestion.choice([.keepBoth, .replace], words: "Keep both?", book: Self.crates, isSameFile: true)
         let exchanges: [(ImportQuestion, ImportReply)] = [
             (choice, .choose(.replace)), (.password("Locked."), .password([107, 101, 121]))
@@ -102,6 +108,7 @@ final class ImportTalkTests: XCTestCase {
         ]
         for end in ends {
             let command = try await begin()
+            XCTAssertEqual(talks.last?.begin(), true)
             let answer = Task { await ask(.password("Locked.")) }
             _ = try await hear(ImportNews.self, on: command)
             try end(command)
@@ -111,6 +118,36 @@ final class ImportTalkTests: XCTestCase {
         }
         XCTAssertFalse(talks[0].cancellation.isCancelled)
         XCTAssertTrue(other.isOpen)
+    }
+
+    /// An import that waits for its turn says so. Control-C ends it at once,
+    /// and not behind all the imports before it: its turn is none any more.
+    func testAnImportThatWaitsForItsTurnEndsAtOnce() async throws {
+        let command = try await begin()
+        try command.send(AppChannel.encode(ImportReply.howFar))
+        let waiting = try await hear(ImportNews.self, on: command)
+        XCTAssertEqual(waiting, .progress("waits "))
+
+        try command.send(AppChannel.encode(ImportReply.cancel))
+        let cancelled = AppRefusal(code: .cancelled, words: "Import cancelled.")
+        for news in [ImportNews.leftOut(cancelled, file: "sacks.txt", book: nil, options: []), .over] {
+            let heard = try await hear(ImportNews.self, on: command)
+            XCTAssertEqual(heard, news)
+        }
+        let hasEnded = await eventually(timeout: 5) { !command.isOpen }
+        XCTAssertTrue(hasEnded)
+        XCTAssertFalse(talks[0].begin())
+
+        // One that has begun tells of its end itself, and begins only once.
+        let other = try await begin()
+        XCTAssertTrue(talks[1].begin())
+        XCTAssertFalse(talks[1].begin())
+        try other.send(AppChannel.encode(ImportReply.cancel))
+        let isCancelled = await eventually(timeout: 5) { self.talks[1].cancellation.isCancelled }
+        XCTAssertTrue(isCancelled)
+        talks[1].tell(.note("The last book is in."))
+        let heard = try await hear(ImportNews.self, on: other)
+        XCTAssertEqual(heard, .note("The last book is in."))
     }
 
     /// Each import keeps a connection open, so only so many are taken. The next

@@ -228,7 +228,7 @@ final class AppChannelListener {
         guard shared == nil, !TextMouthRuntime.current.isHostedTest else { return }
         shared = AppChannelListener(in: MachineLocalPaths.terminalChannel) { [weak library] request, command in
             guard let library else { return .notYet }
-            return library.answer(request) { command.isOpen }
+            return library.answer(request, of: command)
         }
         if shared == nil {
             DiagnosticLog.event(.app, "TERMINAL_CHANNEL: commands can't reach TextMouth: \(String(cString: strerror(errno)))")

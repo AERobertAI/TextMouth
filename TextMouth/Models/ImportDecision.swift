@@ -614,12 +614,15 @@ struct ImportDecisionWording: Equatable {
         // Paragraphs: the choice, what is kept and where the old copy goes,
         // and, for an incomplete copy, what it lacks.
         var paragraphs = [choice, SentenceWording.joined([kept, replacedCopy])]
-        if let warning = duplicate.warning {
-            // Translators: Duplicate-book dialog, last paragraph opening; missing items follow.
-            let incomplete = InterfaceText.line("importDecision.incomplete", "The copy just imported is incomplete.")
-            paragraphs.append(SentenceWording.joined([incomplete, warning]))
-        }
+        if let warning = duplicate.warning { paragraphs.append(incomplete(warning)) }
         return paragraphs.joined(separator: "\n\n")
+    }
+
+    /// That a duplicate's new copy lacks something, and what: `warning`.
+    static func incomplete(_ warning: String) -> String {
+        // Translators: Duplicate-book dialog, last paragraph opening; missing items follow.
+        let incomplete = InterfaceText.line("importDecision.incomplete", "The copy just imported is incomplete.")
+        return SentenceWording.joined([incomplete, warning])
     }
 }
 

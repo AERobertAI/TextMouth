@@ -11,12 +11,14 @@ enum AppRequest: Codable, Equatable, Sendable {
     case offerRemoval(of: FoundBook, RemovalMode)
     /// The removal, which the listener agreed to in exactly these terms.
     case removeBook(RemovalOffer)
+    /// The import of a file or folder, in its turn.
+    case importItem(ImportOrder)
 
     /// Whether the app does something once it has this. If its answer is
     /// lost then, nobody knows whether it did.
     var changesLibrary: Bool {
         switch self {
-        case .removeBook: true
+        case .removeBook, .importItem: true
         case .findBooks, .offerRemoval: false
         }
     }
@@ -117,8 +119,8 @@ struct AppRefusal: Error, Codable, Equatable, Sendable {
         case changed
         /// The library is away, being moved or repaired, or can't be saved.
         case unavailable
-        /// The files have gone where they should, but the library's list
-        /// without the book couldn't be saved.
+        /// The library's list couldn't be saved. The files of a removed book
+        /// have gone where they should. An imported one isn't in the library.
         case notSaved = "not-saved"
         /// The files couldn't be moved or deleted, or weren't seen where they
         /// should be afterwards, and the book is still in the library. Or a

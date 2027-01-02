@@ -3976,7 +3976,7 @@ enum FileImportService {
     /// without regard to case, as the Mac's volumes compare names: on a
     /// volume that tells case apart, the worst a mismatch can do is keep a
     /// file. Neither path is resolved here.
-    private static func lies(_ item: URL, inside folder: URL) -> Bool {
+    static func lies(_ item: URL, inside folder: URL) -> Bool {
         let itemPath = item.pathComponents.map { $0.lowercased() }
         let folderPath = folder.pathComponents.map { $0.lowercased() }
         return itemPath.count > folderPath.count && itemPath.starts(with: folderPath)

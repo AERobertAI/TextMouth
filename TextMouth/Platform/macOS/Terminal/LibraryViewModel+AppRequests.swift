@@ -11,6 +11,30 @@ import TextMouthBase
 /// would close, stop or ask about first keeps the book: a command touches
 /// nothing that the listener has open.
 extension LibraryViewModel {
+    /// Answers `request` of `command`. Nil for an import, which has begun or
+    /// waits for its turn: all there is to say of it follows in its own talk.
+    func answer(_ request: AppRequest, of command: AppConnection) -> AppAnswer? {
+        let answer = self.answer(request) { command.isOpen }
+        guard case .importItem(let order) = request, answer == .importing else { return answer }
+        let progress = importProgress
+        let talk = ImportTalk(with: command, about: order.file.lastPathComponent) { hasBegun in
+            // Before its turn the line in the window is about another import,
+            // unless a move of the library holds all of them.
+            hasBegun || StorageBoundary.shared.heldFor != nil ? progress.state.message : StorageWork.importing.waitingMessage
+        }
+        enqueueImport { [self] in
+            guard talk.begin() else { return }
+            // Cancel in the Library window ends this import along with the
+            // app's own. Control-C ends no other.
+            (ImportCancellation.current ?? talk.cancellation).whileRunning({ talk.cancellation.cancel() }) {
+                ImportCancellation.$current.withValue(talk.cancellation) {
+                    TerminalImport(order, into: self, telling: talk).run()
+                }
+            }
+        }
+        return nil
+    }
+
     /// Answers `request`.
     /// - Parameters:
     ///   - trash: Moves an item to the Trash and says where it is there; a
@@ -35,6 +59,12 @@ extension LibraryViewModel {
                 let (row, offer) = try offerRemoval(of: agreed.book, agreed.way)
                 guard offer == agreed else { throw Self.changed(agreed.book) }
                 return try isWanted() ? remove(row, agreed.way, trash: trash) : .notYet
+            case .importItem(let order):
+                try requireChangeable()
+                guard order.folder.isEmpty || library.existingFolder(equivalentTo: order.folder) != nil else {
+                    throw AppRefusal(code: .noFolder, words: TMouthWording.noFolder(order.folder))
+                }
+                return isWanted() && !ImportTalk.isFull ? .importing : .notYet
             }
         } catch {
             return .refused(error as? AppRefusal ?? AppRefusal(code: .failed, words: error.localizedDescription))
@@ -48,20 +78,26 @@ extension LibraryViewModel {
         return place as URL?
     }
 
+    /// Throws why no book can join or leave the library now: its files are
+    /// being moved or repaired, or its list can't be saved.
+    private func requireChangeable() throws {
+        if let reason = StorageBoundary.shared.heldFor {
+            throw AppRefusal(code: .unavailable, words: StorageBusyError(reason: reason).localizedDescription)
+        }
+        // A list whose last save failed is saved again first: the old one
+        // would bring a removed book back later, without its files.
+        guard maySyncNow, !syncUnsavedRecords.index || LibraryPersistenceService.saveAndWait(library) else {
+            throw AppRefusal(code: .unavailable, words: reasonIndexWasNotSaved)
+        }
+    }
+
     // MARK: - The Terms
 
     /// The row of `book`, if it is still the book the command found, and what
     /// its removal would do, in the words of the app's own question. Throws
     /// why it can't go.
     private func offerRemoval(of book: FoundBook, _ way: RemovalMode) throws -> (row: Book, offer: RemovalOffer) {
-        if let reason = StorageBoundary.shared.heldFor {
-            throw AppRefusal(code: .unavailable, words: StorageBusyError(reason: reason).localizedDescription)
-        }
-        // A list whose last save failed is saved again first: the old one
-        // would bring the book back later, without its files.
-        guard maySyncNow, !syncUnsavedRecords.index || LibraryPersistenceService.saveAndWait(library) else {
-            throw AppRefusal(code: .unavailable, words: reasonIndexWasNotSaved)
-        }
+        try requireChangeable()
         // A removal takes every row with the ID, so there may be no other.
         let rows = library.books.filter { $0.id == book.id }
         guard rows.count == 1, let row = rows.first, row.belongsToSharedLibrary, FoundBook(row) == book else {

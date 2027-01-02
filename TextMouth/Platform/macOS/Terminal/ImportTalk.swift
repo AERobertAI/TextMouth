@@ -33,6 +33,9 @@ enum ImportChoice: String, Codable, CaseIterable, Sendable {
 
     /// The answers to each question, two and two.
     static let pairs = [[keepBoth, replace], [separateBooks, oneAudiobook], [unpackedBooks, everything]]
+
+    /// The option as it is typed.
+    var option: String { "--" + rawValue }
 }
 
 /// What only the listener can answer, in the app's own words.
@@ -54,9 +57,10 @@ enum ImportNews: Codable, Equatable, Sendable {
     /// The library has this new book, and its list with it is saved. `isInPlace`:
     /// it took the place of the one it is a copy of, and kept its ID.
     case added(FoundBook, isInPlace: Bool)
-    /// Something didn't come in: what it is called, and why. With
-    /// `AppRefusal.Code.inLibrary`, `book` is the one that the library has.
-    case leftOut(AppRefusal, file: String, book: FoundBook?)
+    /// Something didn't come in, or not as it was asked for: what it is
+    /// called, and why. `book` is the one that the library has of it, and
+    /// `options` are the answers that would bring it in all the same.
+    case leftOut(AppRefusal, file: String, book: FoundBook?, options: [ImportChoice])
     /// What the listener should know besides. Nothing is missing.
     case note(String)
     /// The import has ended, and there is nothing more to tell.
@@ -85,7 +89,12 @@ final class ImportTalk: Sendable {
     /// Stops this import and no other, as soon as the command asks for it or
     /// has gone.
     let cancellation = ImportCancellation()
+    /// The name of the file or folder that the command gave.
+    let item: String
 
+    /// Where the import is. It can wait for a long time behind others.
+    private enum Stage { case waiting, running, over }
+    private let stage = OSAllocatedUnfairLock(initialState: Stage.waiting)
     private let command: AppConnection
     private let sending = DispatchQueue(label: "com.textmouth.import-talk", qos: .userInitiated)
     /// The question that waits for its answer.
@@ -97,21 +106,55 @@ final class ImportTalk: Sendable {
     /// connection open.
     static var isFull: Bool { count.withLock { $0 >= AppChannelListener.mostAtOnce } }
 
-    /// Answers `command`, which asked for an import, that it begins.
-    /// - Parameter howFar: Says how far the import is.
-    init(with command: AppConnection, howFar: @escaping @MainActor @Sendable () -> String) {
+    /// Answers `command`, which asked for the import of `item`, that it
+    /// begins or waits for its turn.
+    /// - Parameter howFar: Says how far the import is, once it has begun, or
+    ///   what it waits for.
+    init(with command: AppConnection, about item: String, howFar: @escaping @MainActor @Sendable (_ hasBegun: Bool) -> String) {
         self.command = command
+        self.item = item
         Self.count.withLock { $0 += 1 }
         send(AppAnswer.importing)
         command.listen { [weak self] data in
             if data == nil { Self.count.withLock { $0 -= 1 } }
             guard let self else { return }
             switch data.flatMap({ try? AppChannel.decode(ImportReply.self, from: $0) }) {
-            case .howFar: Task { @MainActor in self.tell(.progress(howFar())) }
-            case .cancel, nil: cancellation.cancel()
+            case .howFar: Task { @MainActor in self.tell(.progress(howFar(self.stage.withLock { $0 } == .running))) }
+            case .cancel, nil: cancel()
             case let reply?: question.withLock { $0 }?.give(reply)
             }
         }
+    }
+
+    /// Whether the import may start, now that its turn has come: not when it
+    /// was cancelled before.
+    func begin() -> Bool {
+        leave(.waiting, for: .running)
+    }
+
+    /// Ends the import. One that still waits for its turn ends at once, and
+    /// not behind all the others.
+    private func cancel() {
+        cancellation.cancel()
+        guard leave(.waiting, for: .over) else { return }
+        tellCancelled()
+        finish()
+    }
+
+    /// Goes from `stage` to `next`; false when the import is elsewhere.
+    private func leave(_ stage: Stage, for next: Stage) -> Bool {
+        self.stage.withLock { now in
+            guard now == stage else { return false }
+            now = next
+            return true
+        }
+    }
+
+    /// Tells the command that the import was cancelled, in `words` that say
+    /// where it stopped if there are any.
+    func tellCancelled(saying words: String? = nil) {
+        let refusal = AppRefusal(code: .cancelled, words: words ?? ImportCancelled().localizedDescription)
+        tell(.leftOut(refusal, file: item, book: nil, options: []))
     }
 
     /// Tells the command `news`, after all that it was told before.
