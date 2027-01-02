@@ -156,6 +156,11 @@ LOG_BOOK_TEXT = re.compile(
 )
 LOG_ABS_PATH = re.compile(r"\.(path|filePath|absoluteString)\b")
 LOG_TITLE = re.compile(r"\.title\b|\b[a-z][A-Za-z0-9]*Title\b")
+# An event names a book by its diagnosticTitle, which is its title only where the log may hold it: never for a podcast
+# episode or a temporary book (FR131). A parser has no row to ask, and its caller cuts its lines (`withBookLogging`); a
+# feed has a title of its own.
+LOG_BOOK_TITLE = re.compile(r"\.title\b|\bbookTitle\b(?!:)")
+LOG_TITLED_CATEGORY = re.compile(r"\s*(?:\.event,\s*)?\.(?:import|feeds)\b")
 LOG_INTERFACE_LANG = re.compile(
     r"\b(InterfaceText\.line|CountWording\.(?!englishSeconds\b|phrase\b)\w+|TimeFormatting\.\w+|"
     r"interface(Formatted|Percent|FileSize|Clock|ClockPart|Words))\b"
@@ -853,12 +858,16 @@ def log_content_policy(app):
                     yield (f"TextMouth/{path}:{line}: log-content-policy: route log writes through "
                            "DiagnosticLog and TextMouthPaths instead of LogWriter.shared.append")
                 level = fn_level or ("event" if args.strip().startswith(".event") else "trace")
+                if level == "trace":
+                    titles = _log_matches(LOG_TITLE, args)
+                else:
+                    titles = [] if LOG_TITLED_CATEGORY.match(args) else _log_matches(LOG_BOOK_TITLE, args)
                 found = (_log_matches(LOG_BOOK_TEXT, args) + _log_matches(LOG_INTERFACE_LANG, args)
-                         + _log_matches(LOG_ABS_PATH, _without_loggable_paths(args))
-                         + (_log_matches(LOG_TITLE, args) if level == "trace" else []))
+                         + _log_matches(LOG_ABS_PATH, _without_loggable_paths(args)) + titles)
                 for hit in found:
                     yield (f"TextMouth/{path}:{line}: log-content-policy: do not log {hit} in {fn_name}; "
-                           "log lengths, DiagnosticLog.loggablePath(_:), English words, or titles in events only")
+                           "log lengths, DiagnosticLog.loggablePath(_:), English words, or in events only a book's "
+                           "diagnosticTitle")
         if LOG_TAGGED.search(code):
             for line_number, line in enumerate(code.split("\n"), 1):
                 for match in LOG_TAGGED.finditer(line):

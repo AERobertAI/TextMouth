@@ -608,7 +608,7 @@ let d = XmlTreeBuilder()
         self.assertEqual(self.run_lint(), [])
 
     def test_log_content_policy_catches_forbidden_values_and_direct_writers(self):
-        """Q07: book text, rules, raw paths, trace titles, localized words, and direct writer calls fail; safe logs pass."""
+        """Q07, FR131: book text, rules, raw paths, titles, localized words, and direct writer calls fail; safe logs pass."""
         sample = "TextMouth/Sample.swift"
         self.write(sample, textwrap.dedent('''\
             func sample() {
@@ -627,6 +627,8 @@ let d = XmlTreeBuilder()
                 timerLog(.event, "START for \\(book.title)")
                 let line = "EPUB_BROKEN: \\(modifiedText)"
                 DiagnosticLog.event(.import, "waited \\(CountWording.seconds(4)) of \\(CountWording.englishSeconds(9))")
+                DiagnosticLog.event(.storage, "AUDIO_EDITOR: \\(bookTitle): not saved")
+                DiagnosticLog.log(.event, .storage, outcome.logLine(title: row.title))
             }
         '''))
         findings = self.run_lint(1)
@@ -639,8 +641,11 @@ let d = XmlTreeBuilder()
                 (9, ".title in voiceOverFocusLog"),
                 (12, ".path in DiagnosticLog.event"),
                 (13, ".pattern in DiagnosticLog.log"),
+                (14, ".title in timerLog"),
                 (15, "modifiedText in a tagged line"),
                 (16, "CountWording.seconds in DiagnosticLog.event"),
+                (17, "bookTitle in DiagnosticLog.event"),
+                (18, ".title in DiagnosticLog.log"),
             ],
         )
         # Direct calls to the underlying log writers fail outside their owning files.
@@ -653,6 +658,8 @@ let d = XmlTreeBuilder()
             DiagnosticLog.trace(.playback, "chunk of \\(speakText.utf16Length) units")
             DiagnosticLog.event(.storage, "moved to \\(DiagnosticLog.loggablePath(book.filePath))")
             DiagnosticLog.event(.import, "IMPORT_FAILED: \\(book.title): \\(CountWording.englishSeconds(9))")
+            DiagnosticLog.log(.event, .feeds, "FEED_ADDED: \\(feed.title)")
+            DiagnosticLog.event(.storage, TranscriptionLog.started(bookTitle: book.diagnosticTitle, language: language))
             // DiagnosticLog.trace(.playback, "\\(speakText)")
         '''))
         self.write("TextMouth/Base/DiagnosticLogFileSink.swift", 'TextMouthPaths.appendLog(to: file, message: "hi")\n')
