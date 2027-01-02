@@ -50,14 +50,19 @@ struct ArchiveCompanions {
         let format = BookFormat.format(forExtension: file.pathExtension.lowercased())
         if format == .audio, let caption = TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent),
            cameIn || Self.holds(caption, in: copy) {
-            inLibrary.insert(folder.appendingPathComponent(caption.name).path)
+            noteInLibrary(folder.appendingPathComponent(caption.name))
         }
         guard cameIn, let other = format == .audio ? OwnAudioConverter.companion(of: file)
             : format == .mobi ? KindlePageFile.companion(of: file) : nil else { return }
-        // The lookup can have found it under other capitals.
-        let name = (try? other.resourceValues(forKeys: [.nameKey]))?.name ?? other.lastPathComponent
-        // A Kindle page file can be in the book's .sdr folder.
-        inLibrary.insert(other.deletingLastPathComponent().appendingPathComponent(name).path)
+        noteInLibrary(other)
+    }
+
+    /// Notes that the library has the companion `found`. A lookup on a disk that doesn't tell capitals apart can have found it
+    /// under other ones, of a Kindle book's .sdr folder too. Where a disk does, each file is found at its own path.
+    private mutating func noteInLibrary(_ found: URL) {
+        let folded = CompanionFiles.caseFolded(found.path)
+        let file = files.first { $0.path == found.path } ?? files.first { CompanionFiles.caseFolded($0.path) == folded }
+        inLibrary.insert((file ?? found).path)
     }
 
     /// The files that are only in the archive. One that a book refused has a notice of its own.
