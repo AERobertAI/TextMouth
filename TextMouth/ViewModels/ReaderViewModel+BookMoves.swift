@@ -157,9 +157,11 @@ extension ReaderViewModel {
         pendingMoveGeneration += 1
         let generation = pendingMoveGeneration
         pendingMovePlays = start.plays
-        let plays = start.plays
         DispatchQueue.main.asyncAfter(deadline: .now() + nextBookDelay) {
             guard self.pendingMoveGeneration == generation else { return }
+            // Read only now: headphones that left since take the play back,
+            // and the book is opened in silence (B508).
+            let plays = self.pendingMovePlays
             self.pendingMovePlays = false
             self.askForBook(bookID, plays: plays, through: route)
         }
