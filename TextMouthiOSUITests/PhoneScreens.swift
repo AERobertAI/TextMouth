@@ -69,11 +69,12 @@ final class PhoneFolderScreens: PhoneScreenWalk {
             try choose("Delete Folder...", of: Self.folder)
             try tap("Move Contents Out")
         }, closing: {
-            self.app.navigationBars.buttons.element(boundBy: 0).tap()
+            // By its name: the first button of all bars is the library's, behind the sheet.
+            self.app.buttons["BackButton"].tap()
             try self.tap("Cancel")
         })
-        // The folder's name alone is the title of its own screen.
-        try read("Folder", showing: Self.folder, partly: false, opening: { try tap("\(Self.folder), 1 book") }, closing: nil)
+        // The folder's name stands in the library's row too, but only its own screen has a way back.
+        try read("Folder", showing: "BackButton", partly: false, opening: { try tap("\(Self.folder), 1 book") }, closing: nil)
     }
 }
 
