@@ -1889,7 +1889,9 @@ extension Book {
     /// Takes the values of the metadata fields the user edited by hand in
     /// `other` (`Book.fieldsEditedByHand`), and records them as edited by
     /// hand here too, as the launch's metadata refresh never replaces such a
-    /// field. Fields the user did not edit keep this book's values.
+    /// field. Fields the user did not edit keep this book's values. Every
+    /// name of an edited credit comes along, and none of this book's file's
+    /// stays beside it: an empty list says so, as after an edit.
     fileprivate mutating func keepHandEditedMetadata(of other: Book) {
         let edited = other.fieldsEditedByHand
         let values = other.editableMetadata
@@ -1898,6 +1900,8 @@ extension Book {
                 field.set(value, in: &self)
             }
         }
+        if edited.contains(.author) { details.authors = other.details.authors ?? details.authors.map { _ in [] } }
+        if edited.contains(.narrator) { details.narrators = other.details.narrators ?? details.narrators.map { _ in [] } }
         markEditedByHand(edited)
     }
 }
