@@ -63,7 +63,7 @@ final class OggLibraryConversionTests: XCTestCase {
     func testABookOfOneOggFileTakesItsM4AFile() async throws {
         try OggTestFixtures.skipUnlessOggDecodes()
         let world = try makeIntegrationWorld("Ogg Library File")
-        let book = try makeOggBook(in: world, title: "Elegy", file: ("Elegy.ogg", OggTestFixtures.vorbis))
+        let book = try world.makeOggBook(title: "Elegy", file: ("Elegy.ogg", OggTestFixtures.vorbis))
         try book.writeSyncPointer(away: [], here: ["Elegy.ogg"])
 
         let outcome = await convertOnce(world, preferences: makeSandboxedPreferences("Ogg Library File"))
@@ -301,25 +301,25 @@ final class OggLibraryConversionTests: XCTestCase {
             tmbDirectoryName: packageName
         ), lasting: 2)
     }
+}
 
+extension IntegrationWorld {
     /// A book of one Ogg file, `file`'s name and fixture, in its package in
     /// the world's library, indexed and listed.
-    private func makeOggBook(in world: IntegrationWorld, title: String, file: (name: String, fixture: String)) throws -> Book {
+    func makeOggBook(title: String, file: (name: String, fixture: String)) throws -> Book {
         let packageName = "\(UUID().uuidString).tmb"
-        let package = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName)
+        let package = TextMouthPaths.tmbPath(folderPath: folder.path, tmbName: packageName)
         let copy = try OggTestFixtures.copy(file.fixture, to: package, as: file.name)
-        return try world.indexAndList(Book(
+        return try indexAndList(Book(
             title: title,
             format: .audio,
             filePath: copy.path,
             md5Hash: UUID().uuidString,
-            folderPath: world.folder.path,
+            folderPath: folder.path,
             tmbDirectoryName: packageName
         ), lasting: 2)
     }
-}
 
-extension IntegrationWorld {
     /// Indexes `book`, an audiobook with files no reader may open, as an
     /// import indexed it before that was looked for, saves its record with
     /// the index, and lists it in the library. The probe is a stand-in that

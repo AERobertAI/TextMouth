@@ -236,8 +236,7 @@ struct AudioConversionJournal: Sendable {
             // when the record advanced, or the record may be the one behind.
             // Both must name the file that will stay in place.
             if saved.metadata.originalFileName == unused.lastPathComponent {
-                LibraryPersistenceService.saveBookInfo(for: book)
-                LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+                book.home.saveRecordNow(book)
             }
             guard try recorded(package, access).metadata.originalFileName == book.bookFileURL.lastPathComponent else {
                 throw CocoaError(.fileWriteUnknown)

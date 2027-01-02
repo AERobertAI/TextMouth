@@ -256,10 +256,9 @@ extension LibraryViewModel {
             rowHash: rowHash
         )
         let updated = library.books[row]
-        save()
-        LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analysis)
-        updated.home.readingTexts().remove(bookID: bookID)
-        AudioEditScratch.remove(for: bookID, home: updated.home)
+        home.save(library, updating: updated, index: analysis)
+        home.readingTexts().remove(bookID: bookID)
+        AudioEditScratch.remove(for: bookID, home: home)
         DiagnosticLog.event(
             .storage,
             "AUDIO_EDITS_SAVED: \(updated.title): \(String(format: "%.3f", saved.render.duration)) seconds"
@@ -271,7 +270,7 @@ extension LibraryViewModel {
         // written now still names the old file, which stays, or has the old
         // places and length of this one: the note stays, so that the next
         // launch, or the editor when it opens the book, finishes the save.
-        if LibraryPersistenceService.saveAndWait(library) {
+        if home.saveAndWait(library) {
             await finishSave(saved.render, of: updated, place: place)
         } else {
             DiagnosticLog.event(.storage, "AUDIO_EDITS_SAVED: \(updated.title): the save stays noted as unfinished until the library can be written")
@@ -402,10 +401,11 @@ extension LibraryViewModel {
             }
         }
         var analyzed = book
-        analyzed.filePath = bookURL.path
         if let sections {
-            analyzed.tmbDirectoryName = sections.stage.name
+            analyzed = sections.stage.staged(book, file: bookFile)
             try sections.retime(render, in: analyzed)
+        } else {
+            analyzed.filePath = bookURL.path
         }
         // A track written under a new name leaves the old file beside it
         // until the book's record names the new one (`finishSave`):
@@ -584,7 +584,8 @@ extension LibraryViewModel {
         let bookID = book.id
         await OffMainWork.run {
             StorageBoundary.shared.perform(.audioEditing) { _ in
-                LibraryPersistenceService.writePendingBookInfoNow(bookID: bookID)
+                // A private book's record is there already (`LibraryHome.saveAndWait(_:)`).
+                if book.belongsToSharedLibrary { LibraryPersistenceService.writePendingBookInfoNow(bookID: bookID) }
                 let package = place.package
                 if let replaced = render.replacedFile {
                     // The record names a book of one file by that file's

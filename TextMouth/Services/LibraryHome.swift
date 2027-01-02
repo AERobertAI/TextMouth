@@ -85,6 +85,26 @@ final class LibraryHome: Sendable, Equatable {
         try writes.sync { try lastSave.withLock { try $0.get() } }
     }
 
+    /// Writes `library` and waits for it: the listener's to its index, a private one to the record of its one book.
+    /// - Returns: Whether the disk holds it now.
+    func saveAndWait(_ library: Library) -> Bool {
+        guard self != .shared else { return LibraryPersistenceService.saveAndWait(library) }
+        save(library)
+        return (try? waitForSaves()) != nil
+    }
+
+    /// Writes the record of `book` after every save of it that waits, and returns once the disk has it or the write has
+    /// failed. Who has to know which reads the record. The content index stays as it is unless `index` takes its place.
+    func saveRecordNow(_ book: Book, index: BookContentIndex? = nil) {
+        guard self != .shared else {
+            LibraryPersistenceService.saveBookInfo(for: book, contentIndex: index)
+            LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+            return
+        }
+        save(Library(books: [book], home: self), updating: book, index: index)
+        writes.sync {}
+    }
+
     /// Reject the call before it can displace a pending save. Log no titles or paths.
     static func acceptsSharedWrite(_ allowed: Bool, from caller: StaticString = #function) -> Bool {
         guard !allowed else { return true }

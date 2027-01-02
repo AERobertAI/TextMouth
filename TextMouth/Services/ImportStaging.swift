@@ -170,6 +170,16 @@ final class ImportStaging {
 
     // MARK: - Finishing
 
+    /// `book`, a book whose package is copied here to be changed, as it is in
+    /// the copy, with its file `file`, a path inside the package. The reverse
+    /// of `published(_:)`.
+    func staged(_ book: Book, file: String) -> Book {
+        var staged = book.inHome(home)
+        staged.tmbDirectoryName = name
+        staged.filePath = directory.appendingPathComponent(file).path
+        return staged
+    }
+
     /// `book`, described as it is inside this staged package, as it will be
     /// once published: named after the destination, with a file path inside
     /// the staged package moved to the same place inside the destination,

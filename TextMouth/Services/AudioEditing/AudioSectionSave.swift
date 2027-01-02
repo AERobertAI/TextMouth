@@ -61,16 +61,14 @@ final class AudioSectionSave {
         guard SavedFile.canSwapItems(at: request.package) else { throw POSIXError(.ENOTSUP) }
         before = try Self.snapshot(request.package)
         guard !AudioEditSetAside.isArriving(request.package) else { throw AudioEditError.fileChanged }
-        let staging = try ImportStaging.makeEmpty(publishingTo: request.package)
+        let staging = try ImportStaging.makeEmpty(publishingTo: request.package, in: book.home)
         do {
             try DatalessFiles.withoutDownloading { try staging.copyContents(of: request.package) }
             try request.checkCancellation()
             // Inspect the copy itself before following any of its paths.
             // A link or a lost file during the copy also stops the save.
             guard try Self.snapshot(staging.directory).keys == before.keys else { throw AudioEditError.fileChanged }
-            var copy = book
-            copy.tmbDirectoryName = staging.name
-            copy.filePath = staging.directory.appendingPathComponent(request.bookFile).path
+            let copy = staging.staged(book, file: request.bookFile)
             if let expected = request.expectedManifest {
                 guard let location = AudioManifestLocation.find(in: copy.bookFileURL),
                       let data = try? Data(contentsOf: location.url), FingerprintHasher.md5.digestOfData(data) == expected
@@ -183,7 +181,9 @@ final class AudioSectionSave {
     /// Keep both directory locks through the exchange. Refuse a race
     /// with sync, a reader or a new take without discarding either writer's work.
     func publish(_ book: Book, index: BookContentIndex, request: AudioEditBookRender.Request, exchange: Exchange) throws {
-        try stage.published(book).saveBookInfoThrowing(contentIndex: index, inPackageAt: stage.directory)
+        // A private home's record is written only into its own package, which the stage is for `book` (FR131).
+        try (book.belongsToSharedLibrary ? stage.published(book) : book)
+            .saveBookInfoThrowing(contentIndex: index, inPackageAt: stage.directory)
         // Let an open Edit Manifest session recognize our write only
         // after the entire package is in place.
         let sessions = BookManifestEditSessions.shared

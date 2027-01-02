@@ -674,7 +674,7 @@ final class TemporaryLibraryTests: XCTestCase {
         let analyzed = try XCTUnwrap(Writer.saveContentAnalysis(
             for: book, index: index, cacheFormatVersion: "1", textEncoding: encoding
         ))
-        for found in [analyzed, try stored(book)] {
+        for found in [analyzed, try book.asStored()] {
             XCTAssertEqual(found.readingPosition?.characterOffset, 9)
             XCTAssertEqual(found.bookmarks.map(\.label), ["Return"])
             XCTAssertEqual(found.textCacheFingerprint, read)
@@ -691,7 +691,7 @@ final class TemporaryLibraryTests: XCTestCase {
         let moves = MovedPlaces(bookID: book.id, original: original, moved: moved, snapshot: nil)
         XCTAssertEqual(try Writer.saveMovedPlaces(moves, for: book)?.readingPosition?.characterOffset, 7)
         XCTAssertNotNil(try Writer.saveCacheSpelling(print(of: "short"), of: book, replacing: read))
-        let last = try stored(book)
+        let last = try book.asStored()
         XCTAssertEqual(last.readingPosition?.characterOffset, 7)
         XCTAssertEqual(last.textCacheFingerprint?.cache, print(of: "short"))
         XCTAssertEqual(last.textEncodingRecord, encoding)
@@ -712,14 +712,6 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertThrowsError(try Writer.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
         XCTAssertEqual(try snapshot(), before)
-    }
-
-    /// The row that the record of `book` holds.
-    private func stored(_ book: Book) throws -> Book {
-        Book(
-            record: try BookInfo.load(from: book.tmbDirectory), filePath: book.filePath, folderPath: book.folderPath,
-            tmbDirectoryName: book.tmbDirectoryName, home: book.home
-        )
     }
 
     /// Check ownership before a checkpoint hands only a book ID to the writer.

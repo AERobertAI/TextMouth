@@ -949,11 +949,10 @@ extension LibraryViewModel {
         library.books[row].applyContentAnalysis(analyzed.index, cacheFormatVersion: nil)
         haveSharingBooksFollow(book, toFile: analyzed.named.converted.path, index: analyzed.index)
         let updated = library.books[row]
-        LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analyzed.index)
         // The two writes can fail independently. If either still names
         // the source, keep both files for the journal to settle at launch.
-        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
-        let isSaved = LibraryPersistenceService.saveAndWait(library)
+        home.saveRecordNow(updated, index: analyzed.index)
+        let isSaved = home.saveAndWait(library)
         let (text, recordedName) = await OffMainWork.run {
             let text = Self.haveKeptDataFollow([analyzed.named], of: updated, in: folder)?.text
             return (text, StoredBookRecord.sourceName(in: updated.tmbDirectory))

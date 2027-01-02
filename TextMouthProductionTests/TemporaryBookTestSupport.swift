@@ -34,6 +34,16 @@ struct ItemOnDisk: Equatable {
     }
 }
 
+extension Book {
+    /// The row that this book's record on the disk makes.
+    func asStored() throws -> Book {
+        Book(
+            record: try BookInfo.load(from: tmbDirectory), filePath: filePath, folderPath: folderPath,
+            tmbDirectoryName: tmbDirectoryName, home: home
+        )
+    }
+}
+
 /// What the tests of temporary books share (FR131): a folder for the items they open, a library folder for the imports that
 /// a temporary book is compared with, and a look at every place where an import could leave something. The listener's index
 /// is put back after each test.
@@ -100,6 +110,11 @@ class TemporaryBookTestCase: XCTestCase {
     func package(_ name: String, changing change: (Book) throws -> Void = { _ in }) throws -> URL {
         let book = try FileImportService.importFile(from: note("Texts for Packages/\(name).txt"), toFolder: shelf)
         try change(book)
+        return try takeOut(book, as: name)
+    }
+
+    /// Takes the package of `book`, one of a library, out among the sources, as `name`.
+    func takeOut(_ book: Book, as name: String) throws -> URL {
         let package = sources.appendingPathComponent("\(name).tmb", isDirectory: true)
         try FileManager.default.moveItem(at: book.tmbDirectory, to: package)
         return package

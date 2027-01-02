@@ -114,10 +114,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertFalse(try MarkdownCacheService.loadFromCache(for: row).chapters.isEmpty)
         let index = try String(contentsOf: TextMouthPaths.libraryIndexFile, encoding: .utf8)
         XCTAssertTrue(index.contains(id.uuidString), "the row was not on the disk before the private copy could go")
-        XCTAssertEqual(notes(of: Book(
-            record: try BookInfo.load(from: row.tmbDirectory), filePath: row.filePath, folderPath: row.folderPath,
-            tmbDirectoryName: row.tmbDirectoryName, home: .shared
-        )), ["the second ferry"])
+        XCTAssertEqual(notes(of: try row.asStored()), ["the second ferry"])
 
         XCTAssertEqual(told, [id])
         XCTAssertTrue(reader.libraryViewModel === library)
@@ -731,11 +728,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
                 XCTAssertEqual(row.readingPosition?.characterOffset, expectedPlace, "round \(round): \(log)")
                 // The record on the disk says the same, whoever has the book.
                 LibraryPersistenceService.flushPendingSave()
-                let record = Book(
-                    record: try BookInfo.load(from: row.tmbDirectory), filePath: row.filePath, folderPath: row.folderPath,
-                    tmbDirectoryName: row.tmbDirectoryName, home: row.home
-                )
-                XCTAssertEqual(notes(of: record), expectedNotes, "round \(round): \(log)")
+                XCTAssertEqual(notes(of: try row.asStored()), expectedNotes, "round \(round): \(log)")
             }
 
             if sessions.holds(id) {

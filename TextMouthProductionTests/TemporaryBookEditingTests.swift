@@ -6,19 +6,56 @@ import XCTest
 /// The commands that change a book's own files, for a temporary book (FR131): each works on the book in the library that has
 /// it, and saves into that book's package and record, with the listener's books beside it.
 final class TemporaryBookEditingTests: TemporaryBookTestCase {
+    /// A temporary book that a test has opened.
+    @MainActor
+    private struct Opened {
+        /// The registry that knows it, and nothing else.
+        let sessions: TemporaryBookSessions
+        let id: UUID
+        /// The book's own library.
+        let library: LibraryViewModel
+
+        /// The book as its library has it now.
+        func book() throws -> Book { try XCTUnwrap(library.bookByID(id)) }
+    }
+
+    /// Opens `url` as a temporary book that no reader has open. It goes when the test ends.
+    @MainActor
+    private func open(_ url: URL) throws -> Opened {
+        let sessions = TemporaryBookSessions()
+        addTeardownBlock { @MainActor in sessions.endAll() }
+        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: url)))
+        return Opened(sessions: sessions, id: id, library: try XCTUnwrap(sessions.library(ofBook: id)))
+    }
+
+    /// Runs `work` on a temporary book and checks that it changed nothing of the listener's: each item in the library's folder
+    /// and the index are as they were, and the library's writer was handed nothing private.
+    @MainActor
+    private func leavingTheLibraryAlone(_ work: () async throws -> Void) async throws {
+        LibraryPersistenceService.flushPendingSave()
+        let places = [TextMouthPaths.libraryDir, TextMouthPaths.libraryIndexFile].filter(isThere)
+        let before = try places.map(ItemOnDisk.all(in:))
+        let refusals = { self.debugLogLines(containing: "Refused private data").count }
+        let refusalsBefore = refusals()
+        try await work()
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(try places.map(ItemOnDisk.all(in:)), before)
+        XCTAssertEqual(refusals(), refusalsBefore)
+    }
+
+    // MARK: - Edit Manifest
+
     /// Edit Manifest takes each book's edits into the library that has the book. The reader of a temporary audiobook reports
     /// what it found to the same editor; the session of the listener's own book goes on all the same.
     @MainActor
     func testEachManifestIsTakenIntoItsOwnLibrary() async throws {
         let world = try makeIntegrationWorld("TemporaryManifest")
         let real = try world.makeSilentAudioBook(title: "Harbour Pilots", trackDurations: [0.2, 0.2])
-        let sessions = TemporaryBookSessions()
-        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: tracks())))
-        let own = try XCTUnwrap(sessions.library(ofBook: id))
-        let book = try XCTUnwrap(own.bookByID(id))
+        let opened = try open(tracks())
+        let (id, own, book) = (opened.id, opened.library, try opened.book())
         let editor = EditorRecorder()
             .manifestEditor(of: BookManifestEditSessions(), preferences: makeSandboxedPreferences("Temporary Manifest"))
-        editor.files.temporaryBooks = sessions
+        editor.files.temporaryBooks = opened.sessions
         defer { editor.endAll() }
         let announcements = AnnouncementCapture()
         defer { announcements.stop() }
@@ -30,7 +67,7 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         let isTaken = await eventually { own.bookByID(id)?.title == "Three Nights" }
         XCTAssertTrue(isTaken)
         try own.library.home.waitForSaves()
-        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.title, "Three Nights")
+        XCTAssertEqual(try book.asStored().title, "Three Nights")
 
         try writeManifest(#"{"title": "Night Pilots", "tracks": ["02.wav", "01.wav"]}"#, of: real)
         editor.appBecameActive()
@@ -46,5 +83,89 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         let place = AudioManifestLocation.find(in: book.bookFileURL) ?? .forNewManifest(in: book.bookFileURL)
         try Data(text.utf8).write(to: place.url, options: .atomic)
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(1)], ofItemAtPath: place.url.path)
+    }
+
+    // MARK: - The audio editor
+
+    /// A cut goes into the temporary book's own file, and its record knows the new length and checksum at once, so that the
+    /// save isn't left unfinished. Undo brings every frame back.
+    @MainActor
+    func testAnAudioEditIsSavedInTheBooksOwnPackage() async throws {
+        let opened = try open(track("Evening Bells.wav", seconds: 2))
+        try await leavingTheLibraryAlone {
+            let session = try await AudioEditSession.open(bookID: opened.id, in: opened.library)
+            defer { session.close() }
+            for (isUndone, seconds) in [(false, 1.5), (true, 2)] {
+                if isUndone {
+                    try await session.undo()
+                } else {
+                    try await session.perform(.cut(AudioTimeRange(start: 0.5, end: 1)))
+                }
+                let saved = try await session.save()
+                XCTAssertEqual(saved.duration, seconds, accuracy: 0.001)
+                try checkSavedAudio(of: opened.book(), lasts: seconds)
+                XCTAssertNil(session.list.unfinishedSave)
+            }
+        }
+    }
+
+    /// A book of sections, such as a DAISY book, is saved by exchanging its whole package for an edited copy. The copy is
+    /// made in the book's own folder and is gone afterwards, and the sections follow the sound. The package that was opened
+    /// stays as it is.
+    @MainActor
+    func testABookOfSectionsIsExchangedInItsOwnFolder() async throws {
+        let world = try makeIntegrationWorld("TemporarySections")
+        let stops = (0..<3).map {
+            AudioSegment(title: "Stop \($0 + 1)", file: "a.wav", startTime: Double($0), endTime: Double($0 + 1))
+        }
+        let source = try takeOut(world.makeSegmentedAudioBook(title: "Ferry Stops", files: ["a.wav": 3], sections: stops), as: "Ferry Stops")
+        let files = try ItemOnDisk.all(in: source)
+        let opened = try open(source)
+        try await leavingTheLibraryAlone {
+            let session = try await AudioEditSession.open(bookID: opened.id, audioFile: "audio/a.wav", in: opened.library)
+            defer { session.close() }
+            try await session.perform(.cut(AudioTimeRange(start: 0.25, end: 0.75)))
+            let saved = try await session.save()
+            XCTAssertEqual(saved.duration, 2.5, accuracy: 0.001)
+        }
+        let book = try opened.book()
+        XCTAssertEqual(try book.asStored().md5Hash, book.md5Hash)
+        XCTAssertEqual(try XCTUnwrap(book.asStored().audioDuration), 2.5, accuracy: 0.01)
+        let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments)
+        XCTAssertEqual(sections.compactMap { $0.clips.first?.startTime }, [0, 0.5, 1.5])
+        let beside = try FileManager.default.contentsOfDirectory(atPath: directory(of: book).path)
+        XCTAssertEqual(beside.filter { $0.hasSuffix(".tmb") }, [book.tmbDirectory.lastPathComponent])
+        XCTAssertEqual(try ItemOnDisk.all(in: source), files)
+    }
+
+    /// Checks that the file of `book`, its row and its record on the disk agree, and that the audio `lasts` so many seconds.
+    private func checkSavedAudio(of book: Book, lasts seconds: Double) throws {
+        let stored = try book.asStored()
+        XCTAssertEqual(book.md5Hash, try FileImportService.md5Hash(of: book.bookFileURL))
+        XCTAssertEqual(stored.md5Hash, book.md5Hash)
+        XCTAssertEqual(stored.filePath, book.filePath)
+        XCTAssertEqual(try XCTUnwrap(stored.audioDuration), seconds, accuracy: 0.01)
+    }
+
+    // MARK: - Audio that has to be converted
+
+    /// A package that an older TextMouth made can hold audio that is converted before it plays. In a temporary book the
+    /// converted file takes the old one's place as in a book of the library: in the row, the record and the private package.
+    @MainActor
+    func testOldAudioIsConvertedInTheBooksOwnPackage() async throws {
+        try OggTestFixtures.skipUnlessOggDecodes()
+        let world = try makeIntegrationWorld("TemporaryConversion")
+        let source = try takeOut(world.makeOggBook(title: "Elegy", file: ("Elegy.ogg", OggTestFixtures.vorbis)), as: "Elegy")
+        let opened = try open(source)
+        try await leavingTheLibraryAlone {
+            let result = await opened.library.convertOggBookAudio(ofBook: opened.id)
+            XCTAssertTrue(result.isConverted, "\(result)")
+        }
+        let book = try opened.book()
+        XCTAssertEqual(book.bookFileURL.lastPathComponent, "Elegy.m4a")
+        XCTAssertEqual(StoredBookRecord.sourceName(in: book.tmbDirectory), "Elegy.m4a")
+        XCTAssertEqual(OggTestFixtures.names(in: book.tmbDirectory).filter { $0.contains("Elegy") }, ["Elegy.m4a"])
+        let notes = book.home.localFolder(MachineLocalPaths.conversionJournals)
+        XCTAssertEqual(OggTestFixtures.names(in: notes), [], "the note of an unfinished conversion stayed")
     }
 }
