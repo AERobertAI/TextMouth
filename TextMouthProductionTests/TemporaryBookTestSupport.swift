@@ -114,20 +114,28 @@ class TemporaryBookTestCase: XCTestCase {
 
     // MARK: What is left
 
-    /// The path of everything in the folders where an import builds, unpacks or publishes, each beginning with its folder's name.
+    /// The path of everything in the folders where an import builds, unpacks or publishes, each beginning with its folder's
+    /// name. A file that only keeps the name of a home that has gone is no trace.
     func traces() -> Set<String> {
         let folders = [
             MachineLocalPaths.temporaryBooks, MachineLocalPaths.importStaging, MachineLocalPaths.archiveExtraction,
             ImportScratchSpace.inLibraryArchiveExtraction, TextMouthPaths.libraryDir,
         ]
         return Set(folders.flatMap { folder in
-            ((try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? []).map { "\(folder.lastPathComponent)/\($0)" }
+            ((try? FileManager.default.subpathsOfDirectory(atPath: folder.path)) ?? [])
+                .filter { !onlyKeepsAName(folder.appendingPathComponent($0)) }
+                .map { "\(folder.lastPathComponent)/\($0)" }
         })
     }
 
     /// The private folder of `book`.
     func directory(of book: Book) throws -> URL { try XCTUnwrap(book.home.directory) }
 
-    /// Whether anything is at `url`, a link that leads nowhere included.
-    func isThere(_ url: URL) -> Bool { (try? ItemOnDisk(at: url.path)) != nil }
+    /// Whether anything is at `url`, a link that leads nowhere included, but not the file that keeps a gone home's name.
+    func isThere(_ url: URL) -> Bool { (try? ItemOnDisk(at: url.path)) != nil && !onlyKeepsAName(url) }
+
+    /// Whether the item at `url` is the empty file that keeps the name of a home that has gone (`LibraryHome.remove()`).
+    func onlyKeepsAName(_ url: URL) -> Bool {
+        url.deletingLastPathComponent().path == MachineLocalPaths.temporaryBooks.path && (try? Data(contentsOf: url))?.isEmpty == true
+    }
 }

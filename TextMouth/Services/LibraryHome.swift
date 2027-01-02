@@ -111,7 +111,7 @@ final class LibraryHome: Sendable, Equatable {
         try files.createDirectory(at: parent, withIntermediateDirectories: true, attributes: mode)
         // One that was there keeps the mode it has, and would refuse every book from now on.
         try files.setAttributes(mode, ofItemAtPath: parent.path)
-        // A cache written late, once its book has gone, makes the book's folder again, without the folder's own exclusion.
+        // Out of backups as a whole, so that nothing in it depends on an exclusion of its own.
         try FolderContents.excludeFromBackup(parent)
         try checkOwner(of: parent)
         let directory = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -164,16 +164,21 @@ final class LibraryHome: Sendable, Equatable {
     /// folder there: a link or another folder that has the name by now stays as it is, and so does all that a link inside leads
     /// to. The folder is renamed first. So nothing can slip into its place between the look and the removal, and what a stop
     /// leaves can't pass for a book. The listener's own home never goes.
+    ///
+    /// An empty file keeps the folder's name until the next start (`removeLeftovers(madeBefore:keeping:)`). Whatever still
+    /// works on the book, a cache that is written late or a job that hears of the end too late, makes the folders it needs,
+    /// and would make this one again with the book's words in it. Under a file nothing can be made. Should one be made in the
+    /// instant before the file, it has no mark of a changed book, and the next start clears it.
     /// - Returns: Whether this call took it away.
     @discardableResult
     func remove() -> Bool {
         guard let directory, let identity else { return false }
         writes.sync {}
-        return Self.remove(directory, known: identity)
+        return Self.remove(directory, known: identity, keepingName: true)
     }
 
     /// Takes `directory` off the disk while it is still the item that `identity` names, by the steps that `remove()` describes.
-    private static func remove(_ directory: URL, known identity: FileIdentity) -> Bool {
+    private static func remove(_ directory: URL, known identity: FileIdentity, keepingName: Bool) -> Bool {
         let leaving = directory.deletingLastPathComponent()
             .appendingPathComponent(Self.removalPrefix + UUID().uuidString, isDirectory: true)
         guard FileIdentity(itemAt: directory) == identity,
@@ -182,6 +187,9 @@ final class LibraryHome: Sendable, Equatable {
             // Another took the name between the look and the rename, and gets it back.
             _ = SavedFile.renameWithoutReplacing(leaving.path, directory.path)
             return false
+        }
+        if keepingName {
+            try? Data().write(to: URL(fileURLWithPath: directory.path, isDirectory: false), options: .withoutOverwriting)
         }
         // A failure would be logged with the name of a file, which can be the book's title.
         return DiagnosticLog.$protectedBookID.withValue(UUID()) { ImportStaging.removeStagedPackage(at: leaving) }
@@ -192,7 +200,8 @@ final class LibraryHome: Sendable, Equatable {
     /// as the book of an import that was cut off or a book that nobody changed.
     ///
     /// Only real folders directly in `MachineLocalPaths.temporaryBooks` that were made before `launch` go: a link stays,
-    /// with what it leads to, and so does the folder of an import that this run has begun. Call it as the app starts.
+    /// with what it leads to, and so does the folder of an import that this run has begun. The empty files that kept the
+    /// names of homes go with them (`remove()`). Call it as the app starts.
     /// - Returns: How many folders went.
     @discardableResult
     static func removeLeftovers(madeBefore launch: Date, keeping keeps: (URL) -> Bool) -> Int {
@@ -203,11 +212,16 @@ final class LibraryHome: Sendable, Equatable {
             let directory = parent.appendingPathComponent(name, isDirectory: true)
             // Read without following a link, so a link is no folder here.
             guard let attributes = try? files.attributesOfItem(atPath: directory.path),
-                  attributes[.type] as? FileAttributeType == .typeDirectory,
-                  let made = attributes[.creationDate] as? Date, made < launch,
-                  name.hasPrefix(removalPrefix) || !keeps(directory),
-                  let identity = FileIdentity(itemAt: directory) else { continue }
-            if remove(directory, known: identity) { removed += 1 }
+                  let made = attributes[.creationDate] as? Date, made < launch else { continue }
+            switch attributes[.type] as? FileAttributeType {
+            case .typeRegular? where attributes[.size] as? Int == 0 && UUID(uuidString: name) != nil:
+                try? files.removeItem(at: directory)
+            case .typeDirectory? where name.hasPrefix(removalPrefix) || !keeps(directory):
+                if let identity = FileIdentity(itemAt: directory), remove(directory, known: identity, keepingName: false) {
+                    removed += 1
+                }
+            default: continue
+            }
         }
         return removed
     }

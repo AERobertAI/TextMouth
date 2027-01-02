@@ -248,8 +248,8 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
     }
 
     /// What a start finds among the temporary books, in random mixtures: a changed book stays, an unchanged or half
-    /// imported one and a folder on its way out go, and so does nothing else: not a link, what it leads to, a loose
-    /// file, or a folder that this run made. Compared with a small model of what should be left.
+    /// imported one, a folder on its way out and the empty file that kept a name go, and so does nothing else: not a link,
+    /// what it leads to, a loose file, or a folder that this run made. Compared with a small model of what should be left.
     func testAStartClearsOnlyWhatNobodyWouldMiss() throws {
         let parent = MachineLocalPaths.temporaryBooks
         let files = FileManager.default
@@ -259,7 +259,7 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
         try Data("kept".utf8).write(to: outside.appendingPathComponent("Kept.txt"))
         let before = try ItemOnDisk.all(in: sources)
         var random = SystemRandomNumberGenerator()
-        enum Kind: CaseIterable { case changed, unchanged, halfImported, leaving, link, file, thisRun }
+        enum Kind: CaseIterable { case changed, unchanged, halfImported, leaving, link, file, keptName, thisRun }
 
         for round in 0..<12 {
             var made: [URL] = []
@@ -277,6 +277,8 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
                     try files.createSymbolicLink(at: item, withDestinationURL: outside)
                 case .file:
                     try Data("loose".utf8).write(to: item)
+                case .keptName:
+                    try Data().write(to: item)
                 default:
                     try files.createDirectory(at: item, withIntermediateDirectories: false)
                     if kind != .halfImported {

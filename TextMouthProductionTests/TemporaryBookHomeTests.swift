@@ -82,6 +82,34 @@ final class TemporaryBookHomeTests: TemporaryBookTestCase {
         XCTAssertFalse(home.remove(), "it goes once")
     }
 
+    /// What still works on a book when its home goes makes the folders that it needs. None of it makes the home again: an
+    /// empty file has its name until the next start, which clears it. A file with words in it isn't one of these.
+    func testNothingMakesAGoneHomeAgain() throws {
+        let files = FileManager.default
+        let home = try LibraryHome.temporary()
+        let directory = try XCTUnwrap(home.directory), package = try XCTUnwrap(home.package)
+        let texts = home.readingTexts().url(for: UUID()).deletingLastPathComponent()
+        XCTAssertTrue(home.remove())
+        for folder in [texts, directory.appendingPathComponent("Late/One"), package, directory] {
+            XCTAssertThrowsError(try files.createDirectory(at: folder, withIntermediateDirectories: true), folder.lastPathComponent)
+        }
+        XCTAssertThrowsError(try ImportStaging.makeEmpty(publishingTo: package, in: home))
+        XCTAssertThrowsError(try AudioEditScratch.folder(for: UUID(), home: home))
+        XCTAssertFalse(isThere(directory))
+        XCTAssertTrue(onlyKeepsAName(directory))
+
+        let other = MachineLocalPaths.temporaryBooks.appendingPathComponent(UUID().uuidString)
+        try Data("words".utf8).write(to: other)
+        addTeardownBlock { try? FileManager.default.removeItem(at: other) }
+        // This run's own start can't take the name from a home that goes later.
+        LibraryHome.removeLeftovers(madeBefore: .distantPast) { _ in true }
+        XCTAssertTrue(onlyKeepsAName(directory))
+        LibraryHome.removeLeftovers(madeBefore: .distantFuture) { _ in true }
+        XCTAssertFalse(onlyKeepsAName(directory))
+        XCTAssertFalse(files.fileExists(atPath: directory.path))
+        XCTAssertEqual(try Data(contentsOf: other), Data("words".utf8))
+    }
+
     /// Neither the listener's own home nor the view that an import has of a private one can be removed.
     func testNoOtherHomeCanBeRemoved() throws {
         let book = try FileImportService.importFile(from: note(), toFolder: shelf)
