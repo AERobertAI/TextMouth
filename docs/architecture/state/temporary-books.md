@@ -115,6 +115,9 @@ A reader of such a book credits no listening, counts no finished book and is nev
   `BookTextEditSessions.canEditText`, `LibraryAudioCommand.isTranscribable` and `LibraryViewModel.canDescribePictures` say no until each has a way through that home.
 - **A locked book** is never remembered in the Keychain, and it leaves the password typed for the library's book of the same file where it waits (`ReaderViewModel.openWithRememberedPassword`).
 
+## Tests of an open temporary book
+<!-- id: temporary-book-session-tests; keys: FR131, TemporaryBookSessionTests, TemporaryBookChangeTests, TemporaryBookSaveTests, random lives, model; src: TextMouthProductionTests/TemporaryBookSessionTests.swift, TextMouthProductionTests/TemporaryBookChangeTests.swift, TextMouthProductionTests/TemporaryBookSaveTests.swift, TextMouthProductionTests/TemporaryBookPhoneTests.swift, TextMouthProductionTests/TemporaryBookWindowGuardTests.swift -->
+
 `TemporaryBookSessionTests` covers the registry, the reader's statistics, passwords and the gates, and `TemporaryBookPhoneTests` the iPhone's session.
 `TemporaryBookChangeTests` covers changes, a quit's answers, leftovers, coming back, and random lives against a model, on the iPhone too.
 `TemporaryBookSaveTests` saves with failures at random steps against a model, and `TemporaryBookWindowGuardTests` tries the Mac's guard without a question on screen.
