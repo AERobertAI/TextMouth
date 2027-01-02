@@ -328,6 +328,69 @@ class TerminalDeleteProbeTests(unittest.TestCase):
         self.assertIn("error: no", out.getvalue())
 
 
+class AppIntentsProbeTests(unittest.TestCase):
+    """Scripts/agents/probes/app-intents/run.py builds the iPhone app signed to run locally, runs one test of the actions,
+    and says whether the system still refused (FR128)."""
+
+    LISTING = json.dumps({"devices": {"iOS-27-2": [
+        {"name": "iPad Air", "isAvailable": True}, {"name": "iPhone 16", "isAvailable": True},
+        {"name": "iPhone 17", "isAvailable": True}, {"name": "iPhone 18 Pro Max", "isAvailable": False},
+    ]}}).encode()
+
+    def setUp(self):
+        self.probe = load_module("app_intents_probe", ROOT / "Scripts/agents/probes/app-intents/run.py")
+
+    def run_probe(self, status, said, listing=LISTING):
+        """Runs the probe on a runner whose xcodebuild ends with `status` and says `said`. Returns its status, its output,
+        and the commands it ran."""
+        ran = []
+
+        def fake(command, **options):
+            ran.append(command)
+            if command[:2] == ["xcrun", "simctl"]:
+                return subprocess.CompletedProcess(command, 0, stdout=listing)
+            return subprocess.CompletedProcess(command, status, stdout=said.encode())
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                result = self.probe.run(folder, 60, environment=RUNNER_ENV, run_command=fake)
+        return result, out.getvalue(), ran
+
+    def test_refuses_off_a_runner(self):
+        with tempfile.TemporaryDirectory() as folder:
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                status = self.probe.run(folder, 30, environment={}, run_command=lambda *a, **k: self.fail("should not run"))
+        self.assertEqual(status, 1)
+        self.assertIn("GitHub", err.getvalue())
+
+    def test_the_build_is_signed_to_run_locally_in_an_iphone_17(self):
+        status, output, ran = self.run_probe(0, "** TEST SUCCEEDED **\n")
+        command = ran[-1]
+        self.assertEqual((status, runner_program.parse_checks(output)), (0, (1, 0)))
+        self.assertIn("platform=iOS Simulator,name=iPhone 17", command)
+        self.assertIn("CODE_SIGN_IDENTITY=-", command)
+        self.assertIn("CODE_SIGN_STYLE=Manual", command)
+        self.assertNotIn("CODE_SIGNING_ALLOWED=NO", command)
+        self.assertIn("-only-testing:TextMouthiOSUITests/AppActionsUITests/testWhereAmIAnswersForTheOpenBook", command)
+        self.assertIn("signing to run locally is enough", output)
+
+    def test_the_systems_refusal_is_told_from_another_failure(self):
+        refused = 'error: caught error: "Unable to run internal tests on a Customer build"\n** TEST FAILED **\n'
+        status, output, _ = self.run_probe(65, refused)
+        self.assertEqual((status, runner_program.parse_checks(output)), (1, (1, 1)))
+        self.assertIn("signing to run locally is not enough", output)
+        status, output, _ = self.run_probe(65, "error: no such module\n")
+        self.assertEqual((status, runner_program.parse_checks(output)), (1, (1, 1)))
+        self.assertIn("ANSWER: none.", output)
+
+    def test_without_an_iphone_simulator_it_fails_and_says_so(self):
+        status, output, ran = self.run_probe(0, "", listing=json.dumps({"devices": {}}).encode())
+        self.assertEqual((status, runner_program.parse_checks(output), len(ran)), (1, (1, 1), 1))
+        self.assertIn("No iPhone simulator", output)
+
+
 class AppSizesProbeTests(unittest.TestCase):
     """Scripts/agents/probes/app-sizes/run.py runs its steps and reports Checks: 2, failed: F."""
 
