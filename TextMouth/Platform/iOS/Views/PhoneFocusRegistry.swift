@@ -2,10 +2,11 @@ import UIKit
 
 /// The views of the reader's controls, by kind, so that VoiceOver can be sent to one (a layout change wants the view)
 /// and a landing can be told for what it is. Each control registers its view in its `makeUIView`. Views are held
-/// weakly: a screen that goes takes its views.
+/// weakly: a screen that goes takes its views, and the one still there has its own again.
 @MainActor
 final class PhoneFocusRegistry {
-    /// The app's one registry: the reader's screen is shown once at a time.
+    /// The app's one registry: the reader's screen is shown once at a time, but for the moment in which one closes as
+    /// the next opens.
     static let shared = PhoneFocusRegistry()
 
     private init() {}
@@ -32,16 +33,19 @@ final class PhoneFocusRegistry {
         init(_ view: UIView) { self.view = view }
     }
 
-    /// Each control's view.
-    private var views: [PhoneControlKind: WeakView] = [:]
+    /// Each control's views, the newest last. More than one is there while a screen closes, or while the plain text
+    /// stands in for a page.
+    private var views: [PhoneControlKind: [WeakView]] = [:]
 
-    /// Keeps `view` as the view of the control `kind`, in place of any before.
+    /// Keeps `view` as the view of the control `kind`, before any other for as long as it is on a screen.
     func register(_ view: UIView, as kind: PhoneControlKind) {
-        views[kind] = WeakView(view)
+        let others = (views[kind] ?? []).filter { $0.view != nil && $0.view !== view }
+        views[kind] = others + [WeakView(view)]
     }
 
-    /// The view of the control `kind`, while it exists.
+    /// The view of the control `kind`: the newest on a screen. A screen that closes can make one more as it goes, which
+    /// would otherwise keep the next screen's out for good (B389).
     func view(for kind: PhoneControlKind) -> UIView? {
-        views[kind]?.view
+        views[kind]?.last { $0.view?.window != nil }?.view
     }
 }
