@@ -91,8 +91,13 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         XCTAssertTrue(bookContent === plainText(in: window))
 
         landVoiceOver()
-        let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver)
-        XCTAssertTrue(eventually { formatted.focusIsInView() }, "VoiceOver counts as elsewhere, on \(String(describing: focused))")
+        let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver), front = window.frontController
+        XCTAssertTrue(eventually { formatted.focusIsInView() }, """
+        VoiceOver counts as elsewhere: on \(String(describing: focused)), runs \(VoiceOverLanding.voiceOverRuns()), \
+        the page in a window \(page.window === window), covered \(PhoneFormattedFocusWatcher.isCovered(page)), \
+        in front \(String(describing: front)), presented \(String(describing: window.rootViewController?.presentedViewController)), \
+        the same text \(text() === formatted)
+        """)
         hold.finish()
         XCTAssertTrue(eventually(within: Self.patience) { formatted.isReady })
         letTheMainQueueRun(for: 0.5)
