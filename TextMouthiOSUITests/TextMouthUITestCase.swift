@@ -1372,6 +1372,11 @@ class TextMouthUITestCase: XCTestCase {
         static func navigationTitle(_ title: String) -> Accepted {
             Accepted(type: .textClipped, label: title, why: "the navigation bar's title, read whole by VoiceOver and braille")
         }
+
+        /// The line below it, with the book's title (Q91), which iOS draws and truncates alike.
+        static func navigationSubtitle(_ title: String) -> Accepted {
+            Accepted(type: .textClipped, label: title, why: "the navigation bar's subtitle, read whole by VoiceOver and braille")
+        }
     }
 
     /// The kinds of finding iOS audits (XCUIAccessibilityAuditTypes.h of the

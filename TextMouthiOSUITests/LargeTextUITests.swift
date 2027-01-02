@@ -326,7 +326,7 @@ final class LargeTextUITests: TextMouthUITestCase {
         }
         try audit(
             large, screen: "Search in Book sheet at the largest text", types: .textClipped,
-            accepting: [.navigationTitle("Search in Book"), .barItem("Back to Book"), .scrolledPastTheEdge]
+            accepting: [.navigationTitle("Search in Book"), .navigationSubtitle(Self.bookTitle), .barItem("Back to Book"), .scrolledPastTheEdge]
         )
     }
 }
