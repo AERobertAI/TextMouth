@@ -35,8 +35,11 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         let theirs = Book(title: book.title, format: .txt, filePath: "", md5Hash: "")
         XCTAssertFalse(BookReaderWindowView.windowTitle(for: theirs, readFromReadingList: false).hasPrefix(prefix))
 
+        XCTAssertFalse(sessions.hasEnded(id))
         sessions.end(id)
         XCTAssertFalse(sessions.holds(id))
+        XCTAssertTrue(sessions.hasEnded(id))
+        XCTAssertFalse(sessions.hasEnded(UUID()))
         TemporaryBook.waitForRemovals()
         XCTAssertFalse(isThere(try directory(of: book)))
     }

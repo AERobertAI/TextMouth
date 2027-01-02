@@ -46,7 +46,8 @@ struct ReaderWindowContent: View {
 
     var body: some View {
         let _ = ViewBodyCounter.record("ReaderWindowContent")
-        if let shownBookID = bookID {
+        // The window of a temporary book that has gone shows nothing as it closes (FR131): its book is in no library.
+        if let shownBookID = bookID, !TemporaryBookSessions.shared.hasEnded(shownBookID) {
             // A temporary book is in a library of its own (FR131), which its reader and every sheet below get in place of
             // the listener's.
             let _ = savedBooks

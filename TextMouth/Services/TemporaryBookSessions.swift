@@ -50,6 +50,9 @@ final class TemporaryBookSessions {
     /// The books that were saved to the library and whose private copies wait for their readers to close
     /// (`finishSaved(_:as:)`), by the IDs they had as temporary books.
     private var saved: [UUID: Session] = [:]
+    /// The books that went off the disk in this run (`end(_:)`), so that a window which still names one shows nothing in
+    /// its last moments, and never looks for the book in the listener's library.
+    private var ended: Set<UUID> = []
     /// Tells of each book that was saved to the library: the ID it had as a temporary book, and the ID of the library's
     /// book, which is the same unless the library held that one. Whoever shows the book's reader turns to the library's.
     let saves = PassthroughSubject<(temporary: UUID, saved: UUID), Never>()
@@ -127,6 +130,9 @@ final class TemporaryBookSessions {
     /// Whether `id` is an open temporary book.
     func holds(_ id: UUID) -> Bool { sessions[id] != nil }
 
+    /// Whether `id` was a temporary book that has gone off the disk since this run began.
+    func hasEnded(_ id: UUID) -> Bool { ended.contains(id) }
+
     /// The reader of `id` has closed: once no reader has the book open, the book goes, with all that was done in it. Any
     /// other ID does nothing, and so does a second call.
     func readerClosed(ofBook id: UUID) {
@@ -176,6 +182,7 @@ final class TemporaryBookSessions {
         deletesAtQuit.remove(id)
         guard let session = sessions.removeValue(forKey: id) else { return }
         session.changes = nil
+        ended.insert(id)
         session.owner.end()
     }
 
