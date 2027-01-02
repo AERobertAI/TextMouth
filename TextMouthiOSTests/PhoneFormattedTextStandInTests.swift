@@ -52,7 +52,7 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         XCTAssertTrue(isThere, "ready: \(text()?.isReady == true), plain text: \(plainText(in: window) != nil)")
         let page = try XCTUnwrap(text()?.webView)
         XCTAssertFalse(page.accessibilityElementsHidden, "VoiceOver is kept from a page that is in")
-        XCTAssertTrue(bookContent === page)
+        XCTAssertTrue(bookContent === page, "Book content is \(String(describing: bookContent))")
         return page
     }
 
@@ -91,10 +91,15 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         XCTAssertTrue(bookContent === plainText(in: window))
 
         landVoiceOver()
+        let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver)
+        XCTAssertTrue(eventually { formatted.focusIsInView() }, "VoiceOver counts as elsewhere, on \(String(describing: focused))")
         hold.finish()
         XCTAssertTrue(eventually(within: Self.patience) { formatted.isReady })
         letTheMainQueueRun(for: 0.5)
-        XCTAssertNotNil(plainText(in: window), "The text went from under VoiceOver")
+        XCTAssertNotNil(
+            plainText(in: window),
+            "The text went from under VoiceOver: in the text \(formatted.focusIsInView()), owed \(formatted.owesFocus)"
+        )
         XCTAssertTrue(page.accessibilityElementsHidden)
 
         window.rootViewController?.present(UIViewController(), animated: false)
