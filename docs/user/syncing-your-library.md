@@ -27,7 +27,7 @@ Both ways, each device keeping the latest change of each thing:
 - folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed;
-- [the voice, speed, and pitch](own-voice-and-speed.md) that a feed, a folder, or the Reading List has of its own;
+- [the voice, speed, and pitch](own-voice-and-speed.md) that a feed, a folder, or the Reading List has of its own, and a folder's choices under [Listening in Folder Settings](library-window.md#the-folder-settings-sheet);
 - your text rules and Clean Up Transcript rules; a rule changed on two devices is kept in both versions, and TextMouth names it.
 
 A book, bookmark, or feed you remove stays removed, even if another device's clock is wrong.
@@ -90,8 +90,8 @@ TextMouth sees that it is older than what this device last recorded for sync, an
 
 - Each book comes back from [its own record](book-packages.md), with its latest title, place, bookmarks and settings.
   A book you removed since the backup stays away, and one you added since is there.
-- The folders and the Reading List are those that sync last recorded.
-- Your sort settings, the Listening Options of folders, and the episodes and articles on the Reading List come from the copy.
+- The folders, their choices in Folder Settings, and the Reading List are those that sync last recorded.
+- Your sort settings, and the episodes and articles on the Reading List, come from the copy.
 
 With thousands of books, TextMouth takes a few seconds longer to open that once.
 A copy from a version before 0.6.19 counts as older too.
