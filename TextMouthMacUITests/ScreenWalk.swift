@@ -40,6 +40,20 @@ class ScreenWalk: MacUITestCase, WalkThroughScreens {
         return app
     }
 
+    /// Closes a question of macOS's own that stands in the way, and says in the log what it asks. On GitHub's Macs one can come up
+    /// in front of every window, and it took the clicks meant for what was under it.
+    override func setUp() async throws {
+        try await super.setUp()
+        _ = addUIInterruptionMonitor(withDescription: "a question of macOS's own") { question in
+            let words = question.staticTexts.allElementsBoundByIndex.map { "\($0.value ?? $0.label)" }
+            let buttons = question.buttons.allElementsBoundByIndex.map(\.title)
+            print("SYSTEM QUESTION: \(words.joined(separator: " ")) \(buttons)")
+            let refusal = question.buttons["action-button-2"]
+            (refusal.exists ? refusal : question.buttons.firstMatch).click()
+            return true
+        }
+    }
+
     /// Keeps the words of each failure, for the test method after one that the failure cut off.
     override nonisolated func record(_ issue: XCTIssue) {
         WalkedScreens.keep(issue)
@@ -109,7 +123,12 @@ class ScreenWalk: MacUITestCase, WalkThroughScreens {
         app.activate()
         let bar = try found(app.menuBars.menuBarItems[titles[0]], "menu \(titles[0])")
         bar.click()
-        // A menu may need a moment: on GitHub, TextMouth's own showed no item for the first three seconds.
+        // A menu may need a moment: on GitHub, TextMouth's own showed no item for the first three seconds. A click while the sheet
+        // before it still goes can open none.
+        if !bar.menuItems.firstMatch.waitForExistence(timeout: 6) {
+            key(.escape)
+            bar.click()
+        }
         for title in titles.dropFirst().dropLast() { try found(bar.menuItems[title], "\(title) in the menu").hover() }
         let path = titles.joined(separator: " > ")
         let item = try found(bar.menuItems[titles[titles.count - 1]], path)
@@ -241,8 +260,8 @@ class ScreenWalk: MacUITestCase, WalkThroughScreens {
         return title
     }
 
-    /// Closes the book's window in front.
-    private func closeReader() throws {
+    /// Closes the book's window in front. The menus Library and Book each show only while their window is the one in front.
+    func closeReader() throws {
         key("w", .command)
         guard reader(of: app).waitForNonExistence(timeout: Self.screenPatience) else { throw Missing("end of the book's window") }
     }
