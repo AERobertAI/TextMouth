@@ -155,9 +155,6 @@ final class VoiceOverLanding: NSObject {
     /// Whether VoiceOver runs. A test answers in its place.
     static var voiceOverRuns: @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
 
-    /// Whether VoiceOver is on `element` now, as UIKit has it. A test answers in its place.
-    static var isOnElement: @MainActor (NSObject) -> Bool = { $0.accessibilityElementIsFocused() }
-
     /// What writes the line about a request VoiceOver didn't follow (`VoiceOverMiss`). A test may put a recorder here.
     static var missWriter: @MainActor (String) -> Void = { DiagnosticLog.event(.focus, $0) }
 
