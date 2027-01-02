@@ -27,7 +27,15 @@ final class AudioEditSession: ObservableObject {
     /// save writes it in a format of another extension.
     @Published private(set) var audioFile: String
     /// The file's edit list, as edits.json holds it.
-    @Published private(set) var list: AudioEditList
+    @Published private(set) var list: AudioEditList {
+        didSet {
+            // A change of audio brings its own markers, including any
+            // another device added or removed while this editor was open.
+            guard !isKeepingMarkers, list.markers != storedMarkers else { return }
+            storedMarkers = list.markers
+            onMarkersChanged?(storedMarkers)
+        }
+    }
     /// The edited audio as the applied edits leave it.
     @Published private(set) var timeline: AudioEditTimeline {
         didSet { refreshSectionMarks() }
@@ -81,6 +89,13 @@ final class AudioEditSession: ObservableObject {
     /// The markers in the history, as this session last read or wrote them:
     /// older than the editor's own after a write that failed.
     private var storedMarkers: [AudioEditMarker]
+    /// Only Paste immediately after Cut can make the two one move. At
+    /// the cut point several distinct times may now look identical.
+    private var cutMarkers: (entry: UUID, times: [UUID: TimeInterval])?
+    /// Let the open editor show a change of markers made in the history.
+    var onMarkersChanged: (([AudioEditMarker]) -> Void)?
+    /// A marker set on an earlier preview can't safely be put on newer audio.
+    var onMarkerFailure: ((Error) -> Void)?
     /// The write of markers under way, if any.
     private var markersWrite: Task<Void, Never>?
     /// Whether a save is under way: markers asked to be kept meanwhile wait
@@ -267,7 +282,7 @@ final class AudioEditSession: ObservableObject {
         var next = timeline
         let stretch = try await next.apply(edit, processor: processor)
         let baseChecksum = baseChecksum, route = savedFileRoute
-        guard let (list, entry) = try await changeList({ $0.record(edit, at: Date(), madeOn: baseChecksum, along: route) }) else {
+        guard let (list, entry) = try await changeList(to: next.duration, { $0.record(edit, at: Date(), madeOn: baseChecksum, along: route) }) else {
             return try await perform(edit)
         }
         filtered.stretches[entry.id] = stretch
@@ -316,7 +331,7 @@ final class AudioEditSession: ObservableObject {
         try check.applyRearranging(makeEdit(AudioEditTake(file: "take", range: used)))
         let package = place.package
         let baseChecksum = baseChecksum, route = savedFileRoute
-        let changed = try await changeList { list in
+        let changed = try await changeList(to: check.duration) { list in
             let take = AudioEditTake(file: try AudioEditPackage.keepTake(from: url, inPackage: package), range: used)
             return list.record(makeEdit(take), at: Date(), madeOn: baseChecksum, along: route)
         }
@@ -330,11 +345,15 @@ final class AudioEditSession: ObservableObject {
     /// Undoes the newest applied edit and returns it; nil, with nothing
     /// changed, when none can be undone (`canUndo`, `undoLimitExplanation`).
     @discardableResult
-    func undo() async throws -> AudioEditEntry? {
+    func undo(forPaste cut: UUID? = nil) async throws -> AudioEditEntry? {
+        // Never undo another editor's newer command on behalf of Paste.
+        if let cut, list.nextUndo?.id != cut { throw AudioEditError.anotherFile }
         var before = list
         guard let entry = before.undo(at: Date()) else { return nil }
         let next = try await Self.timeline(of: before, over: base, processor: processor, filtered: filtered)
-        guard let (list, _) = try await changeList({ $0.undo(at: Date()) }) else { return try await undo() }
+        let restore = cut == cutMarkers?.entry ? cutMarkers?.times : nil
+        guard let (list, _) = try await changeList(to: next.duration, undoing: true, restoring: restore, { $0.undo(at: Date()) })
+        else { return try await undo(forPaste: cut) }
         noteUndone(AudioEditorTimeMap.Crossing(entry, before: next.duration, after: duration))
         (self.list, timeline) = (list, next)
         return entry
@@ -390,7 +409,7 @@ final class AudioEditSession: ObservableObject {
         var after = list
         guard let entry = after.redo(at: Date()) else { return nil }
         let next = try await Self.timeline(of: after, over: base, processor: processor, filtered: filtered)
-        guard let (list, _) = try await changeList({ $0.redo(at: Date()) }) else { return try await redo() }
+        guard let (list, _) = try await changeList(to: next.duration, { $0.redo(at: Date()) }) else { return try await redo() }
         adopt(list, making: entry, leaving: next)
         return entry
     }
@@ -410,10 +429,10 @@ final class AudioEditSession: ObservableObject {
     /// so a window opened later shows them again. They are written off the
     /// main thread, one write at a time, in the order asked: a request made
     /// while another is written waits, and a newer one takes its place, so
-    /// the last markers asked for are the ones kept. The list read when the
-    /// session opened (`list`) is not changed: the editor's own markers are
-    /// the ones that count while it is open.
+    /// the last markers asked for are the ones kept. Showing markers the
+    /// history just supplied must not write them straight back.
     func keepMarkers(_ markers: [AudioEditMarker]) {
+        guard isKeepingMarkers || markers != storedMarkers else { return }
         markersToKeep = markers
         writeMarkersIfIdle()
     }
@@ -439,20 +458,33 @@ final class AudioEditSession: ObservableObject {
         guard markersWrite == nil, !isSaving, let markers = markersToKeep else { return }
         markersToKeep = nil
         let place = place
-        let file = audioFile
+        let file = audioFile, known = list, before = storedMarkers
         markersWrite = Task {
             do {
                 try await Self.changeHistory(place: place) { history in
                     var list = history.listOrNew(for: file)
+                    // This is a marker command on the preview the listener
+                    // heard. Never replace a newer editor's markers with it.
+                    guard list.isUnchanged(since: known), list.markers == before else { throw AudioEditError.anotherFile }
                     list.setMarkers(markers)
                     history.setList(list)
                 }
                 storedMarkers = markers
+                list.setMarkers(markers)
             } catch {
                 // Described by kind, as the editor's other lines are, never
                 // by the markers' names.
                 let title = library?.bookByID(bookID)?.title ?? bookID.uuidString
                 DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(title): the markers couldn't be kept (\(AudioEditorLauncher.describe(error)))")
+                // If this was the last request, put back what the preview
+                // actually has. End the write first so showing those
+                // markers won't start another attempt.
+                if markersToKeep == nil {
+                    markersWrite = nil
+                    onMarkersChanged?(storedMarkers)
+                    onMarkerFailure?(error)
+                    return
+                }
             }
             markersWrite = nil
             writeMarkersIfIdle()
@@ -729,18 +761,39 @@ final class AudioEditSession: ObservableObject {
     /// then others than the session has. Nothing is changed in that case: the
     /// session takes over what is there, and the result is nil, for the
     /// caller to begin again on the audio as it is now.
-    private func changeList<Result: Sendable>(
-        _ change: @escaping @Sendable (inout AudioEditList) throws -> Result
-    ) async throws -> (list: AudioEditList, result: Result)? {
-        let file = audioFile, known = list
-        let (stored, result) = try await Self.changeHistory(place: place) { history -> (AudioEditList, Result?) in
+    private func changeList(
+        to after: TimeInterval, undoing: Bool = false, restoring: [UUID: TimeInterval]? = nil,
+        _ change: @escaping @Sendable (inout AudioEditList) throws -> AudioEditEntry?
+    ) async throws -> (list: AudioEditList, result: AudioEditEntry)? {
+        await markersKept()
+        let file = audioFile, known = list, before = duration
+        let (stored, result) = try await Self.changeHistory(place: place) { history -> (AudioEditList, AudioEditEntry?) in
             var list = history.listOrNew(for: file)
-            guard list.isUnchanged(since: known) else { return (list, nil) }
-            let result = try change(&list)
+            guard list.isUnchanged(since: known), list.markers == known.markers else { return (list, nil) }
+            guard let result = try change(&list) else { throw AudioEditError.fileChanged }
+            // Move the markers actually in the history through this edit
+            // once, under the same lock and in the same write (B512).
+            list.setMarkers(list.markers.map { marker in
+                var moved = marker
+                if let original = restoring?[marker.id] {
+                    moved.time = original
+                } else if undoing {
+                    moved.time = AudioEditorTimeMap.backward(marker.time, through: result.edit, before: after, after: before)
+                } else {
+                    moved.time = AudioEditorTimeMap.forward(marker.time, through: result.edit, before: before, after: after)
+                }
+                return moved
+            })
             history.setList(list)
             return (list, result)
         }
-        if let result { return (stored, result) }
+        if let result {
+            if !undoing, case .cut(let range) = result.edit {
+                let atJoin = known.markers.filter { $0.time > range.start && $0.time <= range.end }
+                cutMarkers = (result.id, atJoin.dictionaryKeepingFirst { ($0.id, $0.time) })
+            }
+            return (stored, result)
+        }
         try await takeOver(stored)
         return nil
     }

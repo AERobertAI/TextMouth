@@ -80,9 +80,20 @@ final class AudioSectionSaveTests: XCTestCase {
         var random = SeededGenerator(state: 463)
         var markers: [AudioEditMarker] = []
 
-        /// A trim discards any redo branch. The marker at zero stays put.
+        /// A marker in the trimmed part falls at zero. Undo adds back
+        /// the trim's length before the marker's sound.
+        func shiftMarkers(by seconds: Double) {
+            markers = markers.map { marker in
+                var moved = marker
+                moved.time = max(0, moved.time + seconds)
+                return moved
+            }
+        }
+
+        /// A trim discards any redo branch.
         func trim() async throws {
             try await session.perform(.trimStart(to: step))
+            shiftMarkers(by: -step)
             cursor += 1
             total = cursor
         }
@@ -98,9 +109,11 @@ final class AudioSectionSaveTests: XCTestCase {
                 session.keepMarkers(markers)
             case .undo:
                 try await session.undo()
+                if cursor > 0 { shiftMarkers(by: step) }
                 cursor = max(0, cursor - 1)
             case .redo:
                 try await session.redo()
+                if cursor < total { shiftMarkers(by: -step) }
                 cursor = min(total, cursor + 1)
             case .refuse:
                 if cursor == 0 { try await trim() }

@@ -22,6 +22,34 @@ final class AudioEditTwoDevicesTests: XCTestCase {
         XCTAssertEqual(devices.offsets(on: 0, inTheFileOf: 1), [50, 50])
     }
 
+    /// An edit writes the markers at their new times in the same list.
+    /// Reopening after either cut must find all the other device's markers.
+    func testEachCutTakesTheLatestMarkersWithIt() async throws {
+        let devices = try await makeDevices(bookmarksAt: [])
+        let one = AudioEditMarker(id: UUID(), time: 8, name: "One")
+        let two = AudioEditMarker(id: UUID(), time: 3, name: "Two")
+        try await devices.on(0) { editor in
+            editor.keepMarkers([one])
+            try await editor.perform(.cut(.init(start: 0, end: 1)))
+            XCTAssertEqual(editor.list.markers.map(\.time), [7])
+            editor.keepMarkers(editor.list.markers + [two])
+            await editor.markersKept()
+        }
+        try await devices.on(1) { editor in
+            try await editor.perform(.cut(.init(start: 4, end: 6)))
+            XCTAssertEqual(editor.list.markers.map(\.id), [one.id, two.id])
+            XCTAssertEqual(editor.list.markers.map(\.time), [5, 3])
+        }
+        try await devices.reopen(0)
+        try await devices.on(0) { editor in
+            XCTAssertEqual(editor.list.markers.map(\.time), [5, 3])
+            try await editor.undo()
+            XCTAssertEqual(editor.list.markers.map(\.time), [7, 3])
+            try await editor.redo()
+            XCTAssertEqual(editor.list.markers.map(\.time), [5, 3])
+        }
+    }
+
     /// The other device saves first, with the original kept and without one. This device's row still describes the
     /// recording of before, and its save comes over the other's file: its places go the whole way, and the other's the rest.
     func testASaveOverTheOtherDevicesSaveMovesPlacesTheWholeWay() async throws {

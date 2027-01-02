@@ -344,11 +344,7 @@ extension AudioEditorModel {
         confirmingRevert = false
         guard canRevert else { return announce(AudioEditorWording.nothingToRevert) }
         guard beginWork() else { return }
-        isReverting = true
-        defer {
-            isReverting = false
-            isWorking = false
-        }
+        defer { isWorking = false }
         stopPlayingForEdit()
         let count = session.list.cursor, markersDeleted = markers.count
         do {
@@ -371,8 +367,8 @@ extension AudioEditorModel {
         guard let saved = session.list.renderedCursor else { return false }
         stopPlayingForEdit()
         do {
-            while session.list.cursor > saved, try await stepBack() != nil {}
-            while session.list.cursor < saved, try await stepForward() != nil {}
+            while session.list.cursor > saved, try await session.undo() != nil {}
+            while session.list.cursor < saved, try await session.redo() != nil {}
         } catch {
             announceFailure(error)
             return false
