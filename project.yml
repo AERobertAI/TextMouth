@@ -2032,6 +2032,9 @@ targets:
       - TextMouthModuleTests/TTMLReaderTests.swift
       - TextMouthProductionTests/TableCellPictureRereadTests.swift
       - TextMouthProductionTests/TableCellPictureTests.swift
+      - TextMouthProductionTests/TemporaryBookHomeTests.swift
+      - TextMouthProductionTests/TemporaryBookImportTests.swift
+      - TextMouthProductionTests/TemporaryBookTestSupport.swift
       - TextMouthProductionTests/TemporaryLibraryTests.swift
       - TextMouthProductionTests/TestClockSupport.swift
       - TextMouthProductionTests/TestDataFiles.swift

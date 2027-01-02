@@ -9,13 +9,22 @@ final class LibraryHome: Sendable, Equatable {
     static let shared = LibraryHome()
     let directory: URL?
     let package: URL?
+    /// The folder that temporary() made, as the disk knows it. `remove()` takes no other, whatever has its name by then.
+    private let identity: FileIdentity?
     let writes = DispatchQueue(label: "com.textmouth.privateBook", qos: .utility)
     private let lastSave = OSAllocatedUnfairLock(initialState: Result<Void, Error>.success(()))
 
-    /// Only temporary() may supply a directory.
-    private init(directory: URL? = nil) {
+    /// Only temporary() may supply a directory, and only `staged(at:)` another package.
+    private init(directory: URL? = nil, package: URL? = nil, identity: FileIdentity? = nil) {
         self.directory = directory
-        package = directory?.appendingPathComponent("Book.tmb", isDirectory: true)
+        self.package = package ?? directory?.appendingPathComponent("Book.tmb", isDirectory: true)
+        self.identity = identity
+    }
+
+    /// This home for a book that an import still builds in the hidden package `staged` (`ImportStaging`): its caches go to
+    /// the same private folder, and its paths lead into that package. The listener's home finds a staged package by name.
+    func staged(at staged: URL) -> LibraryHome {
+        directory.map { LibraryHome(directory: $0, package: staged) } ?? self
     }
 
     /// Two private readers never share a writer.
@@ -114,7 +123,8 @@ final class LibraryHome: Sendable, Equatable {
             let status = try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey, .volumeIsLocalKey])
             guard status.isExcludedFromBackup == true, status.volumeIsLocal == true,
                   !files.isUbiquitousItem(at: fresh) else { throw CocoaError(.fileWriteNoPermission) }
-            let home = LibraryHome(directory: directory)
+            guard let identity = FileIdentity(itemAt: directory) else { throw CocoaError(.fileReadUnknown) }
+            let home = LibraryHome(directory: directory, identity: identity)
             if let package = home.package {
                 try files.createDirectory(at: package, withIntermediateDirectories: false, attributes: mode)
             }
@@ -124,6 +134,33 @@ final class LibraryHome: Sendable, Equatable {
             FolderContents.removeIfEmpty(directory)
             throw error
         }
+    }
+
+    /// What the name of a home on its way out starts with. A stop can leave such a folder, which holds nobody's book.
+    static let removalPrefix = ".removing-" // l10n: no (a folder's name on disk)
+
+    /// Takes a private home off the disk, with its book, its caches and all that an import left in it, once its last save is over.
+    ///
+    /// Nothing tells it a path. It takes the one folder that temporary() made for this home, and only while that is still the
+    /// folder there: a link or another folder that has the name by now stays as it is, and so does all that a link inside leads
+    /// to. The folder is renamed first. So nothing can slip into its place between the look and the removal, and what a stop
+    /// leaves can't pass for a book. The listener's own home never goes.
+    /// - Returns: Whether this call took it away.
+    @discardableResult
+    func remove() -> Bool {
+        guard let directory, let identity else { return false }
+        writes.sync {}
+        let leaving = directory.deletingLastPathComponent()
+            .appendingPathComponent(Self.removalPrefix + UUID().uuidString, isDirectory: true)
+        guard FileIdentity(itemAt: directory) == identity,
+              SavedFile.renameWithoutReplacing(directory.path, leaving.path) == 0 else { return false }
+        guard FileIdentity(itemAt: leaving) == identity else {
+            // Another took the name between the look and the rename, and gets it back.
+            _ = SavedFile.renameWithoutReplacing(leaving.path, directory.path)
+            return false
+        }
+        // A failure would be logged with the name of a file, which can be the book's title.
+        return DiagnosticLog.$protectedBookID.withValue(UUID()) { ImportStaging.removeStagedPackage(at: leaving) }
     }
 
     /// Creation attributes do not change an existing folder.

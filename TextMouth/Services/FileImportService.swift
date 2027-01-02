@@ -1594,8 +1594,7 @@ enum FileImportService {
             try run.begin(.extractingArchive)
             let archive = try run.reading(source) { try TarArchive(fileAt: source) }
             guard archive.layout == .singleFile, let file = archive.members.first else { throw TarError.damaged(.header) }
-            try TextMouthPaths.ensureDirectoryStructure()
-            let directory = try ArchiveExtractionDirectory.make()
+            let directory = try ArchiveExtractionDirectory.makeForImport()
             extraction = directory
             try ArchiveExtractor.extract(ownArchive: archive, into: directory.archiveDirectory, budget: ArchiveBudget())
             try run.checkSources()
@@ -1629,8 +1628,7 @@ enum FileImportService {
         defer { scratch?.remove() }
         let link: URL = try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            try TextMouthPaths.ensureDirectoryStructure()
-            let directory = try ArchiveExtractionDirectory.make()
+            let directory = try ArchiveExtractionDirectory.makeForImport()
             scratch = directory
             try FileManager.default.createDirectory(at: directory.archiveDirectory, withIntermediateDirectories: true)
             return try mailboxLink(to: messages, in: directory.archiveDirectory)
@@ -1953,8 +1951,7 @@ enum FileImportService {
             // Packing writes the book's file, which a failure names as copying
             // it into the library.
             try run.begin(.copying)
-            try TextMouthPaths.ensureDirectoryStructure()
-            let directory = try ArchiveExtractionDirectory.make()
+            let directory = try ArchiveExtractionDirectory.makeForImport()
             extraction = directory
             let packed = try packPublication(publication, at: folder, checksum: checksum, into: directory.directory)
             return (packed, checksum)
@@ -2566,7 +2563,7 @@ enum FileImportService {
     /// free once `bytes` more are written on it, with the current limits, as
     /// `requireRoom(forCopying:onVolumeOf:)` asks for a copy; a disk whose
     /// free space the system cannot tell is not checked.
-    private static func requireRoom(forWriting bytes: Int64, onVolumeOf destination: URL) throws {
+    static func requireRoom(forWriting bytes: Int64, onVolumeOf destination: URL) throws {
         let limits = ArchiveLimits.current
         guard let available = limits.freeSpace(destination) else { return }
         guard available - limits.freeSpaceReserve >= bytes else {
@@ -2743,13 +2740,13 @@ enum FileImportService {
         let destination = try destinationPackageURL(
             title: title, author: author, dateAdded: identity.dateAdded, bookID: identity.id, folderPath: folderPath
         )
-        return (try ImportStaging.makeEmpty(publishingTo: destination), identity.id, identity.dateAdded)
+        return (try ImportStaging.makeEmpty(publishingTo: destination, in: ImportRun.home), identity.id, identity.dateAdded)
     }
 
     /// Where an import publishes a book's package: in the library folder
     /// `folderPath`, whose directory is created first if needed, under the
     /// name the book's title, author, date added, and ID give it, which no
-    /// other book's package shares.
+    /// other book's package shares. A private home has one package.
     static func destinationPackageURL(
         title: String,
         author: String,
@@ -2757,6 +2754,7 @@ enum FileImportService {
         bookID: UUID,
         folderPath: String
     ) throws -> URL {
+        if let package = ImportRun.home.package { return package }
         try TextMouthPaths.ensureDirectoryStructure()
         if !folderPath.isEmpty {
             try TextMouthPaths.ensureLibrarySubfolder(folderPath)
@@ -2814,7 +2812,8 @@ enum FileImportService {
         attachingTranscript: (Book, BookContentIndex) throws -> Void = { _, _ in },
         publish: (ImportStaging) throws -> Void = { try $0.publish() }
     ) throws -> ImportedBook {
-        var staged = staged
+        // Every import passes here before it reads a word, so what is kept of the text goes to the book's own home.
+        var staged = staged.inHome(staging.home)
         let leftOutNotice = try convertImportedAudio(
             of: &staged,
             in: staging,
@@ -2867,10 +2866,11 @@ enum FileImportService {
     /// library folder in place. An empty folder that was renamed, moved or
     /// deleted since the import began took its directory along at once. The
     /// book still goes to the old place, and the library brings it to where
-    /// the folder is by now (`LibraryViewModel.followFolder(of:)`).
+    /// the folder is by now (`LibraryViewModel.followFolder(of:)`). A
+    /// private book is in no folder of the library.
     static func beginPublishing(_ book: Book, from staging: ImportStaging, run: inout ImportRun) throws {
         try run.begin(.publishing, in: staging.directory)
-        try TextMouthPaths.ensureLibrarySubfolder(book.folderPath)
+        if book.home == .shared { try TextMouthPaths.ensureLibrarySubfolder(book.folderPath) }
     }
 
     /// What reading a book's content as the reader will produced: the index
@@ -3001,6 +3001,12 @@ enum FileImportService {
                 throw FileImportError.importFailed(InterfaceText.line("fileImportService.bookNoPackage", "The book has no package to hold its text."))
             }
             generated = written
+            // A library's next launch finishes this move, for the places of a package whose text was read anew. A private
+            // book has no next launch. Its record, written next, holds them.
+            if book.home != .shared, let moved = generated.movedPlaces {
+                book.takeMovedPlaces(original: moved.original, moved: moved.moved)
+                moved.discardSnapshot()
+            }
         } catch let kept where kept is EditedTextKept || kept is MarkdownCacheService.PagesNotReadAgain {
             // The text there stands, and nothing was written: content.md is
             // indexed as it is, as the reader indexes it, checked against the
@@ -3216,8 +3222,7 @@ enum FileImportService {
         // imports, or fails, on its own.
         let search: ArchiveSearch = try ImportRun.perform(importing: shown.lastPathComponent) { run in
             try run.begin(.extractingArchive)
-            try TextMouthPaths.ensureDirectoryStructure()
-            let directory = try ArchiveExtractionDirectory.make()
+            let directory = try ArchiveExtractionDirectory.makeForImport()
             extraction = directory
             let budget = ArchiveBudget()
             budget.leftOutNames = []
@@ -3273,6 +3278,10 @@ enum FileImportService {
                 let origin = try ArchiveCompanions.origin(for: file, web: web, checksum: checksum)
                 let copy = try importFileWithReport(from: file, checksum: checksum, toFolder: folderPath, web: origin)
                 return ZipImportResult(books: [copy.book], failures: [])
+            }
+            // A private home takes one book, and which of several is not for the import to say.
+            if ImportRun.home != .shared, candidates.books.count > 1 {
+                throw SeveralBooksFound(names: candidates.books.map(\.lastPathComponent))
             }
             let imported = importSupportedFiles(
                 candidates.books,
@@ -3939,9 +3948,10 @@ enum FileImportService {
     }
 
     /// Import Folder leaves the chosen folder alone. A library on the same
-    /// disk can be in it, even through a link to an existing library folder.
+    /// disk can be in it, even through a link to an existing library folder,
+    /// and so can a private book's home.
     static func requireSeparateDestination(for chosen: URL, toFolder path: String) throws {
-        let library = TextMouthPaths.libraryDir
+        let library = ImportRun.home.directory ?? TextMouthPaths.libraryDir
         let destination = path.isEmpty ? library : library.appendingPathComponent(path, isDirectory: true)
         // Resolve the nearest existing parent, since the import may still
         // have to make the last few folders.

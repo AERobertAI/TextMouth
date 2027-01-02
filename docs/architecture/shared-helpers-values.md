@@ -326,6 +326,7 @@ Because the count includes lines in code fences and every two columns of indenta
 
 AsyncBridge (Base/AsyncBridge.swift): lets synchronous parsing and analysis wait for async work, such as reading audio through AVFoundation.
 The work runs at the waiter's priority or .medium, whichever is higher (waitPriority(for:)), so no thread waits on work of lower priority (#1581).
+Of the waiter's task-local values it takes only the log's private scope along (`DiagnosticLog.protectedBookID`), so its log lines name no protected or temporary book.
 waitForResult(timeLimit:cancelledBy:of:) ends the wait after a limit (ST07):
 - the detached task is cancelled, so work that follows cancellation ends, and work that ignores it finishes on its own and stores its late result where nobody reads it;
 - TimeLimitExceeded is thrown ("Reading the audio took longer than 5 minutes; TextMouth stopped waiting.");

@@ -8,7 +8,7 @@ Imports: a book kept unpacked in a folder is in [Imports: folders](imports-folde
 <!-- id: index-file-action; keys: PublicationIndexFile, importChosenFile, indexFileAction, Open Book, Import Folder, FR79, F2, org.idpf.epub-folder; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/PublicationIndexFileImportTests.swift -->
 
 A book's index file (FR79, F2) is a file that stands for the book kept unpacked in its folder (`PublicationFolder`).
-`FileImportService.importChosenFile(from:toFolder:observer:)` replaces `importFileWithReport` in `LibraryViewModel.importSingleFileAsync` and asks `indexFileAction(for:onPhone:)` first.
+`FileImportService.importChosenFile(from:toFolder:observer:)` replaces `importFileWithReport` for a file chosen by itself (`LibraryViewModel.importSource`) and asks `indexFileAction(for:onPhone:)` first.
 `onPhone` is set only in an `#if os(iOS)` branch, since `IOSBranchTests` requires the iPhone's types to be named only there.
 
 - The action is one of four:

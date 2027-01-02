@@ -65,6 +65,22 @@ final class AsyncBridgeTests: XCTestCase {
         XCTAssertFalse(ranOnMainThread)
     }
 
+    /// What the work logs names no more of a private book than its caller's own lines do: the scope goes along into the
+    /// task, and ends with it.
+    func testThePrivateScopeOfTheLogFollowsTheWork() throws {
+        let bookID = UUID()
+
+        let inside = try DiagnosticLog.$protectedBookID.withValue(bookID) {
+            try AsyncBridge.waitForResult {
+                try await Task.sleep(for: .milliseconds(10))
+                return DiagnosticLog.protectedBookID
+            }
+        }
+
+        XCTAssertEqual(inside, bookID)
+        XCTAssertNil(try AsyncBridge.waitForResult { DiagnosticLog.protectedBookID })
+    }
+
     /// The work runs at the waiting thread's priority, never below the
     /// default it ran at before, so the main thread, waiting, never waits on
     /// lower-priority work, which the Thread Performance Checker reported

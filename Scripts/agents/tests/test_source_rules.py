@@ -37,8 +37,8 @@ class SourceTree:
             self.write(f"TextMouth/{path}", "\n".join(arguments) + "\n")
         service_path, service_snippets = rules.QUEUED_INDEX_SERVICE
         self.write(f"TextMouth/{service_path}", "\n".join(service_snippets) + "\n")
-        model_path, captions, start, question = rules.QUEUED_INDEX_MODEL
-        self.write(f"TextMouth/{model_path}", f"{captions}\n{start}\n{question}\n")
+        model_path, captions, questions = rules.QUEUED_INDEX_MODEL
+        self.write(f"TextMouth/{model_path}", "\n".join([captions, *(line for pair in questions for line in pair)]) + "\n")
         for path in rules.IMPORT_ANSWER_PATHS:
             existing = (self.root / "TextMouth" / path).read_text() if (self.root / "TextMouth" / path).exists() else ""
             self.write(f"TextMouth/{path}", existing + "model.answerImportDecisionOffMain(choice)\n")
@@ -216,16 +216,17 @@ PhoneName()
             self.assertTrue(any(path in line and method in line for line in errors), method)
 
     def test_queued_import(self):
-        """The service must ask, the model must check captions, and asking must come after importSingleFileAsync."""
+        """The service must ask, the model must check captions, and each step to the question must be in its function."""
         self.assertEqual(self.run_lint(), [])
         service_path, _ = rules.QUEUED_INDEX_SERVICE
-        model_path, captions, start, question = rules.QUEUED_INDEX_MODEL
+        model_path, captions, questions = rules.QUEUED_INDEX_MODEL
         self.write(f"TextMouth/{service_path}", "")
-        self.write(f"TextMouth/{model_path}", f"{question}\n{start}")
+        self.write(f"TextMouth/{model_path}", "\n".join(f"{question}\n{start}" for start, question in questions))
         findings = self.run_lint(1)
         self.assertTrue(any(f"TextMouth/{service_path}:1:" in f for f in findings))
         self.assertTrue(any(f"TextMouth/{model_path}:1:" in f and "captions.isEmpty" in f for f in findings))
-        self.assertTrue(any(f"TextMouth/{model_path}:1:" in f and start in f for f in findings))
+        for start, _ in questions:
+            self.assertTrue(any(f"TextMouth/{model_path}:" in f and start in f for f in findings), start)
 
     def test_sheet_answers(self):
         """A nearby automatic answer only excuses its own synchronous call."""
