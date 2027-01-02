@@ -89,7 +89,8 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
             for book in world.library.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
         for goesOn in [true, false] {
-            let owner = try TemporaryBook.make(from: track("Long Evening \(goesOn).wav", seconds: 30))
+            // Two lengths, so that the library doesn't take the second book for the first and ask about it.
+            let owner = try TemporaryBook.make(from: track("Long Evening \(goesOn).wav", seconds: goesOn ? 30 : 31))
             let id = try XCTUnwrap(sessions.begin(owner))
             let reader = world.openReader(for: owner.imported.book, in: try XCTUnwrap(sessions.library(ofBook: id)))
             // A window's reader can show another book in its window; it is never asked to for a book that keeps its ID.
