@@ -20,6 +20,8 @@ struct TMouth {
 
     /// The status of a command that Control-C ended.
     static let interrupted: Int32 = 128 + SIGINT
+    /// The commands that add files to the library.
+    private static let importing: Set = ["import", "open"]
 
     /// Keep every command read-only towards preferences, the saved
     /// library and import caches, including calls made by file readers.
@@ -47,6 +49,7 @@ struct TMouth {
             if request.command == "delete" { return try delete(request) }
             if request.command == "import" { return try TMouthImport(self, request).run(request.words) }
             let files = try request.files()
+            if request.command == "open" { return try open(request, files) }
             let run: (TMouth, Input) throws -> Void
             switch request.command {
             case "read": run = { try $0.read(request, $1) }
@@ -62,15 +65,12 @@ struct TMouth {
         }
     }
 
-    /// Only a single bare argument can stand for a library title or ID.
-    /// An explicit path still means a file after it disappears.
+    /// Only a single argument can stand for a library title or ID.
     private func info(_ request: Request, _ file: Input) throws {
-        let name = file.name
-        if request.words.count > 1 || file.pipedAs != nil || name.hasPrefix("/") || name.hasPrefix("./")
-            || name.hasPrefix("../") || FileIdentity(itemAt: file.url) != nil {
+        if request.words.count > 1 || file.pipedAs != nil || file.isPath {
             try show(try book(at: file.url, pipedAs: file.pipedAs).details(), json: request.json)
         } else {
-            try library(request, name: name)
+            try library(request, name: file.name)
         }
     }
 
@@ -144,7 +144,9 @@ struct TMouth {
         try entry("delete", TMouthWording.delete, "BOOK ... [--force | --keep-files] [--yes] [--json]") // l10n: no (shell syntax)
         let answers = all ? "" : ImportChoice.pairs.map { "[" + $0.map(\.option).joined(separator: " | ") + "] " }.joined()
         try entry("import", TMouthWording.importFiles, "FILE ... [--folder NAME] \(answers)[--json]") // l10n: no (shell syntax)
-        if request.command == "import" { try TMouthWording.importOptions.forEach(line) }
+        let options = all ? "" : "[--folder NAME] \(answers)" // l10n: no (shell syntax)
+        try entry("open", TMouthWording.open, "FILE|BOOK \(options)[--json]") // l10n: no (shell syntax)
+        if Self.importing.contains(request.command) { try TMouthWording.importOptions.forEach(line) }
         if ["read", "info", "convert"].contains(request.command) { try line("- [--from txt|md|html]") } // l10n: no (shell syntax)
         if !all { try line(request.flagNames) }
     }
@@ -188,6 +190,12 @@ struct TMouth {
         let url: URL
         let pipedAs: BookFormat?
 
+        /// Whether this is a file or folder, and no title or ID of a book. An
+        /// explicit path still means a file after it disappears.
+        var isPath: Bool {
+            ["/", "./", "../"].contains(where: name.hasPrefix) || FileIdentity(itemAt: url) != nil
+        }
+
         /// A failed input needs only its last name, never a private path.
         var diagnosticName: String { pipedAs == nil ? url.lastPathComponent : "-" }
     }
@@ -217,6 +225,7 @@ struct TMouth {
         ]
         private static let takesValue: Set<String> = ["--chapter", "--to", "--out", "--data-dir", "--from", "--folder", "--limit"]
         private static let libraryFlags = ["--json", "--folder", "--limit"]
+        private static let importFlags = ["--folder"] + ImportChoice.allCases.map(\.option) + ["--json"]
 
         /// The same spellings drive validation, help and diagnostics.
         private static let commands = [
@@ -224,10 +233,10 @@ struct TMouth {
             "list": libraryFlags, "search": libraryFlags, "convert": ["--to", "--out", "--force", "--from"],
             "archive": ["--json", "--out"], "archive list": ["--json"], "archive extract": ["--out"], // l10n: no (shell syntax)
             "delete": ["--force", "--keep-files", "--yes", "--json"],
-            "import": ["--folder"] + ImportChoice.allCases.map(\.option) + ["--json"]
+            "import": importFlags, "open": importFlags
         ]
         /// The running app does these, in its own library alone.
-        private static let ofTheApp: Set = ["delete", "import"]
+        private static let ofTheApp = importing.union(["delete"])
         private let allowed: [String]
 
         /// Keep each short form beside its long form in a stable order.

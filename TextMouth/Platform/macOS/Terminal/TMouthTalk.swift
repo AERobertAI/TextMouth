@@ -39,6 +39,19 @@ extension TMouth {
             try command.json(row)
         }
 
+        /// Adds that `name`, at `index`, can't be used, and says which books it
+        /// fits, each as `tmouth list` prints it.
+        /// - Parameter printed: The books that the listener has just read of.
+        func add(_ index: Int, unclear name: String, fits: [FoundBook], printed: Set<UUID> = []) throws {
+            command.say(TMouth.labelled(name, TMouthWording.whichBook))
+            for book in fits where !printed.contains(book.id) {
+                command.say(book.titleAndAuthor)
+                command.say(book.id.uuidString)
+            }
+            try add(index, nil, fits.isEmpty
+                ? ["error": "not-found"] : ["error": "several-books", "candidates": fits.map(\.id.uuidString)])
+        }
+
         /// Ends the list, and returns the command's status.
         func end() throws -> Int32 {
             if prints { try command.line(rows == 0 ? "[]" : "]") }
@@ -46,14 +59,20 @@ extension TMouth {
         }
     }
 
-    /// Says that `name` can't be used, and which books it fits, each as
-    /// `tmouth list` prints it.
-    func explain(_ name: String, fits: [FoundBook]) {
-        say(Self.labelled(name, TMouthWording.whichBook))
-        for book in fits {
-            say(book.titleAndAuthor)
-            say(book.id.uuidString)
+    /// The books that each of `names` stands for in the library that is open:
+    /// a title, or an ID.
+    @MainActor func find(_ names: [String], through app: AppCaller) throws -> [[FoundBook]] {
+        let books: [[FoundBook]]
+        switch try app.ask(.findBooks(names), say: say) {
+        case .found(let found): books = found
+        case .refused(let refusal): throw Failure(message: refusal.words)
+        default: throw Failure.failed
         }
+        // The app's word alone isn't enough: every book must fit its name.
+        guard books.count == names.count, zip(names, books).allSatisfy({ name, fits in
+            fits.allSatisfy { Self.matcher(for: name)($0.title, $0.id) }
+        }) else { throw Failure.failed }
+        return books
     }
 
     /// Prints a line for the listener beside the command's results.

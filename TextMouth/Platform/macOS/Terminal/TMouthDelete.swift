@@ -21,25 +21,14 @@ extension TMouth {
         guard !asks || ask != nil else { throw Failure(message: TMouthWording.addYes) }
 
         let app = caller()
-        let books: [[FoundBook]]
-        switch try app.ask(.findBooks(names), say: say) {
-        case .found(let found): books = found
-        case .refused(let refusal): throw Failure(message: refusal.words)
-        default: throw Failure.failed
-        }
-        // The app's word alone isn't enough: every book must fit its name.
-        guard books.count == names.count, zip(names, books).allSatisfy({ name, fits in
-            fits.allSatisfy { Self.matcher(for: name)($0.title, $0.id) }
-        }) else { throw Failure.failed }
-
+        let books = try find(names, through: app)
         let results = Results(of: self, json: request.json)
         let isClear = books.allSatisfy { $0.count == 1 }
         var isOver = !isClear
         var seen = Set<UUID>()
         for (index, fits) in books.enumerated() {
             guard fits.count == 1, let book = fits.first else {
-                explain(names[index], fits: fits)
-                try results.add(index, nil, fits.isEmpty ? ["error": "not-found"] : ["error": "several-books", "candidates": fits.map(\.id.uuidString)])
+                try results.add(index, unclear: names[index], fits: fits)
                 continue
             }
             // A book named twice goes once.

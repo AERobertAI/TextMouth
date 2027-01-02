@@ -118,6 +118,8 @@ final class TMouthTests: XCTestCase {
         tmouth delete BOOK ... [--force | --keep-files] [--yes] [--json]
         Add files and folders to the library. The originals stay as they are.
         tmouth import FILE ... [--folder NAME] [--json]
+        Open a book in TextMouth. A file is added to the library first.
+        tmouth open FILE|BOOK [--json]
 
         """
         for arguments in [[], ["help"], ["--help"], ["--help", "convert"], ["--help", "--", "read"]] {
@@ -275,7 +277,7 @@ final class TMouthTests: XCTestCase {
     func testCommandHelpIsLocalAndVersionIncludesTheAppVersion() {
         assertOutput(["-h"], call(["--help"]).text)
         assertOutput(["--version"], "TextMouth \(BuildIdentity.current.version)\n")
-        for command in ["read", "info", "convert", "list", "search", "archive", "feed", "delete", "import"] {
+        for command in ["read", "info", "convert", "list", "search", "archive", "feed", "delete", "import", "open"] {
             let result = call([command, "--help"])
             XCTAssertEqual(result.status, 0, result.error)
             assertOutput([command, "-h"], result.text)
@@ -284,15 +286,19 @@ final class TMouthTests: XCTestCase {
             XCTAssertEqual(syntax.count, command == "archive" ? 2 : 1)
             XCTAssertEqual(result.text.contains("docx"), command == "convert")
         }
-        assertOutput(["import", "-h"], """
-        Add files and folders to the library. The originals stay as they are.
-        tmouth import FILE ... [--folder NAME] [--keep-both | --replace] [--separate-books | --one-audiobook] [--unpacked-books | --everything] [--json]
-        For a book that is in the library already, add --keep-both or --replace.
-        For a large archive, add --separate-books or --one-audiobook.
-        For a folder with unpacked books and single files, add --unpacked-books or --everything.
-        --folder, --keep-both, --replace, --separate-books, --one-audiobook, --unpacked-books, --everything, -j --json, -h --help
+        for (command, syntax) in [
+            ("import", "Add files and folders to the library. The originals stay as they are.\ntmouth import FILE ..."),
+            ("open", "Open a book in TextMouth. A file is added to the library first.\ntmouth open FILE|BOOK")
+        ] {
+            assertOutput([command, "-h"], syntax + """
+             [--folder NAME] [--keep-both | --replace] [--separate-books | --one-audiobook] [--unpacked-books | --everything] [--json]
+            For a book that is in the library already, add --keep-both or --replace.
+            For a large archive, add --separate-books or --one-audiobook.
+            For a folder with unpacked books and single files, add --unpacked-books or --everything.
+            --folder, --keep-both, --replace, --separate-books, --one-audiobook, --unpacked-books, --everything, -j --json, -h --help
 
-        """)
+            """)
+        }
         let archive = call(["archive", "extract", "-h"])
         XCTAssertTrue(archive.text.contains("tmouth archive extract"))
         XCTAssertFalse(archive.text.contains("tmouth archive list"))

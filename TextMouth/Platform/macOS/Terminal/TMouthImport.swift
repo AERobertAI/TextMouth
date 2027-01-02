@@ -3,14 +3,18 @@ import TextMouthBase
 
 /// `tmouth import` (FR132): has the TextMouth that runs import the files and
 /// folders named, one after another, and says what came in and what didn't.
+/// `tmouth open` brings a file in with it.
 ///
 /// What the app would ask is answered here, by an option or by the listener.
 /// Without an answer the book stays out of the library.
 @MainActor
 final class TMouthImport {
     private let command: TMouth
-    private let app: AppCaller
-    private let results: TMouth.Results
+    let app: AppCaller
+    let results: TMouth.Results
+    /// Whether the book of the file is to be opened, so that one the library
+    /// has already is as good as a new one.
+    private let opens: Bool
     /// Whether the output is JSON, which has no room for sentences.
     private let printsJSON: Bool
     /// The library folder for the books.
@@ -19,7 +23,12 @@ final class TMouthImport {
     private let choices: Set<ImportChoice>
 
     /// The IDs of the books that came in.
-    private var added = Set<UUID>()
+    private(set) var added = Set<UUID>()
+    /// The books to open: those that came in, and those that the library had
+    /// of the same files.
+    private(set) var found: [FoundBook] = []
+    /// Whether the app has asked about a file that isn't the one it has.
+    private var isOtherFile = false
     /// The answers that would have let more in.
     private var offered = Set<ImportChoice>()
     /// Whether the listener has just declined what the app asked.
@@ -27,7 +36,7 @@ final class TMouthImport {
     /// Whether the app isn't asked for anything more.
     private var isOver = false
     /// Whether Control-C was pressed.
-    private var isInterrupted = false
+    private(set) var isInterrupted = false
 
     /// How many seconds without news pass before the app is asked how far the
     /// import is. Once it has said so, it is left alone three times as long.
@@ -40,6 +49,7 @@ final class TMouthImport {
         guard !ImportChoice.pairs.contains(where: { choices.isSuperset(of: $0) }) else { throw TMouth.Failure.usage }
         self.command = command
         self.choices = choices
+        opens = request.command == "open"
         app = command.caller()
         printsJSON = request.json
         results = TMouth.Results(of: command, json: request.json)
@@ -48,10 +58,22 @@ final class TMouthImport {
         folder = parts.filter { $0 != "/" }.joined(separator: "/")
     }
 
-    /// Imports what `names` stand for. One that fails doesn't stop the others.
+    /// Imports what `names` stand for.
     /// - Returns: The command's status, 0 only if the library has all of it.
     func run(_ names: [String]) throws -> Int32 {
         guard !names.isEmpty, !names.contains("") else { throw TMouth.Failure.usage }
+        try take(names)
+        return try end()
+    }
+
+    /// Ends the output, and returns the command's status.
+    func end() throws -> Int32 {
+        let status = try results.end()
+        return isInterrupted ? TMouth.interrupted : status
+    }
+
+    /// Imports what `names` stand for. One that fails doesn't stop the others.
+    func take(_ names: [String]) throws {
         // A link stands for what it leads to, as in an open panel, and a file
         // named twice comes in once.
         var seen = Set<URL>()
@@ -87,8 +109,6 @@ final class TMouthImport {
         for (pair, words) in zip(ImportChoice.pairs, TMouthWording.importOptions) where !offered.isDisjoint(with: pair) {
             command.say(words)
         }
-        let status = try results.end()
-        return isInterrupted ? TMouth.interrupted : status
     }
 
     /// Why there is nothing at `file`. Nil if there is, and if Terminal can't
@@ -148,6 +168,7 @@ final class TMouthImport {
             case .added(let book, let isInPlace):
                 hasNews = true
                 added.insert(book.id)
+                note(book)
                 if !printsJSON {
                     let words = isInPlace ? DuplicateReplacement.replaced(title: book.title) : TMouthWording.added(book.title)
                     try command.line(TMouth.shown(words))
@@ -156,6 +177,10 @@ final class TMouthImport {
                 try results.add(index, book, ["action": isInPlace ? "replaced" : "added"])
             case .leftOut(let refusal, let file, let book, let options):
                 hasNews = true
+                if opens, refusal.code == .inLibrary, !isOtherFile, let book {
+                    note(book)
+                    continue
+                }
                 isOver = isOver || refusal.code == .cancelled
                 // The listener knows of what they have just declined.
                 if !hasDeclined { offered.formUnion(options) }
@@ -167,6 +192,11 @@ final class TMouthImport {
                 return
             }
         }
+    }
+
+    /// Notes `book` as one to open. An archive can hold a file twice.
+    private func note(_ book: FoundBook) {
+        if !found.contains(where: { $0.id == book.id }) { found.append(book) }
     }
 
     /// The app's next news, however long it takes. An app that has gone ends
@@ -227,7 +257,10 @@ final class TMouthImport {
             } else if let secret = command.password() {
                 return .password(secret.bytes)
             }
-        case .choice(let answers, let words, let book, _):
+        case .choice(let answers, let words, let book, let isSameFile):
+            // What is to be opened is in the library.
+            if opens, isSameFile { return .decline }
+            isOtherFile = book != nil
             if let ask = command.ask {
                 command.say(words)
                 if let book { command.say(book.id.uuidString) }
@@ -279,6 +312,11 @@ extension ImportChoice {
 }
 
 extension TMouthWording {
+    static var open: String {
+        // Translators: Terminal help for open.
+        InterfaceText.line("tmouth.open", "Open a book in TextMouth. A file is added to the library first.")
+    }
+
     static var importFiles: String {
         // Translators: Terminal help for import.
         InterfaceText.line("tmouth.import", "Add files and folders to the library. The originals stay as they are.")
