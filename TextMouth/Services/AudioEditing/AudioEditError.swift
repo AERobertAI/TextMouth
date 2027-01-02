@@ -126,7 +126,7 @@ enum AudioEditError: LocalizedError, Equatable, Sendable {
             return InterfaceText.line("audioEditError.editDoesNotFit", "An edit doesn't fit the audio.")
         case .editedElsewhere:
             // Translators: Audio edit error: another device edited the same audio, so the command just given was not carried out.
-            return InterfaceText.line("audioEditError.editedElsewhere", "This audio was edited elsewhere in the meantime, so nothing was done. The editor now has those edits. Check the place, then try again.")
+            return InterfaceText.line("audioEditError.editedElsewhere", "This audio was edited elsewhere in the meantime, so nothing was done. The editor now has those edits. Check where you are, then try again.")
         case .processingUnavailable:
             // Translators: Error when filters or volume change are unavailable.
             return InterfaceText.line("audioEditError.processingUnavailable", "Filters can't be applied here.")
