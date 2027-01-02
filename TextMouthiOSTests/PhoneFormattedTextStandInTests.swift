@@ -71,7 +71,10 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         let plain = try XCTUnwrap(plainText(in: window) as? PhoneBookTextView, "Nothing stood in for the page")
         XCTAssertTrue(plain.text.contains("Page 1 of part 1"), plain.text)
         XCTAssertEqual(text()?.webView.accessibilityElementsHidden, true, "VoiceOver would find the text twice")
-        XCTAssertTrue(bookContent === plain)
+        XCTAssertTrue(bookContent === plain, """
+        Book content is \(String(describing: bookContent)), in a window \(bookContent?.window != nil), in this one \(bookContent?.window === window); \
+        this window has \(views(in: window) { $0 is PhoneBookTextView || $0 is WKWebView })
+        """)
         _ = try waitForThePage(in: window, of: text)
     }
 
