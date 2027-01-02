@@ -50,6 +50,8 @@ final class TranscriptBookInfoModel: ObservableObject {
 
     /// Reads the line for a book.
     private let reader: Reader?
+    /// Hears of each choice, by the ID of its book.
+    private let chosen: @MainActor (UUID) -> Void
 
     /// Whether the text is read rather than the narrator played.
     @Published private(set) var prefersText = false
@@ -62,6 +64,7 @@ final class TranscriptBookInfoModel: ObservableObject {
         guard let bookID, offersNarration, prefersText != self.prefersText else { return }
         self.prefersText = prefersText
         NarrationChoice.save(prefersText: prefersText, for: bookID)
+        chosen(bookID)
     }
 
     /// Check the actual pairing even on first import, before the reader has
@@ -85,9 +88,10 @@ final class TranscriptBookInfoModel: ObservableObject {
         }
     }
 
-    /// A model that reads transcripts as the app does, or through `reader`.
-    init(reader: Reader? = nil) {
+    /// A model that reads transcripts as the app does, or through `reader`, and tells `chosen` of each choice.
+    init(reader: Reader? = nil, chosen: @escaping @MainActor (UUID) -> Void = { _ in }) {
         self.reader = reader
+        self.chosen = chosen
     }
 
     /// Reads the transcript of `book`, if there is one, and holds its line.

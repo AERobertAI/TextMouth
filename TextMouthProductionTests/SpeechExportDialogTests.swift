@@ -637,6 +637,30 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertEqual(SpeechExportStore.kept(in: dialog.environment.storeRoot), kept, "looking changed the chapters")
     }
 
+    /// The chapters kept of a temporary book are in the book's own folder and go with it. Those of the library's book stay, and
+    /// neither dialog tells of the other's (FR131).
+    func testATemporaryBooksChaptersAreKeptInItsOwnFolder() async throws {
+        let dialog = try await makeDialogCutShort("Speech Dialog Temporary Book")
+        let theirs = try XCTUnwrap(SpeechExportStore.kept(in: dialog.storeRoot))
+        let sessions = TemporaryBookSessions()
+        addTeardownBlock { @MainActor in sessions.endAll() }
+        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: writeSource(named: "Lock Keeper.md"))))
+        let library = try XCTUnwrap(sessions.library(ofBook: id))
+        library.updateLocalVoiceAndSpeed(bookID: id, voiceID: Self.ordinaryVoice, wpm: Self.bookSpeed, pitch: Self.bookPitch)
+        let own = library.home.localFolder(dialog.storeRoot)
+
+        let model = try await reopen(dialog, book: try XCTUnwrap(library.bookByID(id)), library: library)
+        XCTAssertNil(model.speechOptions?.keptWords)
+        _ = try await end(of: ExportRun(of: model))
+        XCTAssertEqual(SpeechExportStore.kept(in: own)?.note.bookID, id)
+        XCTAssertEqual(SpeechExportStore.kept(in: dialog.storeRoot), theirs)
+
+        sessions.end(id)
+        TemporaryBook.waitForRemovals()
+        XCTAssertNil(SpeechExportStore.kept(in: own))
+        XCTAssertEqual(SpeechExportStore.kept(in: dialog.storeRoot), theirs)
+    }
+
     /// While an export runs in any window the chapters are its own: the line goes, and comes back once it has ended with
     /// chapters kept. Options made meanwhile are the book's own. Chapters that macOS cleared away are told of no more at the
     /// next look (FR29).
@@ -1899,11 +1923,12 @@ final class SpeechExportDialogTests: XCTestCase {
         return dialog
     }
 
-    /// The model of `dialog` opened again, as after a quit, on its book or on `book`, over the same kept chapters, with only
-    /// spoken audio checked and its options made.
+    /// The model of `dialog` opened again, as after a quit, on its book or on `book`, of `library` if that is another, over the
+    /// same kept chapters, with only spoken audio checked and its options made.
     private func reopen(
         _ dialog: Dialog,
         book: Book? = nil,
+        library: LibraryViewModel? = nil,
         access: MaintenanceFileAccess = .live,
         defaults: UserDefaults? = nil,
         substitutions: TextSubstitutionService = TextSubstitutionService(rules: []),
@@ -1911,7 +1936,7 @@ final class SpeechExportDialogTests: XCTestCase {
     ) async throws -> BookExportModel {
         let model = BookExportModel(
             books: [book ?? dialog.book],
-            library: dialog.world.library,
+            library: library ?? dialog.world.library,
             destination: dialog.folder,
             access: access,
             speechEnvironment: dialog.environment,

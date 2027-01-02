@@ -3037,7 +3037,8 @@ extension ReaderViewModel {
     /// Tell `memoryGuard`, as this reader starts and stops playing, whether
     /// it plays: playing and not paused, or waiting to play on. The guard
     /// reads TextMouth's memory while any reader plays (B07). The reader
-    /// keeps the subscription returned.
+    /// keeps the subscription returned. The note the guard leaves for the next
+    /// launch names no temporary book, which may be gone by then (FR131).
     func followPlaybackForMemoryGuard(_ memoryGuard: PlaybackMemoryGuard = .shared) -> AnyCancellable {
         $isCurrentlyPlaying
             .combineLatest($isCurrentlyPaused)
@@ -3045,7 +3046,7 @@ extension ReaderViewModel {
             .removeDuplicates()
             .sink { [weak self] isPlaying in
                 guard let self else { return }
-                memoryGuard.reader(self, isPlaying: isPlaying, title: self.book.title)
+                memoryGuard.reader(self, isPlaying: isPlaying, title: self.book.belongsToSharedLibrary ? self.book.title : "")
             }
     }
 

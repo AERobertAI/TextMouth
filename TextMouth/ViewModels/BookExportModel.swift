@@ -521,6 +521,9 @@ final class BookExportModel: ObservableObject, Identifiable {
         self.destination = destination ?? Self.defaultDestination
         self.access = access
         self.writers = writers
+        // The chapters that a stopped export keeps speak the book's words. A temporary book's go with it (FR131).
+        var speechEnvironment = speechEnvironment
+        if let home = books.first?.home { speechEnvironment.storeRoot = home.localFolder(speechEnvironment.storeRoot) }
         self.speechEnvironment = speechEnvironment
         self.speechDefaults = speechDefaults
         self.substitutionService = substitutionService

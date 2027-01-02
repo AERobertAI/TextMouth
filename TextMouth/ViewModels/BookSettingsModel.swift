@@ -105,7 +105,7 @@ final class BookSettingsModel: ObservableObject {
         read = info
         let reread = BookInfoRereadModel(book: book, library: library)
         self.reread = reread
-        let transcript = TranscriptBookInfoModel()
+        let transcript = TranscriptBookInfoModel(chosen: { [weak library] in library?.workKept($0) })
         self.transcript = transcript
         let chapterNames = ChapterNamesModel(book: book, library: library)
         self.chapterNames = chapterNames

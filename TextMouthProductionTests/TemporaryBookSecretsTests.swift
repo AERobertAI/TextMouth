@@ -173,6 +173,86 @@ final class TemporaryBookSecretsTests: TemporaryBookTestCase {
         }
     }
 
+    // MARK: - What is kept outside its home
+
+    /// The choice of Narrator or Text, which the preferences keep under the book's ID, counts as work on the book. It goes with
+    /// the book, and so does what the preferences keep of its manifest. Those of a book that was saved stay, since the
+    /// library's book has the same ID.
+    @MainActor
+    func testWhatThePreferencesKeepOfABookGoesWithIt() async throws {
+        let manifests = BookManifestEditSessions.shared
+        /// The names of the preferences that say anything of the book `id`.
+        func kept(of id: UUID) -> [String] {
+            manifests.queue.sync {}
+            return TextMouthRuntime.current.preferences.dictionaryRepresentation()
+                .filter { "\($0)".contains(id.uuidString) }.map(\.key).sorted()
+        }
+        for isSaved in [false, true] {
+            let opened = try open(track("Bells \(isSaved).wav", seconds: 2))
+            let (id, book) = (opened.id, try opened.book())
+            var transcript = try TranscriptFixtures.transcript(of: book, sentences: [:])
+            transcript.source = .daisyNarration
+            transcript.files[0].sentences = [TranscriptFixtures.sentence("The bell rings twice.", from: 0, to: 1_500)]
+            try TranscriptStore.write(transcript, into: book.tmbDirectory)
+            let transcriptInfo = try bookSettings(of: book, in: opened.library).transcript
+            await transcriptInfo.load(for: book)
+            XCTAssertTrue(transcriptInfo.offersNarration)
+            XCTAssertFalse(opened.sessions.isChanged(id))
+            transcriptInfo.choose(prefersText: true)
+            XCTAssertTrue(opened.sessions.isChanged(id))
+            manifests.queue.sync {
+                manifests.owed.setOwed([.title], by: id)
+                manifests.owed.setPassed([.title: [ManifestOwedFields.digest(of: "Evenings")]], in: id)
+                manifests.owed.noteReplaced([.author: "Odalys Brennecke"], by: [:], in: id)
+            }
+            let before = kept(of: id)
+            XCTAssertEqual(before.count, 4, "\(before)")
+
+            if isSaved {
+                opened.sessions.finishSaved(id, in: LibraryViewModel(initializeServices: false))
+            } else {
+                opened.sessions.end(id)
+            }
+            XCTAssertEqual(kept(of: id), isSaved ? before : [])
+            NarrationChoice.save(prefersText: false, for: id)
+            manifests.forget(id)
+            XCTAssertEqual(kept(of: id), [])
+        }
+    }
+
+    /// What the memory guard leaves for the next launch, when it has to quit while a book plays, names a book of the library
+    /// and no temporary one.
+    @MainActor
+    func testTheMemoryGuardsNoteNamesNoTemporaryBook() throws {
+        let opened = try open(tracks())
+        let theirs = try LibraryViewModel.importSource(
+            track("Theirs.wav", seconds: 1), asksIfIndexFile: true, toFolder: shelf, observer: nil, chapterNames: nil
+        ).book
+        let model = LibraryViewModel(initializeServices: false)
+        model.library.books.append(theirs)
+        for (library, book) in [(opened.library, try opened.book()), (model, theirs)] {
+            let reader = openReader(on: book, in: library)
+            reader.soundEffectService = RecordedSoundEffects()
+            waitForReaderToLoad(reader)
+            let note = LockedValue<MemoryQuitMarker?>(nil)
+            var environment = PlaybackMemoryGuard.Environment()
+            environment.readFootprint = { MemoryGuardPolicy.quitCeiling }
+            (environment.readInterval, environment.idleReadInterval) = (3_600, 3_600)
+            environment.writeMarker = { note.value = $0 }
+            environment.savePendingWrites = {}
+            environment.quit = {}
+            environment.quitFromAnyThread = {}
+            let memoryGuard = PlaybackMemoryGuard(isEnabled: true, environment: environment)
+            let following = reader.followPlaybackForMemoryGuard(memoryGuard)
+            reader.play()
+            XCTAssertTrue(eventually { reader.isCurrentlyPlaying }, book.title)
+            memoryGuard.readNow()
+            XCTAssertEqual(note.value?.bookTitle, book.belongsToSharedLibrary ? book.title : "")
+            following.cancel()
+            reader.stop()
+        }
+    }
+
     // MARK: - Late saves and stops
 
     /// A row from before its book's file got another form, which a save still carries, doesn't get into the record any more.

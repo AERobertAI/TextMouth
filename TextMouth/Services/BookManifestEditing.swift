@@ -612,6 +612,12 @@ extension ManifestOwedFields {
         setDigests(Self.replacedKey, replaced, of: bookID)
     }
 
+    /// Forgets all that is recorded of the manifest of the book `bookID`.
+    func forget(_ bookID: UUID) {
+        if stored[bookID.uuidString] != nil { setOwed([], by: bookID) }
+        for key in [Self.passedKey, Self.replacedKey] { setDigests(key, [:], of: bookID) }
+    }
+
     /// Forgets the values written over in `fields`, which another device changed.
     func forgetReplaced(_ fields: some Sequence<Book.MetadataField>, in bookID: UUID) {
         var replaced = replaced(in: bookID)
@@ -734,6 +740,12 @@ final class BookManifestEditSessions: Sendable {
     /// Ends the session of the book `bookID`, if there is one.
     func end(_ bookID: UUID) {
         _ = sessions.withLock { $0.removeValue(forKey: bookID) }
+    }
+
+    /// Forgets the book `bookID`, which has gone for good, once what the queue still does for it is done.
+    func forget(_ bookID: UUID) {
+        end(bookID)
+        queue.async { [owed] in owed.forget(bookID) }
     }
 
     /// Whether the book `bookID`'s manifest is being edited.

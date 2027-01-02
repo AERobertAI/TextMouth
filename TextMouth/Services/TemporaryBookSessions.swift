@@ -282,7 +282,8 @@ final class TemporaryBookSessions {
     }
 
     /// Takes the temporary book `id` off the disk, whatever has it open: its reader has to be closed first, since a reader
-    /// that writes later would make the book's folder again. Work that goes on in the book stops, without a word.
+    /// that writes later would make the book's folder again. Work that goes on in the book stops, without a word. What the
+    /// preferences keep under the book's ID goes with it.
     func end(_ id: UUID) {
         deletesAtQuit.remove(id)
         guard let session = sessions.removeValue(forKey: id) else { return }
@@ -290,6 +291,8 @@ final class TemporaryBookSessions {
         ended.insert(id)
         session.library.stopWork(on: id)
         session.owner.end()
+        NarrationChoice.save(prefersText: false, for: id)
+        BookManifestEditSessions.shared.forget(id)
     }
 
     /// Ends every open book and waits until each is off the disk.
