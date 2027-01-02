@@ -262,6 +262,82 @@ final class AudioEditTimelineTests: XCTestCase {
 
     // MARK: - Stretches of Sound
 
+    /// One Mac divides a chapter, then the other cuts two seconds.
+    /// Chapter two on the older row is chapter three now. Neither the
+    /// bookmark nor the position has a mark of the file it came from.
+    func testOlderPlacesKeepTheirChapterStartAcrossSaves() throws {
+        let split = singleEdit(.setChapter(at: 4, title: "Part"), before: 20, after: 20)
+        let cut = singleEdit(.cut(.init(start: 11, end: 13)), before: 20, after: 18)
+        let first = AudioEditPlaces.Change(
+            from: .init(book: "initial"), to: .init(book: "split"), route: split, source: .chapters(starts: [0, 100])
+        )
+        let next = AudioEditPlaces.Change(from: first.to, to: .init(book: "short"), route: cut)
+        let history = try JSONDecoder().decode([AudioEditPlaces.Change].self, from: JSONEncoder().encode([first, next]))
+        let before = placeIndex([40, 60, 100]), after = placeIndex([40, 60, 80])
+        let bookmark = Bookmark(number: 1, chapterIndex: 1, characterOffset: 50)
+        let position = ReadingPosition(chapterIndex: 1, characterOffset: 50, globalCharacterOffset: 150)
+        let moved = AudioEditPlaces.follow(
+            cut, bookmarks: [bookmark], position: position, track: nil, from: before, to: after,
+            edition: .init(book: "short", index: after, changes: history), rowHash: "initial"
+        )
+        XCTAssertEqual(moved.bookmarks.first?.place, .init(chapter: 2, offset: 30))
+        XCTAssertEqual(moved.position?.place, moved.bookmarks.first?.place)
+        XCTAssertEqual(moved.position?.globalCharacterOffset, 130)
+        XCTAssertEqual(moved.bookmarks.first?.audioPlace?.start, 100)
+    }
+
+    /// The folder checksum changes on every save. The first Mac cuts
+    /// twice in the second track, changing its extension. The other
+    /// saves a change to the first. Follow only the cuts its row lacks.
+    func testOlderPlacesFollowTheRightSavesOfEachTrack() throws {
+        let first = AudioEditPlaces.Change(
+            from: .init(book: "initial", track: "b.mp3"), to: .init(book: "initial", track: "b.m4a", render: "one"),
+            route: singleEdit(.cut(.init(start: 0, end: 1)), before: 10, after: 9), source: .tracks(hash: "initial")
+        )
+        let second = AudioEditPlaces.Change(
+            from: first.to, to: .init(book: "initial", track: "b.m4a", render: "two"),
+            route: singleEdit(.cut(.init(start: 4, end: 6)), before: 9, after: 7), source: .tracks(hash: "short")
+        )
+        let third = AudioEditPlaces.Change(
+            from: .init(book: "initial", track: "a.wav"), to: .init(book: "initial", track: "a.wav", render: "three"),
+            route: singleEdit(.trimStart(to: 1), before: 10, after: 9), source: .tracks(hash: "shorter")
+        )
+        let names = ["a.wav", "b.m4a"]
+        let before = placeIndex([100, 70], tracks: names), after = placeIndex([90, 70], tracks: names)
+        let history = try JSONDecoder().decode([AudioEditPlaces.Change].self, from: JSONEncoder().encode([first, second, third]))
+        let saved = AudioEditPlaces.Edition(
+            book: "initial", index: after, changes: history, renders: ["a.wav": "three", "b.m4a": "two"]
+        )
+        for (row, old) in [("initial", 80), ("short", 70), ("shorter", 50)] {
+            let places = AudioEditPlaces.follow(
+                third.route, bookmarks: [Bookmark(number: 1, chapterIndex: 1, characterOffset: old)],
+                position: ReadingPosition(chapterIndex: 1, characterOffset: old, globalCharacterOffset: 100 + old),
+                track: .init(before: "a.wav", after: "a.wav"), from: before, to: after, edition: saved, rowHash: row
+            )
+            XCTAssertEqual(places.bookmarks.first?.place, .init(chapter: 1, offset: 50), row)
+            XCTAssertEqual(places.position?.globalCharacterOffset, 140, row)
+            XCTAssertEqual(places.position?.audioPlace?.file, second.to, row)
+        }
+    }
+
+    /// One save whose sound moves by a single edit.
+    private func singleEdit(_ edit: AudioEdit, before: Double, after: Double) -> AudioEditorTimeMap.Route {
+        var route = AudioEditorTimeMap.Route()
+        let entry = AudioEditEntry(id: UUID(), madeAt: Date(), edit: edit)
+        route.make(.init(entry, before: before, after: after))
+        return route
+    }
+
+    /// A chapter per length, counted in tenths of a second. Only a
+    /// folder of tracks has a separate path for each chapter.
+    private func placeIndex(_ lengths: [Int], tracks: [String]? = nil) -> BookContentIndex {
+        let folder = URL(fileURLWithPath: "/book/audio", isDirectory: true)
+        return BookContentIndex.build(
+            fromChapters: lengths.map { Chapter(title: "Part", text: String(repeating: " ", count: $0)) }, format: .audio,
+            audioFilePaths: tracks?.map { folder.appendingPathComponent($0).path }, audioBaseURL: folder
+        )
+    }
+
     /// A later sync has only the saved route and the listener's old
     /// mark. Within a mixed chapter every occurrence is still distinct.
     func testSavedSectionRouteFollowsEachUseOfATrackAndTheTrackBetween() throws {

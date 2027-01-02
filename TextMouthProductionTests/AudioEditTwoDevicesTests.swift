@@ -192,6 +192,7 @@ final class AudioEditTwoDevicesTests: XCTestCase {
                 // Where the sound of each bookmark is now, if it is anywhere.
                 let places = marked.map { block in blocks.firstIndex(of: block).map { 2 * $0 + 1 } }
                 for (device, offsets) in [(at, devices.offsets(on: at)), (1 - at, devices.offsets(on: 1 - at, inTheFileOf: at))] {
+                    guard offsets.count == places.count else { return XCTFail("Seed \(seed) changed the number of bookmarks on \(device)") }
                     followed[device] = followed[device].filter { places[$0] != nil }
                     for index in followed[device].sorted() where offsets[index] != places[index] {
                         return XCTFail(
@@ -281,8 +282,12 @@ private final class TwoDevices {
     /// Does `work` in the editor of the device `at`, while the library is that device's.
     @discardableResult
     func on<Result>(_ at: Int, _ work: (AudioEditSession) async throws -> Result) async throws -> Result {
+        guard !library.library.books.isEmpty else { throw AudioEditError.bookNotInLibrary }
         library.library.books[0] = rows[at]
-        defer { rows[at] = library.library.books[0] }
+        defer {
+            if let row = library.library.books.first { rows[at] = row }
+            else { XCTFail("The recording disappeared from the library") }
+        }
         return try await work(editors[at])
     }
 
@@ -329,10 +334,11 @@ private final class TwoDevices {
         }
         let samples = chunk + 8, end = try XCTUnwrap(samples <= file.count ? samples + Int(number(at: chunk + 4)) : nil)
         XCTAssertLessThanOrEqual(end, file.count)
-        return stride(from: samples + 2 * Self.block, to: min(end, file.count), by: 4 * Self.block).map { middle in
+        // A truncated last sample cannot supply the four bytes of a level.
+        return stride(from: samples + 2 * Self.block, to: min(end, file.count) - 3, by: 4 * Self.block).map { middle in
             let sample = number(at: middle)
             let level = hasFloats ? Float(bitPattern: sample) : Float(Int32(bitPattern: sample)) / 0x1p31
-            return Int(exactly: (level * Self.levels).rounded()).flatMap { $0 == 0 ? nil : $0 - 1 }
+            return Int(exactly: (level * Self.levels).rounded()).flatMap { $0 > 0 ? $0 - 1 : nil }
         }
     }
 }

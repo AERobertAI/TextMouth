@@ -602,7 +602,7 @@ extension AudioEditHistoryStore {
             from = .init(book: old)
             to = .init(book: bookHash)
         }
-        return from == to ? nil : .init(from: from, to: to, route: move.route, sections: move.sections)
+        return from == to ? nil : .init(from: from, to: to, route: move.route, sections: move.sections, source: move.source)
     }
 
     /// Keep the exact route before clearing the stopped-save note. The lock

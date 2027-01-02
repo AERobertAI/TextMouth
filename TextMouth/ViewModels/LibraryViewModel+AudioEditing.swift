@@ -352,6 +352,18 @@ extension LibraryViewModel {
             prepared.package = sections.stage.directory
             prepared.stagingSections = true
             if prepared.move == nil { prepared.move = AudioEditHistoryStore.move(of: book, along: .init(), in: request.package) }
+        } else if prepared.move != nil {
+            // Another device can still have unmarked places, even when
+            // this one has none. Name the layout actually being replaced.
+            if request.audioFile == request.bookFile {
+                if let layout = previousLayout ?? BookContentAnalysisService.trustedSavedIndex(for: book, audioBaseURL: nil),
+                   layout.audioLayout == .singleFile, layout.chapters.count > 1 {
+                    prepared.move?.source = .chapters(starts: layout.chapters.map(\.startCharacterOffset))
+                }
+            } else if let tracks = BookFileReading.editedTracks(in: book),
+                      let hash = BookFileReading.checksum(of: tracks, in: book) {
+                prepared.move?.source = .tracks(hash: hash)
+            }
         }
         let request = prepared
         var render = try AsyncBridge.waitForResult {
