@@ -18,6 +18,12 @@ private final class RecordingWindowDelegate: NSObject, NSWindowDelegate {
     }
 }
 
+/// How often a test's stand-in for the quit's question was asked.
+@MainActor
+private final class QuestionCount {
+    var value = 0
+}
+
 /// The guard in front of a reader window's delegate (FR131), as far as it goes without a question on screen: which
 /// windows get one, that everything else still reaches the window's own delegate, and that a window with nothing to ask
 /// closes as before.
@@ -87,5 +93,20 @@ final class TemporaryBookWindowGuardTests: TemporaryBookTestCase {
         XCTAssertFalse(TemporaryBookCloseReview.holdQuit(sessions: sessions))
         sessions.endForTermination()
         XCTAssertFalse(sessions.holds(id))
+    }
+
+    /// The app's quit asks the temporary books' question with the others that come before anything is flushed, and a
+    /// question that holds the quit cancels it.
+    @MainActor
+    func testTheAppsQuitIsCancelledWhileTheQuestionHoldsIt() {
+        let delegate = AppDelegate()
+        let asked = QuestionCount()
+        delegate.requestTermination = {}
+        delegate.temporaryBooksHoldQuit = {
+            asked.value += 1
+            return true
+        }
+        XCTAssertEqual(delegate.applicationShouldTerminate(NSApplication.shared), .terminateCancel)
+        XCTAssertEqual(asked.value, 1)
     }
 }
