@@ -332,9 +332,9 @@ class TerminalDeleteProbeTests(unittest.TestCase):
 class OlderMacProbeTests(unittest.TestCase):
     """Scripts/agents/probes/older-mac/run.py uses the real app on GitHub's oldest macOS, and never on anyone's own Mac (Q108)."""
 
-    # Stands in for the command: it knows three formats, and the lines in the middle can spoil one.
+    # Stands in for the command: its help ends as the real one's, it knows three formats, and the lines in the middle can spoil one.
     COMMAND = """#!/bin/sh
-case "$1 $2" in "convert -h") echo "tmouth convert FILE"; echo "txt, md, epub"; exit ;; esac
+case "$1 $2" in "convert -h") printf "%%s\\n" "tmouth convert FILE" "txt, md, epub" "- [--from txt|md|html]" "--to, --out"; exit ;; esac
 %s
 case "$1" in convert) cp "$2" "$6" ;; read) cat "$2" ;; esac
 """
@@ -369,6 +369,25 @@ case "$1" in convert) cp "$2" "$6" ;; read) cat "$2" ;; esac
             status = self.probe.run(folder, 30, Path(folder) / "TextMouth.app", environment=RUNNER_ENV, home=Path(folder) / "runner",
                                     run_command=lambda command, **_: subprocess.CompletedProcess(command, 0, stdout="15.7"))
         self.assertEqual((status, runner_program.parse_checks(out.getvalue())), (1, (1, 1)))
+
+    def test_an_app_that_cannot_be_opened_is_a_failure_that_keeps_the_logs(self):
+        def refuses(probe, folder, epub):
+            (probe.data / "Logs").mkdir(parents=True)
+            (probe.data / "Logs/app.log").write_text("the last words", encoding="utf-8")
+            raise subprocess.CalledProcessError(1, ["open"])
+
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(out):
+            folder = Path(folder)
+            program = folder / "TextMouth.app/Contents/MacOS/TextMouth"
+            program.parent.mkdir(parents=True)
+            program.touch()
+            with mock.patch.object(self.probe.Probe, "run_command", lambda *_: None), \
+                 mock.patch.object(self.probe.Probe, "run_app", refuses):
+                status = self.probe.run(folder, 30, folder / "TextMouth.app", environment=RUNNER_ENV, home=folder / "runner",
+                                        run_command=lambda command, **_: subprocess.CompletedProcess(command, 0, stdout="15.7"))
+            kept = (folder / "app-logs/app.log").read_text(encoding="utf-8")
+        self.assertEqual((status, runner_program.parse_checks(out.getvalue()), kept), (1, (1, 1), "the last words"))
 
     def test_every_format_the_command_names_is_written_and_read_back(self):
         said, checks, failed = self.converted()

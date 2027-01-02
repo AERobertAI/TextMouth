@@ -24,7 +24,8 @@ COMMAND_SECONDS = 90
 # How long the app has to open and to add the books.
 APP_SECONDS = 180
 
-Book = namedtuple("Book", "title id package")
+# `opened`: when a reader last opened the book, or None.
+Book = namedtuple("Book", "title id package opened")
 
 
 def may_run(environment, home):
@@ -67,7 +68,8 @@ class AppProbe:
             rows = json.loads((self.data / "library.json").read_text(encoding="utf-8"))["books"]
         except (OSError, ValueError, KeyError):
             return {}
-        return {row["title"]: Book(row["title"], row["id"], self.data / "Library" / row.get("folderPath", "") / row["tmbDirectoryName"])
+        return {row["title"]: Book(row["title"], row["id"], self.data / "Library" / row.get("folderPath", "") / row["tmbDirectoryName"],
+                                   row.get("lastOpened"))
                 for row in rows}
 
     def open(self, *files):

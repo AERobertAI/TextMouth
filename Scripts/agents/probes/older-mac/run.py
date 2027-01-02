@@ -80,8 +80,8 @@ class Probe(AppProbe):
         book = folder / "Crates.md"
         book.write_text(BOOK, encoding="utf-8")
         status, said = self.tmouth("convert", "-h")
-        formats = said.strip().splitlines()[-1].split(", ") if said.strip() else []
-        self.check("the help of convert ends with the formats", status == 0 and {"txt", "md", "epub"} <= set(formats))
+        formats = next((line.split(", ") for line in said.splitlines() if line.startswith("txt, md, ")), [])
+        self.check("the help of convert names the formats", status == 0 and "epub" in formats)
         status, said = self.tmouth("read", book)
         self.check("a book is read", status == 0 and MARK in said)
         for form in formats:
@@ -95,25 +95,44 @@ class Probe(AppProbe):
         return folder / "Converted.epub"
 
     def run_app(self, folder, epub):
-        """The app: it starts, adds two texts and an EPUB, opens each in a reader, and starts again with its library."""
+        """The app: it starts, adds two texts and an EPUB and opens each, and after a forced end it goes on with its library."""
         self.end()
-        books = self.add(["Crates", "Barrels"], folder)
-        self.check("TextMouth opened and added two texts", books is not None)
+        self.check("TextMouth opened and added two texts", self.add(["Crates", "Barrels"], folder) is not None)
         count = len(self.books())
-        self.open(epub)
+        if epub.is_file():
+            self.open(epub)
         self.check("it added an EPUB", wait_for(lambda: len(self.books()) == count + 1, COMMAND_SECONDS))
-        time.sleep(QUIET_SECONDS)
-        self.check(f"it is still open {QUIET_SECONDS} seconds later", len(self.running()) == 1)
-        self.check_no_crash("with three books open")
+        self.check("a reader opened all three", wait_for(
+            lambda: sum(book.opened is not None for book in self.books().values()) >= 3, COMMAND_SECONDS))
+        self.check_still_open("with three books open")
 
         self.end()
         kept = set(self.books())
-        self.open()
-        self.check("it starts again", wait_for(lambda: len(self.running()) == 1, COMMAND_SECONDS))
-        time.sleep(QUIET_SECONDS)
-        self.check("it stays open, with its library", len(self.running()) == 1 and set(self.books()) == kept and len(kept) >= 3)
-        self.check_no_crash("after the second start")
+        # Only an app that has read its library can save it with one book more.
+        added = self.add(["Staves"], folder)
+        self.check("it started again and added a text to the same library", added is not None and kept < set(self.books()))
+        self.check_still_open("after the second start")
         self.end()
+
+    def check_still_open(self, when):
+        """Checks that the app is open, and hasn't crashed, after a while in which nothing happened."""
+        time.sleep(QUIET_SECONDS)
+        self.check(f"it stays open {when}", len(self.running()) == 1)
+        self.check_no_crash(when)
+
+    def run_all(self, folder):
+        """Goes through all the cases. What ends them early, such as an app that can't be opened, is a failed check."""
+        try:
+            self.run_app(folder, self.run_command(folder))
+        except (OSError, subprocess.SubprocessError) as error:
+            self.check(f"all cases were tried: {error}", False)
+
+    def keep_logs(self, out):
+        """Copies the app's own logs and the crash reports to `out`."""
+        if (self.data / "Logs").is_dir():
+            shutil.copytree(self.data / "Logs", Path(out) / "app-logs", dirs_exist_ok=True)
+        for report in self.crashes():
+            shutil.copy(report, out)
 
 
 def build(scratch, limit_minutes, run_command):
@@ -141,14 +160,12 @@ def run(out, limit_minutes, app=None, *, environment=None, home=None, run_comman
         if not app or not (app / "Contents/MacOS/TextMouth").is_file():
             print(f"no app at {app}\nChecks: 1, failed: 1", flush=True)
             return 1
+        app = app.resolve()
         command = scratch / "tmouth"
-        command.symlink_to(app.resolve() / "Contents/MacOS/TextMouth")
+        command.symlink_to(app / "Contents/MacOS/TextMouth")
         probe = Probe(app, command, home)
-        probe.run_app(scratch, probe.run_command(scratch))
-        if (probe.data / "Logs").is_dir():
-            shutil.copytree(probe.data / "Logs", Path(out) / "app-logs", dirs_exist_ok=True)
-        for report in probe.crashes():
-            shutil.copy(report, out)
+        probe.run_all(scratch)
+        probe.keep_logs(out)
         return probe.verdict()
 
 
