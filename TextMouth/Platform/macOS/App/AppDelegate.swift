@@ -342,6 +342,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statsService.endSession()
         statsService.flushPendingSaves()
         statsService.shutdown()
+        // Last, when nothing reads any longer: the temporary books that were open go off the disk (FR131).
+        TemporaryBookSessions.shared.endAll()
     }
 
     /// Takes the items opened from Finder, with Open With, a drop on the

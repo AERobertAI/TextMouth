@@ -1250,6 +1250,21 @@ extension LibraryViewModel {
         }
     }
 
+    /// Opens `url`, a file or a folder, in a reader as a temporary book (FR131): imported apart from the library
+    /// (`importTemporaryBook(from:)`), registered as open, and shown by whatever opens this library's readers
+    /// (`readerOpener`), which finds the book's own library among `sessions`.
+    /// - Returns: The ID of the book that a reader was asked for, or why there is no book. Nothing is said or shown for a
+    ///   failure: the command that asked does that.
+    @discardableResult
+    func openTemporaryBook(from url: URL, sessions: TemporaryBookSessions = .shared) async -> Result<UUID, Error> {
+        await importTemporaryBook(from: url).flatMap { owner in
+            // Nobody else has seen the owner, so the book is there to claim.
+            guard let id = sessions.begin(owner) else { return .failure(CocoaError(.fileNoSuchFile)) }
+            readerOpener(id)
+            return .success(id)
+        }
+    }
+
     /// Runs `work`, an import whose result the caller takes and the library doesn't, on the import queue, after whatever waits
     /// there. Its progress is shown under `name`, and a Cancel while it waited ends it before it begins. `cleanUp` runs at its
     /// end, however it ends.

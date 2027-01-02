@@ -457,6 +457,21 @@ final class ReaderViewModel: ObservableObject {
     /// the library was found to be (FR02).
     var cloudSession = ReaderCloudSession()
     let readingStatsService = ReadingStatsService.shared
+
+    /// Whether listening to this book counts in the listener's statistics. A temporary book's doesn't (FR131): it would
+    /// leave its time, its ID and, at its end, its title behind, and tell whoever follows finished books of a book that the
+    /// library never held.
+    var countsListening: Bool { book.belongsToSharedLibrary }
+
+    /// Credits listening to this book from now on, as playback starts, unless nothing of it counts (`countsListening`).
+    func startListeningSession() {
+        if countsListening { readingStatsService.startSession(bookID: book.id) }
+    }
+
+    /// Ends the crediting that `startListeningSession()` began, if this book's is the one under way.
+    func endListeningSession() {
+        if countsListening { readingStatsService.endSession(bookID: book.id) }
+    }
     let audioPlaybackService = AudioPlaybackService()
 
     /// Whether this book is an audio book (uses audio playback instead of TTS)

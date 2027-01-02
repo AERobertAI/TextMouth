@@ -699,7 +699,7 @@ extension ReaderViewModel {
     /// and Now Playing told, as the announcement paused it.
     func settlePauseLeftByWhereAmI() {
         sleepTimerService.pauseCountdown(by: readerID)
-        readingStatsService.endSession(bookID: book.id)
+        endListeningSession()
         recordPlaybackStopped()
         // An audiobook's Playing state is the reader's own, which the
         // announcement's direct pause left showing Playing; still loaded,

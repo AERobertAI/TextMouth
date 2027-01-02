@@ -38,9 +38,12 @@ struct ReaderWindowContent: View {
     var body: some View {
         let _ = ViewBodyCounter.record("ReaderWindowContent")
         if let shownBookID = bookID {
+            // A temporary book is in a library of its own (FR131), which its reader and every sheet below get in place of
+            // the listener's.
+            let library = TemporaryBookSessions.shared.library(ofBook: shownBookID) ?? libraryViewModel
             BookReaderWindowView(
                 bookID: shownBookID,
-                libraryViewModel: libraryViewModel,
+                libraryViewModel: library,
                 settingsViewModel: settingsViewModel,
                 sleepTimer: sleepTimerHolder.timer,
                 // Listening goes on to another book in this window (0.2.5):
@@ -52,6 +55,7 @@ struct ReaderWindowContent: View {
             // keep the old view and its reader, and the window would go on
             // showing the old book.
             .id(shownBookID)
+            .environmentObject(library)
         }
     }
 }
@@ -211,6 +215,8 @@ struct BookReaderWindowView: View {
                     LibraryWindowRouter.shared.unregisterReaderWindow(window)
                 }
                 viewModel.close()
+                // A temporary book goes with its last reader (FR131). Any other book is left alone.
+                TemporaryBookSessions.shared.readerClosed(ofBook: bookID)
             }
             .frame(minWidth: 600, minHeight: 400)
     }
@@ -234,9 +240,13 @@ struct BookReaderWindowView: View {
     /// from the reading list (FR09) begins "Reading List" in place of
     /// "Book", so the window says it wherever VoiceOver or an eye meets it,
     /// as the user asked on October 7, 2026: "the window title should be
-    /// slightly different to indicate it in some way".
+    /// slightly different to indicate it in some way". A temporary book
+    /// (FR131) begins "Temporary Book", which the book itself tells: it is
+    /// in a home of its own.
     nonisolated static func windowTitle(for book: Book, readFromReadingList: Bool) -> String {
-        let prefix = readFromReadingList ? ReadingListReaderWording.windowTitlePrefix : windowTitlePrefix
+        // A temporary book says so before anything else (FR131). It is on no reading list.
+        let prefix = !book.belongsToSharedLibrary ? TemporaryBookWording.windowTitlePrefix
+            : readFromReadingList ? ReadingListReaderWording.windowTitlePrefix : windowTitlePrefix
         if Book.isUnknownAuthor(book.author) {
             // Translators: Label and value, shortcut group and action, or authorless reader title. %1$@: label/group/prefix. %2$@: value/action/title.
             return InterfaceText.line("common.valueColonValue", "\(prefix): \(book.title)")

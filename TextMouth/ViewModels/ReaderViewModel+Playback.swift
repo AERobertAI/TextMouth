@@ -85,7 +85,7 @@ extension ReaderViewModel {
         claimPlayback()
         soundEffectService?.play(for: .play)
         recordPlaybackStarted()
-        readingStatsService.startSession(bookID: book.id)
+        startListeningSession()
         // Resume any sleep-timer countdown that was halted at the
         // matching pause(), or as it was set while the book loaded. No-op
         // when none was (expired/cancelled timer, heading/chapter mode).
@@ -244,7 +244,7 @@ extension ReaderViewModel {
         claimPlayback()
         soundEffectService?.play(for: .play)
         recordPlaybackStarted()
-        readingStatsService.startSession(bookID: book.id)
+        startListeningSession()
         sleepTimerService.resumeCountdown(by: readerID)
         if restartPlaybackBackendOnNextResume {
             restartPlaybackAtCursor()
@@ -279,7 +279,7 @@ extension ReaderViewModel {
         soundEffectService?.play(for: .play)
         applyRewindOnResume()
         recordPlaybackStarted()
-        readingStatsService.startSession(bookID: book.id)
+        startListeningSession()
         sleepTimerService.resumeCountdown(by: readerID)
         // Restart from the cursor instead of resuming after an audio-route
         // change, and when nothing speakable follows the cursor in the loaded
@@ -635,7 +635,7 @@ extension ReaderViewModel {
             // closing the reader stops the timer it owns afterwards.
             sleepTimerService.pauseCountdown(by: readerID)
         }
-        readingStatsService.endSession(bookID: book.id)
+        endListeningSession()
         // A stopped reader rests wherever it is with no media session, so
         // its skips move the cursor only: a finished book that is stopped,
         // by Release Media Controls or by closing, is finished no longer,
@@ -1183,7 +1183,7 @@ extension ReaderViewModel {
         // reported after all, could not move on from it.
         chapterPlaybackGeneration += 1
         cursorPlace = place
-        readingStatsService.endSession(bookID: book.id)
+        endListeningSession()
         nowPlayingService.updateNowPlayingInfo(
             title: book.title, author: book.briefAuthor, isPlaying: false
         )
@@ -1274,7 +1274,7 @@ extension ReaderViewModel {
     /// reader, and the stop is recorded and the place saved.
     private func settleStopMadeBySpeech() {
         sleepTimerService.pauseCountdown(by: readerID)
-        readingStatsService.endSession(bookID: book.id)
+        endListeningSession()
         nowPlayingService.updateNowPlayingInfo(
             title: book.title, author: book.briefAuthor, isPlaying: false
         )
@@ -3208,7 +3208,7 @@ extension ReaderViewModel {
         // Time after the end of the book is not listening time, so close this
         // book's session here, once, for every way a book can end. Another
         // window's session is left running.
-        readingStatsService.endSession(bookID: book.id)
+        endListeningSession()
         // Audio completion does not flow through SpeechService's publishers.
         // Clear its mirrored UI state before applying stop/loop/continue.
         isCurrentlyPlaying = false
@@ -3425,6 +3425,8 @@ extension ReaderViewModel {
         let outcome: String
         if replayingAFinishedEnd {
             outcome = "a rewind replayed its end; not counted again" // l10n: no (debug-log reason)
+        } else if !countsListening {
+            outcome = "a temporary book; not counted" // l10n: no (debug-log reason)
         } else if readingStatsService.markBookFinished(bookID: book.id, title: book.isPasswordProtected ? "" : book.title) {
             outcome = "counted in Books Finished" // l10n: no (debug-log reason)
         } else {
@@ -4151,7 +4153,7 @@ extension ReaderViewModel {
             // guards on the duration's kind.
             sleepTimerService.pauseCountdown(by: readerID)
         }
-        readingStatsService.endSession(bookID: book.id)
+        endListeningSession()
         // Now Playing hears of the pause only when it paused something, or
         // when the book holds the media controls already, which it shows
         // paused again. A pause that paused nothing in a book holding

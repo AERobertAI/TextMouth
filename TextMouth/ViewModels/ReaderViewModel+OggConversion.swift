@@ -109,7 +109,7 @@ extension ReaderViewModel {
         _ = wait.announcements.milestone(reachedAt: percent)
         wait.following = conversion.$percent.dropFirst().sink { [weak self] in self?.conversionReached($0) }
         cloudSession.conversionWait = wait
-        readingStatsService.endSession(bookID: book.id)
+        endListeningSession()
         sleepTimerService.pauseCountdown(by: readerID)
         // So the AirPods and the media keys pause the book that waits.
         nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.briefAuthor, isPlaying: true)
@@ -185,7 +185,7 @@ extension ReaderViewModel {
         }
         cloudSession.conversionWait = nil
         sleepTimerService.resumeCountdown(by: readerID)
-        readingStatsService.startSession(bookID: book.id)
+        startListeningSession()
         guard !isWhereAmISpeakingOrSoundingItsEnd else {
             isChapterHeldByWhereAmI = true
             return

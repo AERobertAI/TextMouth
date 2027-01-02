@@ -287,6 +287,20 @@ extension CloudMaintenanceTestCase {
         await fulfillment(of: [finished], timeout: 20)
     }
 
+    /// Whether the snapshots folder holds a copy of the book `book`: a
+    /// folder whose name begins with "<book ID> ". Read from the folder
+    /// itself, not through `PlaceSnapshot.leftovers()`, which neither lists
+    /// nor removes the copies this run still uses, and so would miss exactly
+    /// the copies a rebuild between its copy and its commit leaves.
+    func snapshotsHoldACopy(of book: Book) -> Bool {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: MachineLocalPaths.placeSnapshots.path)) ?? []
+        return names.contains { $0.hasPrefix("\(book.id.uuidString) ") }
+    }
+}
+
+// MARK: - Shared Test Helpers
+
+extension XCTestCase {
     /// Opens a reader on `book` in `model`, with a render queue that renders
     /// nothing and no notifications or requests shared with other tests, and
     /// closes it when the test ends.
@@ -306,20 +320,6 @@ extension CloudMaintenanceTestCase {
         return reader
     }
 
-    /// Whether the snapshots folder holds a copy of the book `book`: a
-    /// folder whose name begins with "<book ID> ". Read from the folder
-    /// itself, not through `PlaceSnapshot.leftovers()`, which neither lists
-    /// nor removes the copies this run still uses, and so would miss exactly
-    /// the copies a rebuild between its copy and its commit leaves.
-    func snapshotsHoldACopy(of book: Book) -> Bool {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: MachineLocalPaths.placeSnapshots.path)) ?? []
-        return names.contains { $0.hasPrefix("\(book.id.uuidString) ") }
-    }
-}
-
-// MARK: - Shared Test Helpers
-
-extension XCTestCase {
     /// Holds `book`'s text in an Edit Text session, as the user's editor
     /// holds it, until the test ends.
     func holdInAnEditSession(_ book: Book) {
