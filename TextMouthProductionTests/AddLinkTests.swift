@@ -98,9 +98,21 @@ final class AddLinkTests: XCTestCase {
         let book = URL(fileURLWithPath: "/tmp/Towpath.epub")
         let first = try link(to: "https://example.com/a")
         let page = try XCTUnwrap(URL(string: "https://example.com/b"))
-        let sorted = AddLink.sorted([book, first, page])
-        XCTAssertEqual(sorted.links, [first])
-        XCTAssertEqual(sorted.files, [book, page], "only TextMouth's own scheme is a link")
+        let other = try XCTUnwrap(URL(string: "ftp://example.com/c"))
+        let sorted = AddLink.sorted([book, first, page, other])
+        XCTAssertEqual(sorted.links, [first, page])
+        XCTAssertEqual(sorted.files, [book, other])
+    }
+
+    /// The Mac is sent a web address as it is by `open -a TextMouth https://…`.
+    /// It fills in the sheet by the same checks as one in a link.
+    func testAWebAddressSentAsItIsFillsInTheSheetToo() throws {
+        let page = try XCTUnwrap(URL(string: "https://example.com/books/low-water.html"))
+        XCTAssertEqual(AddLink.address(in: page), page)
+        let masked = try XCTUnwrap(URL(string: "https://example.com@evil.example/book.epub"))
+        XCTAssertNil(AddLink.address(in: masked))
+        let endless = try XCTUnwrap(URL(string: "https://example.com/" + String(repeating: "a", count: AddLink.longestAddress)))
+        XCTAssertNil(AddLink.address(in: endless))
     }
 
     func testBothAppsNameTheLinksScheme() throws {

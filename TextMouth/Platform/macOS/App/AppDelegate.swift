@@ -366,9 +366,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// before this is called; on a cold launch, before any Library window
     /// has registered, the items wait for the first one.
     ///
-    /// A link of TextMouth's own among them (FR73, `AddLink`) is no file: the
-    /// first opens Add from URL with its web address filled in, and any after
-    /// it are dropped, since one sheet takes one address.
+    /// A link of TextMouth's own among them (FR73, `AddLink`), or a web
+    /// address sent as it is, is no file: the first opens Add from URL with
+    /// its web address filled in, and any after it are dropped, since one
+    /// sheet takes one address.
     func application(_ application: NSApplication, open urls: [URL]) {
         let (links, files) = AddLink.sorted(urls)
         if !files.isEmpty { router.route(.openFiles(files)) }

@@ -33,26 +33,38 @@ enum AddLink {
         WebFetchError.fetch(.notAWebAddress).message(about: "")
     }
 
-    /// Whether `url` is a link of TextMouth's, and so no file to import.
-    static func isLink(_ url: URL) -> Bool {
+    /// The schemes of a web address.
+    private static let webSchemes = ["http", "https"] // l10n: no (URL schemes)
+
+    /// Whether `url` is a link of TextMouth's own.
+    private static func isOwn(_ url: URL) -> Bool {
         url.scheme?.lowercased() == scheme
     }
 
-    /// `urls`, as another program sent them, apart: the links of TextMouth's
-    /// own, and the files, each in the order they came in.
+    /// Whether `url` is for Add from URL, and so no file to import: a link of
+    /// TextMouth's own, or a web address itself, which the Mac is sent by
+    /// `open -a TextMouth https://…` and the like.
+    static func isLink(_ url: URL) -> Bool {
+        isOwn(url) || webSchemes.contains(url.scheme?.lowercased() ?? "")
+    }
+
+    /// `urls`, as another program sent them, apart: the links for Add from
+    /// URL, and the files, each in the order they came in.
     static func sorted(_ urls: [URL]) -> (links: [URL], files: [URL]) {
         (urls.filter(isLink), urls.filter { !isLink($0) })
     }
 
-    /// The web address that `link` hands over, or nil for a link that is not
-    /// `textmouth://add?url=ADDRESS` alone, or whose address is refused
-    /// (`webAddress(_:)`).
+    /// The web address that `link` hands over, or nil for a link of
+    /// TextMouth's that is not `textmouth://add?url=ADDRESS` alone, and for
+    /// an address that is refused (`webAddress(_:)`), whether it came in such
+    /// a link or by itself.
     static func address(in link: URL) -> URL? {
+        guard isOwn(link) else { return webAddress(link.absoluteString) }
         // The length first, so that nothing long is taken apart. A second
         // value, a port, a name, or a fragment is no part of the form: an
         // address that was not encoded ends at its own "&" or "#", and what
         // is left of it would be another address than the sender meant.
-        guard isLink(link), link.absoluteString.utf16.count <= longestLink,
+        guard link.absoluteString.utf16.count <= longestLink,
               let parts = URLComponents(url: link, resolvingAgainstBaseURL: false),
               parts.host?.lowercased() == command, parts.path.isEmpty || parts.path == "/",
               parts.user == nil, parts.password == nil, parts.port == nil, parts.fragment == nil,
@@ -71,7 +83,7 @@ enum AddLink {
         let lower = text.lowercased()
         let unwanted = CharacterSet.controlCharacters.union(.whitespacesAndNewlines)
         guard text.utf16.count <= longestAddress,
-              lower.hasPrefix("http://") || lower.hasPrefix("https://"), // l10n: no (URL schemes)
+              webSchemes.contains(where: { lower.hasPrefix($0 + "://") }),
               !text.unicodeScalars.contains(where: unwanted.contains),
               let url = WebAddressKind.address(inPastedText: text),
               let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
