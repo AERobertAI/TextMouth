@@ -48,6 +48,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
   `SheetBookWriter` adds those lines before the first row it writes, so an empty or hidden sheet contributes nothing.
 - A visible worksheet that is missing or damaged makes the `ExtractionReport` incomplete; a hidden or empty one and a chart sheet do not.
 - `ODSReader` skips every row and column inside a hidden group, at any depth, and still counts their positions.
+- `ODTDocumentReader` leaves out the hidden rows and columns of a text document's tables too (B506); tables in presentations still read hidden rows.
 - For an audiobook's track list (`AudioTrackList`), `SheetBookWriter` hands each row's visible cells to a closure instead of writing a book.
   The file, each expanded part and the cells of all sheets are then held to 4 MiB each, and a damaged or cut sheet gives no list.
 - `SheetLimits.current` holds the limits (a `@TaskLocal`, bound smaller in tests); the cut-sheet sentence is `SheetBookWording.rowLimitNotice`.
