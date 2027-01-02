@@ -281,7 +281,10 @@ class ScreenWalk: MacUITestCase {
         let places = window?.descendants(matching: .any) ?? app.windows.descendants(matching: .any)
         let button = try found(places.matching(named).firstMatch, "button \(name)")
         let list = app.windows.scrollViews.containing(named).firstMatch
-        for _ in 0..<15 where !button.isHittable && list.exists { list.scroll(byDeltaX: 0, deltaY: -200) }
+        for _ in 0..<15 {
+            guard !button.isHittable, list.exists else { break }
+            list.scroll(byDeltaX: 0, deltaY: -200)
+        }
         button.click()
     }
 

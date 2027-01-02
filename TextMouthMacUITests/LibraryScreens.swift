@@ -89,11 +89,18 @@ final class LibraryScreens: ScreenWalk {
             try select(book)
             key("i", .command)
         }
-        try read("Edit Details", showing: "Book title", closing: .escape(2)) {
-            try select(book)
-            key("i", .command)
-            try press("Edit Details…")
+        try read("Edit Details", showing: "Book title", closing: .escape(2)) { try editDetails(of: book) }
+        try read("Edit Details, with a second author", showing: "Move Up: Author, 2 of 2", closing: .escape(2)) {
+            try editDetails(of: book)
+            try press("Add Author")
         }
+    }
+
+    /// Opens Edit Details of the Library's row of `book`, out of its Book Settings.
+    private func editDetails(of book: String) throws {
+        try select(book)
+        key("i", .command)
+        try press("Edit Details…")
     }
 
     /// The sheets that add a book, and the questions that an import asks.

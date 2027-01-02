@@ -20,9 +20,11 @@ final class SettingsScreens: ScreenWalk {
             try found(settings.buttons["Edit"].firstMatch, "rule to edit").click()
         }
         try read("New View", showing: "Sort By") { try show("Library", press: "New View…") }
-        try read("New View with a condition", showing: "Remove condition 1") {
-            try show("Library", press: "New View…")
-            try press("Add Condition")
+        try read("Edit View, with a condition", showing: "Remove condition 1") {
+            try show("Library")
+            // A built-in view that has one. A click on Add Condition in a new view added none (January 1, 2027).
+            try press("Unopened, built in", partly: true)
+            try press("Edit…")
         }
         try read("Filter Presets", showing: "Add Preset") { try show("Storage", press: "Filter Presets…") }
         try read("New Filter Preset", showing: "New Filter Preset", closing: .escape(2)) {
@@ -34,7 +36,7 @@ final class SettingsScreens: ScreenWalk {
             try press("Scan for Duplicates")
         }
         try read("Compare Libraries", showing: "Compare Libraries, results", closing: .button("Done")) {
-            try show("Storage", press: "Compare Libraries…")
+            try show("Storage", press: "Compare Libraries")
             choose(Self.sample("stored-v0.4.11").path)
         }
         try once("a question after each import") {
