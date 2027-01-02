@@ -34,11 +34,17 @@ final class AppCaller {
     private var isOpeningApp = false
     private let failure = OSAllocatedUnfairLock<String?>(initialState: nil)
 
-    /// Sends `request` and returns the answer. The app may still be opening,
-    /// so whatever changes nothing is asked again until it answers. A removal
-    /// is sent only once: without an answer, nobody knows what came of it.
+    /// Sends `request` and returns the answer.
     /// - Parameter say: Prints a line for the listener.
     func ask(_ request: AppRequest, say: (String) -> Void) throws -> AppAnswer {
+        try call(request, say: say).answer
+    }
+
+    /// Sends `request` and returns the answer, with the connection on which
+    /// the app may go on talking. The app may still be opening, so whatever
+    /// changes nothing is asked again until it answers. A removal or an import
+    /// is sent only once: without an answer, nobody knows what came of it.
+    func call(_ request: AppRequest, say: (String) -> Void) throws -> (answer: AppAnswer, app: AppConnection) {
         let message = try AppChannel.encode(request)
         let start = clock()
         var hasSaidWait = false
@@ -61,7 +67,7 @@ final class AppCaller {
                     if answer != .notYet {
                         if isOpeningApp { say(TMouthWording.openNow) }
                         isOpeningApp = false
-                        return answer
+                        return (answer, app)
                     }
                 } catch AppChannel.Problem.otherVersion {
                     throw TMouth.Failure(message: LibraryViewModelWording.openAgain)

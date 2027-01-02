@@ -29,7 +29,7 @@ final class TMouthDeleteTests: XCTestCase {
     /// What the stand-in was asked, in order.
     private var requests: [AppRequest] = []
     /// Answers in the stand-in's place, unless it gives nil.
-    private var answer: @MainActor (AppRequest, () -> Bool) -> AppAnswer? = { _, _ in nil }
+    private var answer: AppChannelListener.Answer = { _, _ in nil }
 
     override func setUp() async throws {
         folder = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Terminal", isDirectory: true)
@@ -243,14 +243,14 @@ final class TMouthDeleteTests: XCTestCase {
         let model = LibraryViewModel(initializeServices: false)
         let packaged = try ["Kegs", "Crates", "Barrels", "Sacks"].map { try makePackagedBook($0) }
         model.library = Library(books: packaged)
-        answer = { request, isWanted in
+        answer = { request, command in
             // Only a command reads without writing, not the app it asks.
             TextMouthRuntime.$isTerminalCommand.withValue(false) {
                 model.answer(request, trash: { url in
                     let place = bin.appendingPathComponent(url.lastPathComponent)
                     try FileManager.default.moveItem(at: url, to: place)
                     return place
-                }, isWanted: isWanted)
+                }, isWanted: { command.isOpen })
             }
         }
         let isThere = { packaged.map { FileManager.default.fileExists(atPath: $0.filePath) } }
@@ -332,9 +332,9 @@ final class TMouthDeleteTests: XCTestCase {
     /// - Parameter lines: What the listener types at each question; nil
     ///   where there is no terminal.
     private func call(_ arguments: [String], typing lines: [String?]? = nil) throws -> Result {
-        let listener = try XCTUnwrap(AppChannelListener(in: folder) { [self] request, isWanted in
+        let listener = try XCTUnwrap(AppChannelListener(in: folder) { [self] request, command in
             requests.append(request)
-            return answer(request, isWanted) ?? standIn(request)
+            return answer(request, command) ?? standIn(request)
         })
         defer { listener.stop() }
         var result = Result()

@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 
@@ -17,6 +18,8 @@ final class AppChannelTests: XCTestCase {
     private var asked: [AppRequest] = []
     /// A command's end that the app's answer closes, in one test.
     private var leaving: AppConnection?
+    /// The app's ends of the connections on which it talks on.
+    private var talking: [AppConnection] = []
     /// The time as an `AppCaller` of these tests reads it. It passes only
     /// while one waits, by `pace` at each step.
     private var now: TimeInterval = 0
@@ -186,10 +189,10 @@ final class AppChannelTests: XCTestCase {
     /// was stopped or gave up.
     func testTheAppSeesThatACommandHasGone() async throws {
         var wanted: [Bool] = []
-        try listen { [self] _, isWanted in
-            wanted.append(isWanted())
+        try listen { [self] _, command in
+            wanted.append(command.isOpen)
             leaving = nil
-            wanted.append(isWanted())
+            wanted.append(command.isOpen)
             return .notYet
         }
         leaving = try connect()
@@ -197,6 +200,94 @@ final class AppChannelTests: XCTestCase {
         let answered = await eventually(timeout: 5) { wanted.count == 2 }
         XCTAssertTrue(answered)
         XCTAssertEqual(wanted, [true, false])
+    }
+
+    // MARK: - Talking On
+
+    /// Whoever takes a request can answer it by itself. Then both sides talk on:
+    /// each hears the other's words in order, and at last that it has gone.
+    func testBothSidesCanTalkOn() async throws {
+        var (app, command) = try await talk()
+        let heard = OSAllocatedUnfairLock<[Data?]>(initialState: [])
+        app.listen { frame in heard.withLock { $0.append(frame) } }
+        let words = ["one", "two", "three"].map { Data($0.utf8) }
+        for word in words {
+            try app.send(word)
+            try command?.send(word)
+        }
+        for word in words {
+            let received = try await OffMainWork.runThrowing { [command] in try command?.receive() }
+            XCTAssertEqual(received, word)
+        }
+        let hasHeard = await eventually(timeout: 5) { heard.withLock { $0 } == words }
+        XCTAssertTrue(hasHeard)
+        XCTAssertTrue(app.isOpen)
+
+        command = nil
+        let hasEnded = await eventually(timeout: 5) { heard.withLock { $0 } == words + [nil] }
+        XCTAssertTrue(hasEnded)
+    }
+
+    /// A command that is stopped for a while reads nothing. The app gives it up
+    /// after some time, or waits until it reads on, but never for one that has
+    /// gone.
+    func testACommandThatIsStoppedCanBeWaitedFor() async throws {
+        var (app, command) = try await talk()
+        // More than the system keeps for a side that doesn't read.
+        let long = Data(count: AppChannel.largestFrame)
+        async let sent: Void = OffMainWork.runThrowing { [app] in try app.send(long, patience: .infinity) }
+        try await Task.sleep(for: .milliseconds(300))
+        let received = try await OffMainWork.runThrowing { [command] in try command?.receive() }
+        try await sent
+        XCTAssertEqual(received, long)
+
+        let impatient = await OffMainWork.run { [app] in Result { try app.send(long, patience: 0.2) } }
+        XCTAssertThrowsError(try impatient.get())
+
+        async let abandoned = OffMainWork.run { [app] in Result { try app.send(long, patience: .infinity) } }
+        try await Task.sleep(for: .milliseconds(100))
+        command = nil
+        let outcome = await abandoned
+        XCTAssertThrowsError(try outcome.get())
+    }
+
+    /// The app can end a talk. A command ends it with what can't be a message.
+    func testEitherSideCanEndTheTalk() async throws {
+        let (app, command) = try await talk()
+        let request = try Self.frame(AppChannel.encode(removal))
+        let babbling = try connection(sending: [UInt8](request) + [255, 255, 255, 255])
+        let other = try await nextTalk()
+        let ends = OSAllocatedUnfairLock(initialState: 0)
+        for side in [app, other] {
+            side.listen { frame in
+                if frame == nil { ends.withLock { $0 += 1 } }
+            }
+        }
+        let isOver = await eventually(timeout: 5) { ends.withLock { $0 } == 1 }
+        XCTAssertTrue(isOver, "no frame is so long")
+        XCTAssertTrue(babbling.isOpen)
+
+        app.end()
+        let areOver = await eventually(timeout: 5) { ends.withLock { $0 } == 2 && command?.isOpen == false }
+        XCTAssertTrue(areOver)
+    }
+
+    /// Both ends of a connection on which the app talks on after a request.
+    private func talk() async throws -> (app: AppConnection, command: AppConnection?) {
+        try listen { [self] _, command in
+            talking.append(command)
+            return nil
+        }
+        let command = try connect()
+        try command.send(AppChannel.encode(removal))
+        return (try await nextTalk(), command)
+    }
+
+    /// The app's end of the connection that a request just came on.
+    private func nextTalk() async throws -> AppConnection {
+        let hasBegun = await eventually(timeout: 5) { [self] in !talking.isEmpty }
+        XCTAssertTrue(hasBegun)
+        return try XCTUnwrap(talking.popLast())
     }
 
     // MARK: - The Command's Side
@@ -258,7 +349,7 @@ final class AppChannelTests: XCTestCase {
         XCTAssertEqual(said, [])
 
         pace = 0.01
-        try listenOnce(sending: Self.frame(Data(#"{"version":2,"body":{"lent":{}}}"#.utf8)))
+        try listenOnce(sending: Self.frame(Self.later(#"{"lent":{}}"#)))
         assertGivesUp(caller(.open), removal, "Quit TextMouth and open it again.")
         XCTAssertEqual(said, [])
     }
@@ -306,7 +397,12 @@ final class AppChannelTests: XCTestCase {
     // MARK: - Support
 
     /// A request of a version yet to come.
-    private static let laterRequest = Data(#"{"version":2,"body":{"lendBooks":{"_0":["Crates"]}}}"#.utf8)
+    private static let laterRequest = later(#"{"lendBooks":{"_0":["Crates"]}}"#)
+
+    /// A message of a version yet to come, whose body is `body`.
+    private static func later(_ body: String) -> Data {
+        Data("{\"version\":\(AppChannel.version + 1),\"body\":\(body)}".utf8)
+    }
 
     /// `json` as the frame that carries it.
     private static func frame(_ json: Data) -> Data {
@@ -314,7 +410,7 @@ final class AppChannelTests: XCTestCase {
     }
 
     /// Answers as an app without books, and notes what was asked.
-    private func answer(_ request: AppRequest, _: () -> Bool) -> AppAnswer {
+    private func answer(_ request: AppRequest, _: AppConnection) -> AppAnswer {
         asked.append(request)
         guard case .findBooks(let names) = request else { return .notYet }
         return .found(names.map { _ in [] })

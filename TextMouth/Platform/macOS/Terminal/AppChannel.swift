@@ -5,16 +5,18 @@ import TextMouthBase
 /// (FR132). Only the app changes its library, so a command asks it to,
 /// through a Unix socket in a folder that only this user can open.
 ///
-/// A connection carries one request and its answer. Each is a frame: four
-/// bytes of length, the highest first, and as many bytes of JSON,
-/// `{"version": 1, "body": …}`. Every version of TextMouth keeps the frame
+/// A connection carries one request and its answer. After the answer to an
+/// import, both sides go on talking on it until the import is over
+/// (`ImportNews`, `ImportReply`). Each message is a frame: four bytes of
+/// length, the highest first, and as many bytes of JSON,
+/// `{"version": 2, "body": …}`. Every version of TextMouth keeps the frame
 /// and `version` as they are, so that a command always finds out that the
 /// app which runs is another version than its own.
 enum AppChannel {
-    /// Goes up with every change to a request or an answer. The two sides
-    /// come from one app, and differ only while an app that has since been
-    /// updated still runs.
-    static let version = 1
+    /// Goes up with every change to a message. The two sides come from one
+    /// app, and differ only while an app that has since been updated still
+    /// runs.
+    static let version = 2
     /// The most bytes of JSON in one frame. A longer one isn't read.
     static let largestFrame = 1 << 20
 
@@ -129,11 +131,13 @@ final class AppConnection: Sendable {
     }
 
     /// Sends `data` as one frame.
-    func send(_ data: Data) throws {
+    /// - Parameter patience: How long the other side may take to have room
+    ///   for it. However long, one that has gone ends the wait at once.
+    func send(_ data: Data, patience: TimeInterval = AppConnection.patience) throws {
         guard data.count <= AppChannel.largestFrame else { throw AppChannel.Problem.lost }
         let frame = withUnsafeBytes(of: UInt32(data.count).bigEndian) { Data($0) } + data
         try frame.withUnsafeBytes { bytes in
-            try move(bytes.count, for: POLLOUT) { done in
+            try move(bytes.count, for: POLLOUT, within: patience) { done in
                 Darwin.send(socket, bytes.baseAddress?.advanced(by: done), bytes.count - done, 0)
             }
         }
@@ -150,24 +154,44 @@ final class AppConnection: Sendable {
     private func receive(_ count: Int) throws -> Data {
         var data = Data(count: count)
         try data.withUnsafeMutableBytes { bytes in
-            try move(count, for: POLLIN) { done in
+            try move(count, for: POLLIN, within: Self.patience) { done in
                 recv(socket, bytes.baseAddress?.advanced(by: done), count - done, 0)
             }
         }
         return data
     }
 
+    /// Calls `hear` on a background thread with each frame that comes from
+    /// now on, and last with nil, once the other side has gone or what it
+    /// says can't be read. The connection stays open until then.
+    func listen(_ hear: @escaping @Sendable (Data?) -> Void) {
+        let source = DispatchSource.makeReadSource(fileDescriptor: socket, queue: .global(qos: .userInitiated))
+        // It holds itself and the connection, until the cancel lets go of both.
+        source.setEventHandler {
+            let frame = try? self.receive()
+            if frame == nil { source.cancel() }
+            hear(frame)
+        }
+        source.activate()
+    }
+
+    /// Ends the talk for both sides, as if this one had gone.
+    func end() {
+        shutdown(socket, SHUT_RDWR)
+    }
+
     /// Repeats `step`, which moves some bytes from where it is told on,
     /// until `count` have gone through. A side that sends a byte now and
     /// then has no more time than one that sends nothing.
-    private func move(_ count: Int, for events: Int32, _ step: (Int) -> Int) throws {
-        let end = ProcessInfo.processInfo.systemUptime + Self.patience
+    private func move(_ count: Int, for events: Int32, within patience: TimeInterval, _ step: (Int) -> Int) throws {
+        let end = ProcessInfo.processInfo.systemUptime + patience
         var done = 0
         while done < count {
             let left = end - ProcessInfo.processInfo.systemUptime
             guard left > 0 else { throw AppChannel.Problem.lost }
-            // A signal can end the wait early, and then there is nothing yet.
-            guard isReady(for: events, within: left) else { continue }
+            // A signal can end the wait early, and then there is nothing
+            // yet. One wait is no longer than the system can count.
+            guard isReady(for: events, within: min(left, 60)) else { continue }
             let moved = step(done)
             guard moved > 0 || (moved < 0 && errno == EAGAIN) else { throw AppChannel.Problem.lost }
             done += max(moved, 0)
@@ -181,9 +205,10 @@ final class AppConnection: Sendable {
 /// answers on the main actor, where the library is.
 @MainActor
 final class AppChannelListener {
-    /// Answers a request. The function it is given tells whether the
-    /// command still waits for the answer.
-    typealias Answer = @MainActor (AppRequest, _ isWanted: () -> Bool) -> AppAnswer
+    /// Answers a request of the command at the other end of the connection,
+    /// which `isOpen` while that command still waits. Nil: whoever got the
+    /// request answers it there, and goes on talking.
+    typealias Answer = @MainActor (AppRequest, AppConnection) -> AppAnswer?
 
     /// How many commands are served at once. Another is told to ask again.
     static let mostAtOnce = 16
@@ -201,8 +226,9 @@ final class AppChannelListener {
     /// listens where the app does.
     static func attach(to library: LibraryViewModel) {
         guard shared == nil, !TextMouthRuntime.current.isHostedTest else { return }
-        shared = AppChannelListener(in: MachineLocalPaths.terminalChannel) { [weak library] request, isWanted in
-            library?.answer(request, isWanted: isWanted) ?? .notYet
+        shared = AppChannelListener(in: MachineLocalPaths.terminalChannel) { [weak library] request, command in
+            guard let library else { return .notYet }
+            return library.answer(request) { command.isOpen }
         }
         if shared == nil {
             DiagnosticLog.event(.app, "TERMINAL_CHANNEL: commands can't reach TextMouth: \(String(cString: strerror(errno)))")
@@ -275,7 +301,8 @@ final class AppChannelListener {
         let reply: AppAnswer
         do {
             let request = try await OffMainWork.runThrowing { try AppChannel.decode(AppRequest.self, from: caller.receive()) }
-            reply = answer(request) { caller.isOpen }
+            guard let answer = answer(request, caller) else { return }
+            reply = answer
         } catch AppChannel.Problem.otherVersion {
             // The version this is sent with tells the command what is wrong.
             reply = .notYet
