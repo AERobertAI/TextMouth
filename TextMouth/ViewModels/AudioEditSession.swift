@@ -623,7 +623,8 @@ final class AudioEditSession: ObservableObject {
     /// - Returns: what the render wrote, including any chapter markers it
     ///   had to leave out.
     /// - Throws: `AudioEditError.mp3NeedsFFmpeg` for MP3 with neither
-    ///   encoder, or the render's errors.
+    ///   encoder, `.editedElsewhere` (`requireAudioAsHeard`), or the
+    ///   render's errors.
     @discardableResult
     func export(
         to url: URL,
@@ -635,6 +636,7 @@ final class AudioEditSession: ObservableObject {
         guard let library, let book = library.bookByID(bookID) else { throw AudioEditError.bookNotInLibrary }
         let ffmpeg = library.audioFilterEngine().ffmpeg
         guard !format.needsFFmpeg || ffmpeg != nil else { throw AudioEditError.mp3NeedsFFmpeg }
+        try await requireAudioAsHeard()
         try await restorePurgedStretches()
         let (folder, owner) = try await OffMainWork.runThrowing {
             if approved == nil { try BookExportService.requireUnusedName(at: url) }
@@ -803,6 +805,16 @@ final class AudioEditSession: ObservableObject {
         let file = audioFile
         let stored = try await Self.changeHistory(place: place) { $0.listOrNew(for: file) }
         if !stored.isUnchanged(since: list) || stored.markers != storedMarkers { try await takeOver(stored) }
+    }
+
+    /// Looks whether the audio is still what the listener heard, for a command that takes it as it is and changes no history,
+    /// such as Export and Copy: another device that saved has put a file in place to which the edits known here don't belong
+    /// (B512).
+    /// - Throws: `AudioEditError.editedElsewhere` once that device's edits are taken over, or the history store's errors.
+    func requireAudioAsHeard() async throws {
+        let known = list
+        try await catchUp()
+        guard list.isUnchanged(since: known) else { throw AudioEditError.editedElsewhere }
     }
 
     /// Takes over `stored`, the file's list as another device left it. Where

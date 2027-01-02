@@ -153,6 +153,29 @@ final class AudioEditTwoDevicesTests: XCTestCase {
         XCTAssertEqual(devices.editors[0].duration, 1)
     }
 
+    /// The other device puts a second of silence first and saves, and no original is kept. What is known here, laid over that
+    /// file, would be an export without the last second, and nobody would hear of it. It is refused, and the next is whole
+    /// (B512).
+    func testAnExportLooksForTheOtherDevicesSaveFirst() async throws {
+        let devices = try await makeDevices(bookmarksAt: [])
+        try await devices.on(0) {
+            try await $0.setPolicyOverride(.delete)
+            try await $0.perform(.insertSilence(at: 0, duration: 1))
+            try await $0.save()
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Levels \(UUID().uuidString).wav")
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        try await devices.on(1) { editor in
+            do {
+                try await editor.export(to: file, as: .wav)
+                XCTFail("This was exported, and nobody here has heard it: \(try devices.blocks(of: file))")
+            } catch AudioEditError.editedElsewhere {}
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+            try await editor.export(to: file, as: .wav)
+        }
+        XCTAssertEqual(try devices.blocks(of: file), [Int?](repeating: nil, count: 5) + (0..<50).map { $0 })
+    }
+
     /// A redo that can't be made, as of a filter that isn't there, leaves the audio and the history as they were, and the
     /// next edit is made as ever.
     func testARedoThatCantBeMadeChangesNothing() async throws {
@@ -355,11 +378,12 @@ private final class TwoDevices {
         try ToneWriting.writeWAVE(blocks, to: url, sampleRate: rate)
     }
 
-    /// The blocks of the recording in the order the file has them now, and nil where it has silence. Read from the bytes, since
-    /// no unit test of the iPhone may name the frameworks that play sound: past "RIFF", a size and "WAVE", each chunk has its
-    /// name and its size before what it holds. The recording has samples of 32-bit floats, and a saved one 32-bit integers.
-    func blocks() throws -> [Int?] {
-        let file = [UInt8](try Data(contentsOf: rows[0].bookFileURL))
+    /// The blocks of the recording in the order its file, or its export at `url`, has them now, and nil where it has silence.
+    /// Read from the bytes, since no unit test of the iPhone may name the frameworks that play sound: past "RIFF", a size and
+    /// "WAVE", each chunk has its name and its size before what it holds. The recording has samples of 32-bit floats, and a
+    /// saved one 32-bit integers.
+    func blocks(of url: URL? = nil) throws -> [Int?] {
+        let file = [UInt8](try Data(contentsOf: url ?? rows[0].bookFileURL))
         /// The little-endian number at the byte `at`.
         func number(at: Int) -> UInt32 { file[at..<(at + 4)].reversed().reduce(0) { $0 << 8 | UInt32($1) } }
         var chunk = 12, hasFloats = false

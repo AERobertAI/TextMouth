@@ -203,6 +203,7 @@ extension AudioEditorModel {
         progress = AudioEditorProgress(title: AudioEditorWording.exportingTitle, detail: detail, fraction: 0)
         sheet = .progress
         announce(detail)
+        let known = session.timeline
         do {
             let outcome = try await session.export(to: url, as: format, replacing: approved, progress: progressReporter())
             endProgress(success: true)
@@ -212,6 +213,7 @@ extension AudioEditorModel {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the audio couldn't be exported (\(AudioEditorLauncher.describe(error)))")
             endProgress(success: false)
             announce(AudioEditorWording.exportFailed(error.localizedDescription))
+            await reloadPreview(ifChangedSince: known)
         }
     }
 

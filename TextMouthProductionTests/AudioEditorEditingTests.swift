@@ -452,6 +452,53 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(samples[checked: 24_000].map(AudioTestFixtures.rampSample), .some(.frame(.book, 48_000)))
     }
 
+    /// Another Mac cuts two seconds from the start while the audio plays here. Copy keeps nothing and says why, with the cursor
+    /// at the sound that was playing, and a second Copy keeps what the listener chose (B512).
+    func testACopyWaitsUntilTheListenerKnowsOfAnotherMacsEdits() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.select(AudioTimeRange(start: 5, end: 6))
+        model.move(to: 7)
+        model.togglePlay()
+        harness.player.tick(to: 9.5)
+        try harness.fixture.changeEdits { $0.record(.cut(.init(start: 0, end: 2)), at: Date()) }
+        await model.copy()
+        XCTAssertEqual(model.lastMessage, AudioEditError.editedElsewhere.localizedDescription)
+        XCTAssertNil(model.clip)
+        XCTAssertFalse(model.isPlaying)
+        XCTAssertEqual(model.cursor, 7.5)
+        XCTAssertEqual(model.selection, .init(start: 3, end: 4))
+        await model.copy()
+        XCTAssertEqual(try firstSample(of: XCTUnwrap(model.clip?.file)), .some(.frame(.book, 40_000)))
+    }
+
+    /// Another Mac puts a second of silence first and saves, and no original is kept, so Copy and Export would read another
+    /// file than the one heard here. Either says so once, and then takes the right sound (B512).
+    func testCopyAndExportLeaveAFileThatAnotherMacSavedAlone() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("exported-\(UUID().uuidString).wav")
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        let saveElsewhere = try await otherMac(beside: harness)
+
+        model.select(AudioTimeRange(start: 5, end: 6))
+        try await saveElsewhere()
+        await model.copy()
+        XCTAssertNil(model.clip, "other sound was kept for Paste")
+        XCTAssertNil(model.selection, "nobody can tell where the stretch chosen is now")
+        model.select(AudioTimeRange(start: 6, end: 7))
+        await model.copy()
+        XCTAssertEqual(try firstSample(of: XCTUnwrap(model.clip?.file)), .some(.frame(.book, 40_000)))
+
+        try await saveElsewhere()
+        await model.export(as: .wav, to: file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "other sound was exported")
+        XCTAssertTrue(model.lastMessage.hasSuffix(AudioEditError.editedElsewhere.localizedDescription), model.lastMessage)
+        XCTAssertEqual(harness.player.loadedFrames.last, 96_000, "the editor plays the audio as it is now")
+        await model.export(as: .wav, to: file)
+        XCTAssertEqual(try AudioTestFixtures.floatSamples(of: file).count, 96_000)
+    }
+
     /// Undo names the cut made here, so it never undoes the one that another Mac has made since (B512).
     func testUndoLeavesAnotherMacsNewerEditAlone() async throws {
         let harness = try await openRamp(seconds: 10)
@@ -706,5 +753,22 @@ final class AudioEditorEditingTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         try await model.session.renderStretch(AudioTimeRange(start: 0, end: model.duration), to: url)
         return try AudioTestFixtures.floatSamples(of: url)
+    }
+
+    /// The first sample of the audio at `url`, made of an identity ramp.
+    private func firstSample(of url: URL) throws -> AudioTestFixtures.RampSample? {
+        try AudioTestFixtures.floatSamples(of: url).first.map(AudioTestFixtures.rampSample)
+    }
+
+    /// Opens the book of `harness` on another Mac too, which shares its folder and keeps no original. What this gives puts a
+    /// second of silence first there, each time it is called, and saves.
+    private func otherMac(beside harness: EditorHarness) async throws -> @MainActor () async throws -> Void {
+        let other = try await AudioEditSession.open(bookID: harness.fixture.book.id, in: harness.fixture.library)
+        addTeardownBlock { @MainActor in other.close() }
+        try await other.setPolicyOverride(.delete)
+        return {
+            try await other.perform(.insertSilence(at: 0, duration: 1))
+            try await other.save()
+        }
     }
 }

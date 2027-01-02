@@ -145,6 +145,21 @@ extension AudioEditorModel {
         await reloadPreview(ifChangedSince: known)
     }
 
+    /// Whether the audio is still what the listener heard, for a command
+    /// that changes nothing in the edit list and so isn't refused there. If
+    /// another device has edited it, that is said, as a failed look is, and
+    /// the editor has that device's edits (B512).
+    func isAudioAsHeard() async -> Bool {
+        let known = session.timeline
+        do {
+            try await session.requireAudioAsHeard()
+            return true
+        } catch {
+            await refuse(error, since: known)
+            return false
+        }
+    }
+
     /// Plays the audio as the session has it now, when that isn't `known`
     /// any more: a command that failed can have found edits that another
     /// device made meanwhile, and taken them over (B503).
@@ -154,12 +169,19 @@ extension AudioEditorModel {
         await loadPreview()
     }
 
-    /// Keeps the cursor and the selection at their sound when the session
-    /// takes over another device's edits, which moved it along `way`. Where
-    /// that isn't known, the selection could cover other sound, and goes.
+    /// Keeps the cursor, the selection, and the place an open sheet asks
+    /// about at their sound when the session takes over another device's
+    /// edits, which moved it along `way`. Where that isn't known, the
+    /// selection could cover other sound, and goes.
     func follow(_ way: AudioEditorTimeMap.Route?) {
+        // Copy looks for such edits while the audio plays on. The place it
+        // got to is one in the audio of before, which may have been longer.
+        var place = cursor
+        if case .listening = playing { place = player.currentTime }
+        stopPlayingForEdit()
         guard let way else { return clearSelectionQuietly() }
-        cursor = way.map(cursor)
+        cursor = way.map(place)
+        promptPlace = way.map(promptPlace)
         selectionStart = selectionStart.map(way.map)
         selectionEnd = selectionEnd.map(way.map)
     }
@@ -224,7 +246,7 @@ extension AudioEditorModel {
         guard range.duration <= AudioEditorClip.longest else { return announce(AudioEditorWording.copyTooLong) }
         guard beginWork() else { return }
         defer { isWorking = false }
-        guard let file = await keepClip(of: range) else { return }
+        guard await isAudioAsHeard(), let file = await keepClip(of: range) else { return }
         setClip(AudioEditorClip(file: file, duration: range.duration, cut: nil))
         announce(AudioEditorWording.copied(range.duration))
     }
