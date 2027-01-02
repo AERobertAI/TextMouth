@@ -71,10 +71,10 @@ package struct NamedDetails: Codable, Equatable, Sendable {
     }
 
     /// The contributors that Book Settings and a new file name. calibre
-    /// notes itself as the producer of every EPUB it makes: no one's credit,
-    /// listed in Edit Details alone.
+    /// notes itself as the producer of every EPUB it makes, and with no role
+    /// in its Kindle books: no one's credit, listed in Edit Details alone.
     package var creditedContributors: [Contributor] {
-        (contributors ?? []).filter { $0.role != "bkp" || !$0.name.hasPrefix("calibre (") }
+        (contributors ?? []).filter { !["", "bkp"].contains($0.role) || !$0.name.hasPrefix("calibre (") }
     }
 
     /// An absent list names nothing. Editors supply [] for a deliberate

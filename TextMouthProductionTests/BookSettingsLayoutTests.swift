@@ -153,6 +153,7 @@ final class BookSettingsLayoutTests: XCTestCase {
         named.setContributors([
             .init("B. Webb", role: "trl"), .init("S. Cole", role: "edt"), .init("J. Das", role: "ill"),
             .init("calibre (5.36.0) [http://calibre-ebook.com]", role: "bkp"),
+            .init("calibre (9.18.0) [http://calibre-ebook.com]"),
         ])
         named.subjects = ["Maps, early", "Europe"]
         named.bookDescription = "Part one.\n\nPart two."
