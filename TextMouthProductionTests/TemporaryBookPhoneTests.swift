@@ -86,7 +86,8 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
         let world = try makeIntegrationWorld("TemporaryPhonePlaying")
         let temporary = TemporaryBookSessions()
         let (session, _) = makeSession(in: world, temporary: temporary)
-        let owner = try TemporaryBook.make(from: tracks())
+        // Long enough that it is still playing when it is paused.
+        let owner = try TemporaryBook.make(from: track("Long Evening.wav", seconds: 30))
         let id = try XCTUnwrap(temporary.begin(owner))
         world.library.readerOpener(id)
         let reader = try XCTUnwrap(session.reader)
@@ -105,7 +106,7 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
         XCTAssertFalse(temporary.holds(id))
 
         // The listener's own book, for comparison: played and paused, it stays open behind the screen.
-        let theirs = try world.makeSilentAudioBook(title: "Ferry Timetable", trackDurations: [5])
+        let theirs = try world.makeSilentAudioBook(title: "Ferry Timetable", trackDurations: [30])
         let usual = try XCTUnwrap(session.open(theirs))
         waitForReaderToLoad(usual)
         session.togglePlayPause()
