@@ -502,6 +502,19 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertEqual(model.syncUnsavedRecords, SyncUnsavedRecords(index: true, books: [book]))
     }
 
+    /// The sync is told once which subscriptions were deleted: one that it brought may have reached no file (B381).
+    func testTheSyncIsToldWhichFeedsWereDeleted() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        await model.feeds.store.load()
+        let feed = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/tides")), folderID: UUID(), subscribedDate: Date())
+        model.feeds.store.add(FeedRecord(feed: feed))
+        model.feeds.store.remove(feed.id)
+        await model.feeds.store.flush()
+        XCTAssertEqual(model.syncUnsavedRecords.deletedFeeds, [feed.id])
+        model.syncDidRecordFeeds([:])
+        XCTAssertEqual(model.syncUnsavedRecords.deletedFeeds, [])
+    }
+
     /// Two devices changed the book's file at once (B161): the listener hears it once, and whose file is in use, both where
     /// this device's stays the book, which changes nothing of the row, and where the other's takes its place, which the row
     /// then opens. An ordinary update says nothing.

@@ -807,12 +807,13 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
     }
 
-    /// The library's index, and the records of books and feeds, whose last write failed.
+    /// The library's index, and the records of books and feeds, whose last write failed, and the feeds just deleted.
     var syncUnsavedRecords: SyncUnsavedRecords {
         let failures = PersistenceFailureCenter.shared.unsavedFailures().map(\.key)
         return SyncUnsavedRecords(
             index: failures.contains(.libraryIndex),
-            books: Set(failures.compactMap { if case .book(let id) = $0 { id } else { nil } }), feeds: feeds.store.unsavedFeedIDs
+            books: Set(failures.compactMap { if case .book(let id) = $0 { id } else { nil } }), feeds: feeds.store.unsavedFeedIDs,
+            deletedFeeds: feeds.store.deletedForSync
         )
     }
 

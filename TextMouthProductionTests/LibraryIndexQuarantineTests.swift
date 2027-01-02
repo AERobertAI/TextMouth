@@ -28,6 +28,23 @@ final class LibraryIndexQuarantineTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    /// A newer section can hold its own list called books. When the main
+    /// list is cut off, keep the arrangement and that whole section (FU132).
+    func testANestedBooksKeyDoesNotHideTheReadingList() throws {
+        let book = Book(title: "Articles", format: .txt, filePath: "/book", md5Hash: "")
+        let shelf = BookFolder(name: "Articles", dateCreated: Date(timeIntervalSince1970: 1_700_000_000))
+        var index = Library(books: [book], folders: [shelf], readingList: ReadingList(bookIDs: [book.id]))
+        let section = JSONValue.object(["a": .string("]}\\\""), "books": .array([.object(["id": .null])])])
+        for key in ["aLater", "zLater"] {
+            index.unknownKeys = UnknownKeys([key: .array([section])])
+            let file = try LibraryPersistenceService.encodedIndex(index)
+            let saved = SalvagedLibraryArrangement.read(from: file.dropLast(4))
+            XCTAssertEqual(saved.folders, index.folders)
+            XCTAssertEqual(saved.readingList, index.readingList)
+            XCTAssertEqual(saved.unknownSections, index.unknownKeys)
+        }
+    }
+
     /// A symbolic link has its own identity even after its target goes.
     func testIndexIdentityCanNameTheLinkOrItsTarget() throws {
         let index = try XCTUnwrap(indexURL)

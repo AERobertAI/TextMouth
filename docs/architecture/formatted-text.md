@@ -64,7 +64,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   It takes each mapped character from the reading text at the structure's offsets and keeps the raised number of a footnote outside the map, as it does a page number.
   A first pass plans the window's blocks and which elements hold any of them, and a second writes the body; each keeps its own stack, so a tree of any depth the walk read is written on any thread's stack.
 - The elements are `ul` and `ol` with `li`, `table` with `thead`, `tbody`, `th scope="col"` in the header row and `td` in the body, `blockquote`, `pre` with `code`, and `em`, `strong`, `del`, and `code` inside a line.
-  A cell that spans says so (`colspan`, `rowspan`), and a cell that another cell's span covers is not written.
+  A cell that spans says so (`colspan`, `rowspan`) and takes the place of the cells it covers.
+  Where the span starts on an earlier page, the writer puts an empty cell in its column so the following cells stay under their headings.
 - The blocks of the map are the paragraphs, headings, code, and the table's cells that hold words.
   A list's item and a quotation only hold blocks, so the spoken paragraph, Go to Spoken Passage, and Play from VoiceOver's place land on the same words as in the plain route.
   A cell is the block, so the sentence highlight stops at the cell's edge, and the one space the walk writes between two cells stands between two blocks.
@@ -175,7 +176,7 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
 <!-- id: formatted-text-follow; keys: FormattedTextFollowPolicy, SpokenSentencePolicy, aria-current, CSS Custom Highlight, tm-sentence, maximumWindowLength, scroll, Current location; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Base/WordRange.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextFollowTests.swift -->
 
 - The rule under all of them: nothing moves the text under VoiceOver.
-  While focus is in the view it neither scrolls nor loads another chapter or window; the highlights still move, since they change nothing VoiceOver reads.
+  While the keyboard or VoiceOver is in the view, speech can move the highlights but cannot scroll or load another chapter or window, even on the first paint.
   The one exception is the person's own choice, Move VoiceOver to the spoken paragraph (next section): `mayMove(focusIsInView:movesVoiceOver:secondsSinceScroll:)` then lets the view move, and VoiceOver goes with it.
   Five quiet seconds after the person's own scroll still hold it.
   There is no timer: the reader's own refresh drives each paint.
@@ -186,7 +187,8 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
   So a change of the setting (`settingsChanged()`) or of whether the book rests paints again at once, at the same place.
 - The view scrolls just far enough to show the sentence (`reveal`), and the word of one it has no room for.
   Vertical lines, as in a Japanese novel, and wide tables scroll sideways.
-  A step the page's end stops is tried once: repeated at each word, it hid the person's own scroll.
+  `reveal` scrolls a box inside the page before the page itself.
+  The script remembers where it left each one and ignores that scroll event only, so a person's scroll a moment later still holds the page.
 - The page has no live region, but on the iPhone VoiceOver says "Current location" by itself, wherever it is, each time the page sets `aria-current` on a paragraph; it says nothing as the mark is taken away, and does not read it on the paragraph (GitHub run 48932039809).
   A mark that went with the speech had it speak about every 6 seconds while a book played (B58).
   So the page marks the paragraph only while the book rests: paused or stopped, and not held by Where Am I?, whose end plays it on (`FormattedTextFollowPolicy.marksSpokenBlock`, question 83's answer a).
@@ -227,7 +229,8 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
   `ReaderViewModel.playFromVoiceOverPlace()` refuses while Where Am I? is under way, so Play / Pause ends that as always.
   The Play button, media keys, remote commands, and the lock screen play as before, since they are pressed with VoiceOver elsewhere.
   `performMagicTap` asks only when nothing is audible; with something audible the tap pauses it, as `togglePlayPauseFromAnywhere` does.
-- On the Mac, "VoiceOver is in the view" is the keyboard being there, so both settings share the Mac's limit under Focus and VoiceOver.
+- On the Mac, moving VoiceOver with speech requires the keyboard in the active page and no [VoiceOver landing elsewhere](formatted-text-focus.md).
+  A pending jump, a link question or a recent scroll holds the focus as well as the page.
 
 ## Parts of a long chapter
 <!-- id: formatted-text-parts; keys: Previous part, Next part, PartDirection, part message, partButtonHasFocus, takesReturn, previousPartID, nextPartID; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift -->

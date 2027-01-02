@@ -22,6 +22,8 @@ The dash in "his --there" keeps its two cells even with a space on only one side
 The letters i and o beside a dash stay lowercase, as does the s in "CD's—it".
 In American braille the pound sign, § and ¶, and the marks inside a word such as "a.m.", have their own cells.
 In Unified English Braille a typed quotation mark is written as the opening or the closing one, as its place shows, also after a dash or before a comma.
+American and British braille also tell opening from closing quotation marks after dots and before a note's number.
+Six-dot Italian braille keeps quotation marks, accented capitals and dashes.
 Contracted British braille keeps its short forms inside longer words, as in "greatest", where its rules let it.
 It spells out "as" in "as'll", which older exports wrote the same way as "z'll".
 Web addresses and file names are in each code's own computer braille, and "æ" and "œ" are two letters each.

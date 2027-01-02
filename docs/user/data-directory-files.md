@@ -99,11 +99,13 @@ If an episode's record can't be read, TextMouth looks for it in the feed's own i
 Rebuild Library Index saves a copy of the unreadable file before replacing it.
 The Mac offers them under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
 TextMouth first looks for your Reading List, sort settings and folders in the library it had open, then in what it can read of the damaged file.
+TextMouth writes the books last, so a file cut short among them still holds your folders and Reading List.
 A folder recovered this way keeps its Folder Settings and its link to a feed.
 If any folder rows are unreadable, TextMouth also keeps empty folders it finds on disk, including any left behind after deletion.
 The [books that a newer TextMouth added](#rows-this-textmouth-cannot-read) are kept in the same way.
 With sync on, TextMouth can also match folders by name and path to the ones this device last synced.
-If it needs to restore the Reading List from sync, it gets the books back without the episodes and articles.
+If you lose the index while sync is off, turning it on lets TextMouth take the missing folders and Reading List from your other devices.
+A Reading List restored from sync holds books only, without episodes or articles.
 The Rebuild choice and the result tell you when this happens, or when the list or sort settings could not be read.
 The Rebuild choice also says how many books and folders are left out, because their files are only in the cloud or can't be read.
 Once such a book is downloaded, TextMouth adds it the next time it opens.

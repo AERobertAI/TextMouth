@@ -431,9 +431,14 @@ extension LibraryViewModel {
 extension LibraryViewModel {
     /// Opens the reader of `bookID`, a book that an import added or found.
     /// While the Mac asks for a password it waits, since its window would
-    /// cover the Library window, where that question is (Q30). The iPhone's
-    /// question covers the reader instead.
+    /// cover the Library window, where that question is (Q30), unless the
+    /// listener is in another one and has left the question (FU146). The
+    /// iPhone's question covers the reader instead.
     func openReader(afterImportOf bookID: UUID) {
+        #if os(macOS)
+        if needsPasswordSheet, let here = windowRouter.libraryWindowInUse, !windowRouter.shows(here, whatCameUpIn: passwordWindow),
+           bookByID(bookID) != nil, !booksAskedAbout.contains(bookID) { return readerOpener(bookID) }
+        #endif
         waitingReaders.append(bookID)
         openWaitingReaders()
     }

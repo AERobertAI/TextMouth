@@ -37,8 +37,9 @@ The rest of the app is in [Windows, screens and sheets: where VoiceOver lands](s
   Go to Page, asked for from there, takes VoiceOver back as its panel closes ([how](state/voiceover-landing.md#back-from-the-percent-page-and-time-panels)).
   Switching between Formatted and Plain Text takes VoiceOver along only if it was in the text, and hiding either puts it on Play.
 - On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
-- On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard.
-  So may Move VoiceOver pull VoiceOver back into the text, and Play from VoiceOver's place play from a paragraph VoiceOver has left; none is checked.
+- On the Mac `holdsVoiceOver` can keep the page still when VoiceOver is on a heading and the keyboard is elsewhere.
+  Conversely `voiceOverIsElsewhere` prevents speech from pulling VoiceOver back to a page that still has the keyboard.
+  When the two move separately, Control-Tab can still go to Play again and Play from VoiceOver's place may use a paragraph VoiceOver has left.
 
 ## The way in on the Mac
 <!-- id: formatted-text-focus-way-in; keys: B290, takeKeyboard, pageHasKeyboard, live, longestWaitForPage, Book content web content; src: TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->

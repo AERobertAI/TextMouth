@@ -24,7 +24,9 @@ What the host refuses waits alone (`SyncFeedRefusals`): the deletion of an open 
 
 Of [two subscriptions to one feed](library-sync.md#merging-feeds-the-reading-list-and-folders), a copy on which nothing was chosen takes the choice made for the other.
 The feed stays subscribed while one copy is (`SyncFeedAliases.isOfOneCopy`).
-Delete Feed… on a device that has yet to hear of the other copy leaves that one, and what it took from the deleted copy stays on its own device alone.
+Delete Feed… on a device that has yet to hear of the other copy leaves that one alone.
+When an old record finally goes after a fresh subscription, `SyncFeedAliases.sending` passes the old episode entries to the first surviving copy with their original stamps.
+`FeedStore.deletedForSync` lets a saved deletion reach sync even when a failed write had held its presence back.
 
 `SyncMerge` uses the book's checkpoint stamps and bookmark numbering.
 No episode file or placeholder crosses the sync folder.

@@ -139,6 +139,7 @@ The coordinator checks the page again before passing the words to Export.
 <!-- id: formatted-text-own-hidden-words; keys: data-tm-shown, setupAligned, important style, display none, visibility, opacity, ownStyleSheet; src: TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift -->
 
 The book's style never hides a word that is read aloud.
+Where the style forbids selecting those words, `setupAligned` sets `-webkit-user-select` to `text` so they can be copied.
 - `setupAligned` looks at each element around a text node with a word that lined up, once, from the outermost in, since showing one changes those inside.
 - An element the book's style hides (`display:none`, a `visibility` other than visible, or an opacity of 0) gets `data-tm-shown`, which TextMouth's style sheet, added after the book's, shows: `display:revert`, `visibility:visible`, and `opacity:1`, each important.
 - A book's important rule that is more specific, such as an id's, or one set on the element itself, outranks the attribute's rule; the element then gets the same three in its own style, made important, which no rule of the book's outranks.
@@ -200,6 +201,10 @@ The lockdown of [The formatted Book content](formatted-text.md#the-lockdown) hol
   With the book's style on, the iPhone's sheet gives the root the system's body font, the family set back, by a rule of no weight (`bookTextSize`): the book's sizes in `em`, `rem`, or percent follow the iPhone's text size, as TextMouth's page does, and a font the book sets on its root stands.
 - `prepare(options)` takes the book's style out when it is off (style elements, style sheet links, and `style` attributes), adds TextMouth's style sheet last, and names the web area Book content.
   It names every picture by its own description, or "Picture" (`BookContentWording.pictureName`) when it has none, unless the book marks it as decoration (`aria-hidden`, or a `presentation` or `none` role); a drawing with a picture or no words in it is one picture too.
+  With a `base` address, `prepare` keeps a fragment link on this page if its decoded name matches an id or name here, or it points to the top.
+  An absent name keeps the base address, which can lead to another page.
+  A press on a picture outside a paragraph plays from its description when it matches the reading text.
+  A link enclosing the picture takes the press first.
   A footnote's link says "Footnote 3" (`BookContentWording.footnoteLink`): one marked `noteref`, one going to an element of the page marked as a note, or a raised number or mark with a place to go to.
 - `setupAligned`, `goToAnchor`, and `focusLink` are the script's other new functions, and `link` its new message, sent with a pressed link's number before the navigation it asks for (see [Links within the book](formatted-text-links.md#links-within-the-book)).
   `FormattedTextScript.source`'s comment gives each function's arguments and answer.

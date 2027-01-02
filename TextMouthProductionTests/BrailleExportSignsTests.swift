@@ -632,6 +632,34 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([("ord¹", "⠕⠗⠙⠨⠼⠁"), ("1¹", "⠼⠁⠨⠁")], tableOfThisDevice("no-no-g1.ctb"))
     }
 
+    /// Italian's accented capitals are the small letters after the capital sign, and all of print's quotation marks are ⠦ and ⠴
+    /// (Codice Braille Italiano, 2022, signs 1, 3, 6, and 22). The tables wrote a blank for each, and for a dash inside a word.
+    func testItalianCapitalsAndMarks() throws {
+        try assertWrites([
+            ("Scrive: “Buongiorno” e va.", ".SCRIVE3 8.BUONGIORNO0 E VA4"), ("«Sì», rispose.", "8.S/01 RISPOSE4"),
+            ("CITTÀ PERCHÉ GIOVENTÙ", "..CITT( ..PERCH= ..GIOVENT)"), ("È vero, l’amico.", ".! VERO1 L'AMICO4"),
+            ("casa—e poi", "CASA--E POI"), ("a — b", "A _- B"),
+        ], tableOfThisDevice("it-it-comp6.utb"), readsAs: [
+            "Scrive: \"Buongiorno\" e va.", "\"Sì\", rispose.", "CITTÀ PERCHÉ GIOVENTÙ", "È vero, l'amico.", "casa―e poi", "a — b",
+        ])
+    }
+
+    /// The pack's table read "così" right in the first word of a paragraph alone, and "cos/" in any other, and "un po 'di" for
+    /// "un po' di"; macOS's table read "disse" as "di§e" (FU146).
+    func testItalianWordsComeBack() throws {
+        let table = try tableOfThisDevice("it-it-comp6.utb")
+        let prints = [
+            "è così, sì.", "di lì a un po' di tempo", "un po'", "disse (così) adesso", "l'amico di mercoledì",
+            "COSÌ", "È LÌ IL CAFFÈ", "DÌ, dì", "Ì", "vai a https://example.org/docs/", "il sito example.it/",
+            "il file /tmp/", "il sentiero audio/libri/", "www.italia.it/ e così",
+            // The older Mac table wrote slashes as full stops. Dots 3 and
+            // 4 can also stand for the final letter of the word before one.
+            "rispondi sì/no", "il giorno 12/09", "1/2", "lunedì/martedì",
+        ]
+        let braille = try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), prints)
+    }
+
     // MARK: - The Marks of Typeset Books
 
     /// liblouis writes the code of a character that a table doesn't know. "well‐known", with the hyphen of typeset books, was
@@ -648,6 +676,9 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["1914\u{2012}1918", "now\u{2015}come", "«Oui»"], "en-ueb-g2.ctb"), ["#AIAD-#AIAH", "N[\",-COME", "_8,\\I_0"])
         try assertCells([("Nord\u{2010}Süd", "⠝⠕⠗⠙⠤⠎⠳⠙"), ("E\u{2011}Mail", "⠑⠤⠍⠁⠊⠇")], tableOfThisDevice("de-g0.utb"))
         try assertCells([("“Jes”", "⠦⠨⠚⠑⠎⠴"), ("l’amo", "⠇⠄⠁⠍⠕")], tableOfThisDevice("eo.tbl"))
+        // These tables write a blank for a character that they don't know, and wrote one for each of these marks (FU146).
+        try assertCells([("‹a›", "⠶⠁⠶")], tableOfThisDevice("fr-bfu-comp6.utb"))
+        try assertCells([("‹a›", "⠐⠁⠐")], tableOfThisDevice("no-no-g0.utb"))
         try skipWithoutBritishTables()
         XCTAssertEqual(try written(["1914\u{2012}1918", "now\u{2015}come", "«Oui»"], british), ["#AIAD-#AIAH", "N[--COME", "8,\\I0"])
     }
@@ -1670,6 +1701,26 @@ final class BrailleExportSignsTests: XCTestCase {
             ("\"inging\"", "89G+0"), ("re/ingest", "RE_/+E/"),
         ], "en-ueb-g2.ctb")
         XCTAssertEqual(try written(["\u{201C}Ingrid\u{201D}", "\"Ingrid\""], "en-ueb-g1.ctb"), ["8,INGRID0", "8,INGRID0"])
+    }
+
+    /// A typed quotation mark right after an ellipsis opens a quotation before a word, and after a mark one closes it, also where a
+    /// note's number follows (FU146). liblouis's British tables closed a quotation in "..."Well"", and all four opened one in
+    /// "the end."[9]".
+    func testTypedQuotationMarksAfterAnEllipsisAndBeforeANote() throws {
+        let noted = [
+            ("the end.\"[9] Then", "! 5D40,7#I7' ,!N"), ("the end,\"9 and", "! 5D10#I &"), ("\"It is so!\"(5)", "8,X IS S607#E7"),
+        ]
+        try assertWrites(noted, contracted)
+        try assertWrites(noted, british)
+        try assertWrites([
+            ("...\"Well,\" he said.", "'''8,WELL10 HE SD4"), ("He said...\"Well\"", ",HE SD'''8,WELL0"), ("(...\"Well\")", "7'''8,WELL07"),
+            ("\"So...\" and", "8,S'''0 &"), ("\"So...\"and then", "8,S'''0& !N"),
+        ], british, readsAs: [
+            ". . .\"Well,\" he said.", "He said. . .\"Well\"", "(. . .\"Well\")", "\"So. . .\" and", "\"So. . .\"and then",
+        ])
+        try assertWrites([
+            ("...\"Well,\" he said.", "''' 8,WELL10 HE SD4"), ("\"So...\" and", "8,S '''0 &"),
+        ], contracted, readsAs: [". . . \"Well,\" he said.", "\"So . . .\" and"])
     }
 
     /// UEB writes a typed double quotation mark as a typeset one, ⠦ or ⠴, wherever its place shows which (7.6.1, 7.6.5). liblouis

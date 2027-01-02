@@ -191,26 +191,48 @@ extension TMouth {
 
     /// Convert the same in-memory book as read, never adding it to the
     /// library. Binary output belongs in a file, never on the braille display.
+    /// A picture the file is written without is named with the errors.
     @MainActor private func write(_ file: Input, to target: Destination, writer: TextExportConversion?,
                                   force: Bool, inputs: Set<FileIdentity>) throws {
+        var losses: [BookExportPictureLoss] = []
         try publish(target, replacing: force, source: file.url, alsoProtecting: inputs) { scratch, token in
-            let reading = try book(at: file.url, pipedAs: file.pipedAs)
-            guard let markdown = reading.markdown else { throw FileImportError.noTextToRead }
-            guard let writer else {
-                let text = BookExportService.plainText(of: reading.chapters)
-                try Data(text.utf8).write(to: scratch, options: .withoutOverwriting)
-                return
+            let convert = {
+                try book(at: file.url, pipedAs: file.pipedAs) { reading, source in
+                    Result { try write(reading, from: source, to: scratch, writer: writer, cancellation: token) }
+                }
             }
-            let info = reading.info
-            var details = ExportBookDetails(title: info.title, language: info.language.flatMap(ExportBookDetails.languageTag))
-            // EPUB writes one creator per name. Single-field writers use
-            // the joined credit provided by ExportBookDetails (B403).
-            details.authors = info.authorNames
-            details.isMadeFromBraille = info.format == .braille
-            let document = try ExportDocumentWalker.document(fromContentBytes: Data(markdown.utf8), at: file.url,
-                                                             book: details, options: writer.walkOptions, cancellation: token)
-            try writer.write(document, to: scratch, cancellation: token)
+            // The text names its pictures only for a writer that keeps them.
+            let keepsPictures = writer?.walkOptions.keepsPictures == true
+            let pictures = try (keepsPictures ? PictureMarkdown.withExportNames(convert) : convert()).get()
+            losses = pictures?.loss(in: target.url).map { [$0] } ?? []
         }
+        for sentence in BookExportWording.picturesLeftOut(losses) { diagnostic(Self.field(sentence) + "\n") }
+    }
+
+    /// Writes `reading` to `scratch`. Answers the pictures it looked for in
+    /// `source`, the file that was read (FU141); nil without any to keep.
+    @MainActor private func write(_ reading: Reading, from source: URL, to scratch: URL, writer: TextExportConversion?,
+                                  cancellation: BookExportCancellation) throws -> BookExportPictures? {
+        guard let markdown = reading.markdown else { throw FileImportError.noTextToRead }
+        guard let writer else {
+            let text = BookExportService.plainText(of: reading.chapters)
+            try Data(text.utf8).write(to: scratch, options: .withoutOverwriting)
+            return nil
+        }
+        let info = reading.info
+        var details = ExportBookDetails(title: info.title, language: info.language.flatMap(ExportBookDetails.languageTag))
+        // EPUB writes one creator per name. Single-field writers use
+        // the joined credit provided by ExportBookDetails (B403).
+        details.authors = info.authorNames
+        details.isMadeFromBraille = info.format == .braille
+        let pictures = writer.walkOptions.keepsPictures
+            ? BookExportPictures(of: BookExportPictureSource(openedFile: source, as: info.format), cancellation: cancellation) : nil
+        let document = try ExportDocumentWalker.document(
+            fromContentBytes: Data(markdown.utf8), at: source, book: details, options: writer.walkOptions,
+            pictures: pictures?.picture(at:), cancellation: cancellation
+        )
+        try writer.write(document, to: scratch, cancellation: cancellation)
+        return pictures
     }
 }
 

@@ -487,6 +487,7 @@ extension LibraryViewModel {
             includingFoldersOnDisk: includingFoldersOnDisk
         )
         guard added > 0 else { return false }
+        adoptedFolderIDs.formUnion(repaired.folders.suffix(added).map(\.id))
         library = repaired
         let rows = CountWording.phrase(added, singular: "folder row", plural: "folder rows") // l10n: no (debug log text)
         let source = includingFoldersOnDisk
