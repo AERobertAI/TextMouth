@@ -180,7 +180,7 @@ enum AppActions {
             library: try await library(), folderPath: "", address: address, network: network, announce: { _ in }
         )
         guard sheet.canAdd else {
-            throw ActionRefusal(words: WebFetchError.fetch(.notAWebAddress).message(about: FeedHost.of(address)))
+            throw ActionRefusal(words: AddLink.refusal)
         }
         return sheet
     }
