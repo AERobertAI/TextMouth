@@ -508,10 +508,11 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     }
 
     /// Moves VoiceOver to and fro across the text's place, between Skip backward and what stands above the text, until it
-    /// comes to the page or `seconds` have passed: until the page is in, it finds the plain text. It begins as the reader opens,
+    /// comes back from Skip backward to the page's last paragraph or `seconds` have passed. Until the page is in, it finds the
+    /// plain text; a page that comes in while VoiceOver is above its end is walked through first. It begins as the reader opens,
     /// which takes VoiceOver to Play and has it say the book's `title` there.
-    /// - Returns: How often it went across or into the text, how often it found nothing there, and whether it came to the page:
-    ///   to its last paragraph, or to its second one from above.
+    /// - Returns: How often it went across or into the text, how often it found nothing there, and whether VoiceOver is on the
+    ///   page's last paragraph now.
     @available(iOS 27.0, *)
     private func crossTheText(
         _ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, title: String, for seconds: TimeInterval
@@ -524,7 +525,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         }
         var spot: Spot? = .below, crossings = 0, misses = 0
         while Date() < end {
-            // Back from the controls, and forward from above the text, from its first words, and from an unknown place.
+            // Back from the controls, and forward from above the text, from any place in it, and from an unknown one.
             let goesBack = spot == .below || spot == .skipBackward
             let words = record.speech(goesBack ? "back" : "forth") {
                 try goesBack ? service.moveBackward() : service.moveForward()
@@ -541,7 +542,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
                 break
             }
             // The plain text is one element, and its words begin with the first paragraph's.
-            if case .text(let number) = new, number > 1 { return (crossings, misses, true) }
+            if spot == .skipBackward, case .text(let number) = new, number > 1 { return (crossings, misses, true) }
             spot = new
         }
         return (crossings, misses, false)
