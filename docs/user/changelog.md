@@ -73,6 +73,7 @@ Your places stay.
 - When a book's audio is converted, it keeps its newest transcript: what you edit, clean up, transcribe or sync meanwhile is no longer replaced by the one from before.
   Undo Cleanup and an open Edit Text go on working afterwards.
 - Reload from Web keeps your copy when the new Word document, presentation, workbook, rich text file, web page or DAISY book is damaged, and tells you why.
+- When the new copy of a narrated EPUB from the web can't be used, TextMouth tells you the reason, instead of saying that the address no longer gives a file of the same kind.
 - One web book that can't be reached no longer holds up the others.
 - New captions or page numbers in a web archive now reach your book, unless you edited it.
 - A web book whose address changed on another device is updated again.
