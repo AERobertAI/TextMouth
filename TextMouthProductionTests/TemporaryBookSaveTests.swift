@@ -109,7 +109,8 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
                     own.persistReadingPosition(bookID: id, position: ReadingPosition(chapterIndex: 0, characterOffset: expectedPlace ?? 0))
                     log.append("place")
                 default:
-                    let failing = [ImportStep.copying, .checkingPackage, .savingRecord, .publishing].randomElement(using: &random)!
+                    let steps = [ImportStep.copying, .checkingPackage, .savingRecord, .publishing]
+                    let failing = try XCTUnwrap(steps.randomElement(using: &random))
                     log.append("failed save at \(failing)")
                     library.importOperationQueue.stepObserver = { reached, _ in
                         if reached == failing { throw CocoaError(.fileWriteOutOfSpace) }

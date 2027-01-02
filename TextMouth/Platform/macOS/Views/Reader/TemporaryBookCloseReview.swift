@@ -58,8 +58,9 @@ enum TemporaryBookCloseReview {
 /// The window keeps this object alive for as long as it is the delegate (`install(on:bookID:)`).
 @MainActor
 final class TemporaryBookWindowGuard: NSObject, NSWindowDelegate {
-    /// The delegate the window had, which still gets every other message. Set once, before the window knows this object,
-    /// and read wherever AppKit asks what the delegate answers to.
+    /// The delegate the window had, which still gets every other message.
+    // Confined to the main thread: it is set once, before the window knows this object, and AppKit asks a window's
+    // delegate what it answers to on that thread alone.
     nonisolated(unsafe) private weak var inner: (any NSWindowDelegate)?
     /// The book that the window shows now.
     private var bookID: UUID

@@ -258,7 +258,7 @@ final class TemporaryBookSessions {
                 DiagnosticLog.event(.storage, "Left a changed temporary book on the disk unopened") // l10n: no (a log line)
                 return nil
             }
-            if counts { try? Data(String(tries + 1).utf8).write(to: count, options: .atomic) }
+            if counts { try? SavedFile.write(Data(String(tries + 1).utf8), to: count) }
             return owner
         }
     }

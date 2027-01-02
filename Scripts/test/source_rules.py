@@ -115,7 +115,7 @@ FIXED_FONTS = (
 # and its count is pinned here so additions and removals are reviewed with the code.
 PINNED_CONCURRENCY = {
     "@unchecked Sendable": 30,
-    "nonisolated(unsafe)": 18,
+    "nonisolated(unsafe)": 19,
 }
 CONCURRENCY_PATTERNS = {
     "@unchecked Sendable": re.compile(r"@unchecked\s+Sendable\b"),

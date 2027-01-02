@@ -24,7 +24,7 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
 
     /// A bookmark, its note, a detail and a setting of the book are the listener's work. The place, the dates of
     /// listening, the checksum and where a bookmark lies in the text are not.
-    func testOnlyWhatTheListenerMadeCounts() {
+    func testOnlyWhatTheListenerMadeCounts() throws {
         var book = Book(title: "Tide Tables", format: .txt, filePath: "", md5Hash: "first")
         let start = TemporaryBookWork(of: book)
         book.readingPosition = ReadingPosition(chapterIndex: 2, characterOffset: 40)
@@ -49,13 +49,21 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
 
         var library = Library(books: [book])
         library.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 3, label: "")
-        let marked = library.books[0]
+        let marked = try XCTUnwrap(library.books.first)
         XCTAssertNotEqual(TemporaryBookWork(of: marked), start, "a bookmark without a note")
         var moved = marked
-        moved.bookmarks[0].characterOffset = 90
+        moved.bookmarks = marked.bookmarks.map { bookmark in
+            var elsewhere = bookmark
+            elsewhere.characterOffset = 90
+            return elsewhere
+        }
         XCTAssertEqual(TemporaryBookWork(of: moved), TemporaryBookWork(of: marked), "a text read anew moves its bookmarks")
         var noted = marked
-        noted.bookmarks[0].label = "the ferry"
+        noted.bookmarks = marked.bookmarks.map { bookmark in
+            var reworded = bookmark
+            reworded.label = "the ferry"
+            return reworded
+        }
         XCTAssertNotEqual(TemporaryBookWork(of: noted), TemporaryBookWork(of: marked))
     }
 
@@ -227,8 +235,8 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
             var made: [URL] = []
             var expected: Set<String> = []
             defer { for item in made { try? files.removeItem(at: item) } }
-            let early = (0..<Int.random(in: 1...6, using: &random)).map { _ in Kind.allCases.randomElement(using: &random)! }
-                .filter { $0 != .thisRun }
+            let kinds = Kind.allCases.filter { $0 != .thisRun }
+            let early = (0..<Int.random(in: 1...6, using: &random)).compactMap { _ in kinds.randomElement(using: &random) }
             /// Makes one item of `kind` and notes whether the start should leave it.
             func make(_ kind: Kind) throws {
                 let name = (kind == .leaving ? LibraryHome.removalPrefix : "") + UUID().uuidString
