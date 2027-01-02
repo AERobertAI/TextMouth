@@ -706,11 +706,22 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
+    /// What closing a temporary book does (FR131). config.json is this choice's only store, as it is
+    /// `importDeleteBehavior`'s, so it is read from the configuration and saved there. No control is bound to it yet.
+    var temporaryBookClosing: TemporaryBookClosing {
+        get { configService.config.temporaryBookClosing }
+        set {
+            guard newValue != configService.config.temporaryBookClosing else { return }
+            configService.config.temporaryBookClosing = newValue
+            configService.saveToDisk()
+        }
+    }
+
     /// Announces each change of a choice config.json alone holds, wherever
     /// it came from, as this model announces changes to its own preferences.
     private func announceFileOnlyChoiceChanges() {
         fileOnlyChoicesCancellable = configService.$config
-            .map { ($0.importDeleteBehavior, $0.keepsOriginalOfConvertedAudio) }
+            .map { ($0.importDeleteBehavior, $0.keepsOriginalOfConvertedAudio, $0.temporaryBookClosing) }
             .removeDuplicates(by: ==)
             .dropFirst()
             .sink { [weak self] _ in self?.objectWillChange.send() }
