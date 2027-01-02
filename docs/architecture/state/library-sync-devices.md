@@ -82,8 +82,8 @@ So does a save that a feed's own index ended before library.json was tried (`cou
 
 `LibraryPersistenceService.load` takes an index with a smaller number, or with none, for older (`.older`) and makes the library again:
 - the rows from the packages' records, as for an index that is gone; a package whose record can't be read keeps the copy's row;
-- the folders and the Reading List from the baseline (`SyncProjection.restoringArrangement(ofOlder:)`);
-- from the copy only what neither holds: sort settings, folders' listening options, feed items on the list, and [rows this TextMouth can't read](library-index.md#rows-this-textmouth-cannot-read).
+- the folders, with their listening options, and the Reading List from the baseline (`SyncProjection.restoringArrangement(ofOlder:)`);
+- from the copy only what neither holds: sort settings, feed items on the list, and [rows this TextMouth can't read](library-index.md#rows-this-textmouth-cannot-read).
 
 An index taken for older by mistake costs that rebuild, and what was changed in the folders and the Reading List since the last recording, normally in the last two seconds.
 No book, place or bookmark is lost.

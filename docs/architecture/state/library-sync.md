@@ -141,12 +141,14 @@ The v1 forms in `SyncKey.text` include `book/<id>/<field>`, `bookValue/<book id>
   Each device reads the listing and keeps its own downloads.
   A new subscription needs `address`, `subscribed`, and `folder`.
 - A folder, a feed, and the Reading List have `speechPlayback` and `audioPlayback` too, [a voice, speed, and pitch of their own](voices.md#a-places-own-voice-speed-and-pitch) (FR23).
+- A plain folder has a key for each listening option of its own: `continuation`, `skipsFinished` and, among Macs, `nextBookWindow` (`SyncFolderOptions`, FU140).
+  What a device had of them before they synced goes out without a date, and only a folder without that option takes it.
 - `feedSeen` holds the digests of a feed's address and of an item a device has seen in it, never a title, so that no other device tells of it as new (FR99).
 - `feedItem/<feed>/<digest>/<field>` carries `position`, `played` or `deleted`.
   `feedBookmark/<feed>/<digest>/<id>` carries one bookmark.
   Null clears a bookmark or played date.
   A deletion date takes precedence over every later visit.
-- Global feed settings, folder listening options, `Library.unreadableRows`, manual order and playback times stay local.
+- Global feed settings, `Library.unreadableRows`, manual order and playback times stay local.
 
 `SyncRegisters.merge` keeps each key's highest `SyncEntry`: a `byHand` entry (`HandEdits`) first, then the later stamp, then the values' text, so every device picks the same one.
 So any order of merging gives the same registers, merging twice changes nothing, and a re-read of a file never replaces a person's edit.
@@ -167,7 +169,8 @@ Address changes, settings and Delete Feed reach each copy, in values that older 
 The reading list sorts by key, then ID.
 `withFeedItemsInPlace` keeps local feed items after the books they followed.
 `waitForMissingDestinations` defers a folder move until its parent or surviving folder arrives.
-A folded folder keeps local listening options under the survivor's ID and sort settings follow the move.
+A folded folder takes the survivor's listening options, keeps its own where the survivor has none, and never sends those.
+Its sort settings follow the move.
 `SyncOrderKey` makes a key between two neighbours, only for a moved book, so an addition on one device and a move on another both stand.
 `SyncFolderPlan` walks the folders by parent ID, the same on every device:
 - a removed parent's children go to its nearest live ancestor;
