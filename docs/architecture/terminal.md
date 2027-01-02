@@ -196,7 +196,7 @@ Only after that `AppCaller.bringToFront` asks macOS to put TextMouth in front, s
 It waits until macOS has done so, as the request of a command that ends at once can get lost.
 
 ## Checking a build
-<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments, random orders; src: TextMouthProductionTests/TMouthTests.swift, TextMouthProductionTests/AppChannelTests.swift, TextMouthProductionTests/AppRequestTests.swift, TextMouthProductionTests/TMouthDeleteTests.swift, TextMouthProductionTests/TMouthTestSupport.swift, TextMouthProductionTests/TMouthImportTests.swift, TextMouthProductionTests/TMouthOpenTests.swift, TextMouthProductionTests/ImportTalkTests.swift, TextMouthProductionTests/TerminalImportTests.swift, TextMouthProductionTests/TerminalImportOrderTests.swift, Scripts/agents/probes/tmouth-delete/run.py, Scripts/l10n/tests/test_pack.py -->
+<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments, random orders; src: TextMouthProductionTests/TMouthTests.swift, TextMouthProductionTests/AppChannelTests.swift, TextMouthProductionTests/AppRequestTests.swift, TextMouthProductionTests/TMouthDeleteTests.swift, TextMouthProductionTests/TMouthTestSupport.swift, TextMouthProductionTests/TMouthImportTests.swift, TextMouthProductionTests/TMouthOpenTests.swift, TextMouthProductionTests/ImportTalkTests.swift, TextMouthProductionTests/TerminalImportTests.swift, TextMouthProductionTests/TerminalImportOrderTests.swift, Scripts/agents/probes/tmouth-app/run.py, Scripts/l10n/tests/test_pack.py -->
 
 `TMouthTests` keeps two attachments in the hosted test results.
 `tmouth TestData output` holds the command output for the sample EPUB, its library copy and a local feed.
@@ -213,7 +213,8 @@ A folder stands in for the Trash, and no test looks for the app that runs.
 `TMouthImportTests` and `TMouthOpenTests` have the command and the app in one process, `TerminalImportTests` the app's half alone.
 `TerminalImportOrderTests` gives imports, removals, failures, cancels, quits and a library move in random orders and compares the library, its saved list and its folder with a small model.
 A failure names the seed and everything that happened up to there.
-`Scripts/agents/probes/tmouth-delete/run.py`, a [program of a shared list](../developer/testing-github-list.md#time-limits-and-logs-of-a-part), runs the built command and app on GitHub's Macs.
-Only it shows that the command finds or opens the app, and only once, and that files reach the real Trash.
+`Scripts/agents/probes/tmouth-app/run.py`, a [program of a shared list](../developer/testing-github-list.md#time-limits-and-logs-of-a-part), runs the built command and app on GitHub's Macs.
+Only it shows that a command finds or opens the app, and only once, that `open` brings it to the front, and that files reach the real Trash.
+At a terminal of its own it answers the questions and types a password and Control-C, and it ends the app or the command in the middle of an import.
 It opens TextEdit before it checks that the same app stays in front (B391).
 `Scripts/agents/probes/older-mac/run.py` reads a book and converts it to every format with the built command, and runs on macOS 15 for each push to main (Q108).

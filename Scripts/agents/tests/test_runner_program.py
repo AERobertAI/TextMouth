@@ -1,4 +1,4 @@
-"""Tests of runner_program.py, shared-list program checks, and the probes app-sizes (TL124), tmouth-delete (FR132) and
+"""Tests of runner_program.py, shared-list program checks, and the probes app-sizes (TL124), tmouth-app (FR132) and
 older-mac (Q108)."""
 import contextlib
 import gzip
@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import signal
 import subprocess
 import tempfile
 import time
@@ -304,11 +305,37 @@ class ListCheckTests(MacListCase):
         self.assertEqual([entry["name"] for entry in outcome.plan], ["b", "good-r"])
 
 
-class TerminalDeleteProbeTests(unittest.TestCase):
-    """Scripts/agents/probes/tmouth-delete/run.py removes books and ends TextMouth, so it never begins on anyone's own Mac."""
+class TerminalCommandsProbeTests(unittest.TestCase):
+    """Scripts/agents/probes/tmouth-app/run.py removes books and ends TextMouth, so it never begins on anyone's own Mac."""
 
     def setUp(self):
-        self.probe = load_module("tmouth_delete_probe", ROOT / "Scripts/agents/probes/tmouth-delete/run.py")
+        self.probe = load_module("tmouth_app_probe", ROOT / "Scripts/agents/probes/tmouth-app/run.py")
+
+    def at_terminal(self, script, when, then, seconds=30):
+        """What comes of a shell `script` in the place of the command, at the probe's terminal, where it may take `seconds`."""
+        with tempfile.TemporaryDirectory() as folder:
+            command = Path(folder) / "tmouth"
+            command.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
+            command.chmod(0o755)
+            with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(self.probe, "COMMAND_SECONDS", seconds):
+                return self.probe.Probe(None, command, Path(folder)).at_terminal(when, then, "import")
+
+    def test_types_an_answer_once_the_question_is_there(self):
+        answer = self.at_terminal('printf "Type k, or Return to skip it. "; read line; echo "typed $line"; exit 3', "skip it. ", "k\n")
+        self.assertEqual(answer.status, 3)
+        self.assertEqual(answer.said, "Type k, or Return to skip it. k\ntyped k\n")
+
+    def test_control_c_reaches_the_command(self):
+        answer = self.at_terminal('trap "echo; echo caught; exit 130" INT; echo "3 of 9 books processed"; while :; do sleep 0.1; done',
+                                  self.probe.COUNTS, self.probe.CONTROL_C)
+        self.assertEqual(answer.status, 130)
+        self.assertIn("caught", answer.said)
+
+    def test_a_function_gets_the_process_and_a_command_that_hangs_has_no_status(self):
+        answer = self.at_terminal("echo ready; exec sleep 60", "ready", subprocess.Popen.kill)
+        self.assertEqual(answer.status, -signal.SIGKILL)
+        answer = self.at_terminal("echo ready; exec sleep 60", "nothing", "", seconds=1)
+        self.assertEqual((answer.status, answer.said), (None, "ready\n"))
 
     def test_refuses_off_a_runner_and_in_anyone_elses_home(self):
         with tempfile.TemporaryDirectory() as folder:

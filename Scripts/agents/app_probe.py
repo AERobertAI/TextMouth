@@ -1,4 +1,4 @@
-"""app_probe.py: what the programs share that run the real Mac app on a GitHub runner (tmouth-delete and older-mac in probes/).
+"""app_probe.py: what the programs share that run the real Mac app on a GitHub runner (tmouth-app and older-mac in probes/).
 
 They add books to the library of the user they run as and end TextMouth by force. So each asks `may_run` first, which holds
 only on a runner, in the home folder of GitHub's own user.
@@ -62,26 +62,36 @@ class AppProbe:
         print(f"Checks: {self.checks}, failed: {self.failed}", flush=True)
         return 1 if self.failed else 0
 
-    def books(self):
-        """The books of the library's saved list, by their titles."""
+    def rows(self):
+        """The books of the library's saved list."""
         try:
             rows = json.loads((self.data / "library.json").read_text(encoding="utf-8"))["books"]
         except (OSError, ValueError, KeyError):
-            return {}
-        return {row["title"]: Book(row["title"], row["id"], self.data / "Library" / row.get("folderPath", "") / row["tmbDirectoryName"],
-                                   row.get("lastOpened"))
-                for row in rows}
+            return []
+        return [Book(row["title"], row["id"], self.data / "Library" / row.get("folderPath", "") / row["tmbDirectoryName"],
+                     row.get("lastOpened"))
+                for row in rows]
+
+    def books(self):
+        """The same by their titles."""
+        return {book.title: book for book in self.rows()}
 
     def open(self, *files):
         """Opens the app behind the one in front, with `files` if there are any."""
         subprocess.run(["open", "-g", "-a", str(self.app), *map(str, files)], check=True, timeout=COMMAND_SECONDS)
 
-    def add(self, names, folder):
-        """Opens a new text of each name in TextMouth, and returns the books once all are in the list."""
+    @staticmethod
+    def texts(names, folder):
+        """Writes a new text of each name into `folder`, and returns the files. A book of one has the name of its file."""
         mark = uuid.uuid4().hex[:6]
         files = [Path(folder) / f"{name} {mark}.txt" for name in names]
         for file in files:
             file.write_text(f"{file.stem}\n\nA short text for the test of a command, number {uuid.uuid4()}.\n", encoding="utf-8")
+        return files
+
+    def add(self, names, folder):
+        """Opens a new text of each name in TextMouth, and returns the books once all are in the list."""
+        files = self.texts(names, folder)
         self.open(*files)
         titles = [file.stem for file in files]
         if not wait_for(lambda: set(titles) <= set(self.books()), APP_SECONDS):
