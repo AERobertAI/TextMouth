@@ -47,6 +47,12 @@ final class TemporaryBookSessions {
     private var sessions: [UUID: Session] = [:]
     /// The books whose question at a quit was answered with Delete (`noteDeleteAtQuit(_:)`).
     private var deletesAtQuit: Set<UUID> = []
+    /// The books that were saved to the library and whose private copies wait for their readers to close
+    /// (`finishSaved(_:as:)`), by the IDs they had as temporary books.
+    private var saved: [UUID: Session] = [:]
+    /// Tells of each book that was saved to the library: the ID it had as a temporary book, and the ID of the library's
+    /// book, which is the same unless the library held that one. Whoever shows the book's reader turns to the library's.
+    let saves = PassthroughSubject<(temporary: UUID, saved: UUID), Never>()
 
     /// A registry with no book.
     init() {}
@@ -124,8 +130,31 @@ final class TemporaryBookSessions {
     /// The reader of `id` has closed: once no reader has the book open, the book goes, with all that was done in it. Any
     /// other ID does nothing, and so does a second call.
     func readerClosed(ofBook id: UUID) {
+        // The private copy of a book that was saved goes without a word: the library has the book.
+        if let left = saved[id], !left.library.isBookOpenNow(id) {
+            saved[id] = nil
+            left.owner.end()
+        }
         guard let session = sessions[id], !session.library.isBookOpenNow(id) else { return }
         end(id)
+    }
+
+    // MARK: - Save to Library
+
+    /// The open temporary book `id` is in the library now, as the book `savedID` there. The registry lets go of it at
+    /// once and tells (`saves`), so that nothing asks about it any more and its readers turn to the library's book. Its
+    /// private copy loses its mark and goes off the disk when the last reader of it has closed.
+    func finishSaved(_ id: UUID, as savedID: UUID) {
+        deletesAtQuit.remove(id)
+        guard let session = sessions.removeValue(forKey: id) else { return }
+        session.changes = nil
+        // Without its mark the folder is nothing that a later start would bring back beside the library's book.
+        if let folder = session.library.home.directory {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(Self.changedMarkName, isDirectory: false))
+        }
+        saved[id] = session
+        saves.send((temporary: id, saved: savedID))
+        readerClosed(ofBook: id)
     }
 
     /// Takes the temporary book `id` off the disk, whatever has it open: its reader has to be closed first, since a reader
@@ -140,6 +169,8 @@ final class TemporaryBookSessions {
     /// Ends every open book and waits until each is off the disk.
     func endAll() {
         for id in sessions.keys { end(id) }
+        saved.values.forEach { $0.owner.end() }
+        saved = [:]
         TemporaryBook.waitForRemovals()
     }
 
@@ -161,6 +192,9 @@ final class TemporaryBookSessions {
     /// answer, as when the system ends the session: its folder keeps its mark, and the next start finds it.
     func endForTermination() {
         for id in sessions.keys where !asksBeforeClosing(id) || deletesAtQuit.contains(id) { end(id) }
+        // The private copies of saved books go too, whatever still has them open.
+        saved.values.forEach { $0.owner.end() }
+        saved = [:]
         TemporaryBook.waitForRemovals()
     }
 

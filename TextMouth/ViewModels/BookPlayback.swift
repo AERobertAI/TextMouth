@@ -283,8 +283,13 @@ final class OpenReaders {
     /// The reader that has the book `id` open: of two windows with the same
     /// book the one that plays, or else the newer one.
     func reader(of id: UUID) -> ReaderViewModel? {
-        let readers = entries.compactMap(\.reader).filter { $0.book.id == id && !$0.hasClosed }
+        let readers = readers(of: id)
         return readers.last { $0.isPlaybackActivelyAdvancing } ?? readers.last
+    }
+
+    /// Every reader that has the book `id` open, the newest last.
+    func readers(of id: UUID) -> [ReaderViewModel] {
+        entries.compactMap(\.reader).filter { $0.book.id == id && !$0.hasClosed }
     }
 }
 

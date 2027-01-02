@@ -134,6 +134,8 @@ final class PhoneSession: ObservableObject {
     private var nextInReadingList: UUID?
     /// The app-wide requests to open a book, heard while the session lasts.
     private var booksAskedForSubscription: AnyCancellable?
+    /// The temporary books saved to the library, heard while the session lasts (`turnToSavedBook(_:from:)`).
+    private var savedBooksSubscription: AnyCancellable?
 
     /// A session over the app's stores, or a test's.
     ///
@@ -246,6 +248,10 @@ final class PhoneSession: ObservableObject {
                     self?.take(asked)
                 }
             }
+        // A temporary book saved to the library goes on as the library's book (FR131). Told on the main actor.
+        savedBooksSubscription = temporary.saves.sink { [weak self] book in
+            self?.turnToSavedBook(book.saved, from: book.temporary)
+        }
     }
 
     // MARK: - The App-Wide Requests
@@ -502,6 +508,21 @@ final class PhoneSession: ObservableObject {
         rememberForReopening()
     }
 
+    /// A temporary book that is open here was saved to the library as the book `savedID` (FR131). Its reader gives way to
+    /// one of the library's book, on screen or behind as it was. The new reader is made first, as when a book goes on to
+    /// the next one, so that TextMouth stays the Now Playing app.
+    private func turnToSavedBook(_ savedID: UUID, from temporary: UUID) {
+        guard let book = library.bookByID(savedID) else { return }
+        if let old = listening, old.bookID == temporary, old.reader.libraryViewModel !== library {
+            setListening(makeOpenReader(for: book))
+            close(old)
+        } else if let old = current, old.bookID == temporary, old.reader.libraryViewModel !== library {
+            setCurrent(makeOpenReader(for: book))
+            close(old)
+        }
+        rememberForReopening()
+    }
+
     /// Makes the reader of `book`, with everything the session follows of it.
     /// The book being opened is written first, so that a crash in the making or
     /// the load is known at the next launch (`openingBookKey`).
@@ -680,8 +701,9 @@ final class PhoneSession: ObservableObject {
         opened.reader.close()
         // Followed no more, it is not heard to stop (`readerChanged`).
         if opened.latest.isHeard { library.bringWhatWaitsOnceClosed() }
-        // A temporary book goes with its reader (FR131), and leaves nothing to put back.
-        guard !temporaryBooks.holds(opened.bookID) else { return temporaryBooks.readerClosed(ofBook: opened.bookID) }
+        // A temporary book goes with its reader (FR131), and one that was saved to the library lets its private copy go.
+        // Neither leaves anything to put back in the listener's library.
+        guard opened.reader.libraryViewModel === library else { return temporaryBooks.readerClosed(ofBook: opened.bookID) }
         guard !opened.isEngaged else { return }
         if library.bookByID(opened.bookID)?.lastOpened != opened.lastOpenedBefore {
             library.updateBook(id: opened.bookID) { $0.lastOpened = opened.lastOpenedBefore }

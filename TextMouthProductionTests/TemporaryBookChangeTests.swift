@@ -2,6 +2,12 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 
+/// The setting for closing, as a test changes it under a registry that asks for it.
+@MainActor
+private final class ClosingSetting {
+    var choice = TemporaryBookClosing.askWhenChanged
+}
+
 /// What counts as a change in a temporary book, when closing one asks first, what a quit does with the open ones, and what
 /// the next start clears away (FR131).
 final class TemporaryBookChangeTests: TemporaryBookTestCase {
@@ -69,17 +75,17 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
     func testABookmarkCountsAndThePlaceDoesNot() throws {
         let sessions = TemporaryBookSessions()
         let (id, library, mark) = try open(in: sessions)
-        var choice = TemporaryBookClosing.askWhenChanged
-        sessions.closing = { choice }
+        let setting = ClosingSetting()
+        sessions.closing = { setting.choice }
 
         library.persistReadingPosition(bookID: id, position: ReadingPosition(chapterIndex: 0, characterOffset: 12))
         library.markBookOpened(id)
         XCTAssertFalse(sessions.isChanged(id))
         XCTAssertFalse(isThere(mark))
         XCTAssertFalse(sessions.asksBeforeClosing(id))
-        choice = .alwaysAsk
+        setting.choice = .alwaysAsk
         XCTAssertTrue(sessions.asksBeforeClosing(id))
-        choice = .askWhenChanged
+        setting.choice = .askWhenChanged
 
         XCTAssertTrue(library.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 5, label: "the mail"))
         XCTAssertTrue(sessions.isChanged(id))
@@ -88,12 +94,12 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
         let bookmark = try XCTUnwrap(library.bookByID(id)?.bookmarks.first)
         XCTAssertTrue(library.removeBookmark(bookID: id, bookmarkID: bookmark.id))
         XCTAssertTrue(sessions.isChanged(id), "taking a change back was work too")
-        choice = .deleteSilently
+        setting.choice = .deleteSilently
         XCTAssertFalse(sessions.asksBeforeClosing(id))
 
         // Nothing is known, and nothing asked, of a book that isn't open here.
         XCTAssertFalse(sessions.isChanged(UUID()))
-        choice = .alwaysAsk
+        setting.choice = .alwaysAsk
         XCTAssertFalse(sessions.asksBeforeClosing(UUID()))
         sessions.noteChanged(UUID())
         try library.home.waitForSaves()

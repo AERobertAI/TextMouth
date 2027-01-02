@@ -33,6 +33,12 @@ enum TemporaryBookWording {
         return InterfaceText.line("temporaryBook.closeMessage.unchanged", "It is not in the library.")
     }
 
+    /// What VoiceOver says once a temporary book is a book of the library.
+    static var saved: String {
+        // Translators: VoiceOver announcement after a temporary book was added to the library.
+        InterfaceText.line("temporaryBook.saved", "Saved to the library.")
+    }
+
     /// The button, and the command, that makes a temporary book a book of the library.
     static var saveToLibrary: String {
         // Translators: Button and menu command that adds an open temporary book to the library.

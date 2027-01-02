@@ -1265,6 +1265,63 @@ extension LibraryViewModel {
         }
     }
 
+    /// Save to Library (FR131): makes the open temporary book `id` a book of this library, with its place, its bookmarks
+    /// and everything else that was done in it, and turns its readers to the library's book.
+    ///
+    /// The library's own import of a TextMouth package copies the private package, keeping the book's ID, so the copy is
+    /// checked and published as every import's. The library then takes it as it takes a text typed in
+    /// (`addAuthoredBook`): the row is in the index on the disk before anything else happens, and a book the library
+    /// already holds is asked about. Until then, and after any failure, the book stays temporary and as it was. The
+    /// private copy goes only when the library has the book and the last reader of the copy has closed.
+    /// - Returns: Whether the library now has the book. A failure is shown as an import's; a Cancel says nothing more.
+    @discardableResult
+    func saveTemporaryBook(_ id: UUID, sessions: TemporaryBookSessions = .shared) async -> Bool {
+        guard home == .shared, let own = sessions.library(ofBook: id), let start = own.bookByID(id),
+              let package = own.home.package else { return false }
+        // What the readers and the queue still hold reaches the book's record, which the copy is made from.
+        let readers = own.openReaders.readers(of: id)
+        readers.forEach { $0.savePositionIfMoved() }
+        let privateHome = own.home
+        let copied: Result<ImportedBook, Error>
+        do {
+            try await OffMainWork.runThrowing { try privateHome.waitForSaves() }
+            copied = await importApart(named: start.title) { observer in
+                try FileImportService.importTMBPackageWithReport(from: package, observer: observer)
+            }
+        } catch {
+            copied = .failure(error)
+        }
+        guard case .success(let imported) = copied else {
+            if case .failure(let error) = copied { presentImportError(error) }
+            return false
+        }
+        let listed: Result<Book, Error> = await withCheckedContinuation { continuation in
+            addAuthoredBook(imported.book, request: ImportRequest()) { continuation.resume(returning: $0) }
+        }
+        guard case .success(let saved) = listed else {
+            if case .failure(let error) = listed { presentImportError(error) }
+            return false
+        }
+        // The copy took a while. What the listener did meanwhile comes along, and nothing else is laid over the
+        // library's row, which an answer about a book it already held may have shaped.
+        readers.forEach { $0.savePositionIfMoved() }
+        if let latest = own.bookByID(id) {
+            updateBook(id: saved.id) { row in
+                if latest.readingState != start.readingState { row.readingState = latest.readingState }
+                if latest.editableMetadata != start.editableMetadata { row.editableMetadata = latest.editableMetadata }
+            }
+        }
+        // A Mac's window goes on to the library's book in place, as it goes on to a next book, and sees to its focus.
+        for reader in readers where reader.nextBookWindowSwitcher != nil {
+            reader.hasSwitchedWindow = true
+            reader.windowSwitchRequests.request(for: saved.id)
+            if saved.id != id { reader.nextBookWindowSwitcher?(saved.id) }
+        }
+        sessions.finishSaved(id, as: saved.id)
+        VoiceOverAnnouncer.announce(TemporaryBookWording.saved)
+        return true
+    }
+
     /// Runs `work`, an import whose result the caller takes and the library doesn't, on the import queue, after whatever waits
     /// there. Its progress is shown under `name`, and a Cancel while it waited ends it before it begins. `cleanUp` runs at its
     /// end, however it ends.
