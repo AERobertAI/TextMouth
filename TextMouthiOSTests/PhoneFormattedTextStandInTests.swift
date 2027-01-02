@@ -17,6 +17,8 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         let saved = VoiceOverLanding.voiceOverRuns
         VoiceOverLanding.voiceOverRuns = { voiceOverRuns }
         let reader = makeLongBookReader(parts: 1)
+        // The book has no file. An alert would say so over the page, and VoiceOver would be on that.
+        reader.dismissErrorAlert()
         reader.settingsViewModel.bookContentMode = .formatted
         let preferences = makeSandboxedPreferences("formatted-stand-in")
         let session = PhoneSession(
@@ -91,20 +93,13 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         XCTAssertTrue(bookContent === plainText(in: window))
 
         landVoiceOver()
-        let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver), front = window.frontController
-        XCTAssertTrue(eventually { formatted.focusIsInView() }, """
-        VoiceOver counts as elsewhere: on \(String(describing: focused)), runs \(VoiceOverLanding.voiceOverRuns()), \
-        the page in a window \(page.window === window), covered \(PhoneFormattedFocusWatcher.isCovered(page)), \
-        in front \(String(describing: front)), presented \(String(describing: window.rootViewController?.presentedViewController)), \
-        the same text \(text() === formatted)
-        """)
+        XCTAssertTrue(
+            eventually { formatted.focusIsInView() }, "VoiceOver counts as elsewhere, with \(String(describing: window.frontController)) in front"
+        )
         hold.finish()
         XCTAssertTrue(eventually(within: Self.patience) { formatted.isReady })
         letTheMainQueueRun(for: 0.5)
-        XCTAssertNotNil(
-            plainText(in: window),
-            "The text went from under VoiceOver: in the text \(formatted.focusIsInView()), owed \(formatted.owesFocus)"
-        )
+        XCTAssertNotNil(plainText(in: window), "The text went from under VoiceOver")
         XCTAssertTrue(page.accessibilityElementsHidden)
 
         window.rootViewController?.present(UIViewController(), animated: false)
