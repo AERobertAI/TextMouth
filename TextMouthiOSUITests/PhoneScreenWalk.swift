@@ -8,9 +8,12 @@ class PhoneScreenWalk: TextMouthUITestCase, WalkThroughScreens {
     /// Only settled screens are read.
     override class var showsAnimations: Bool { false }
 
+    static let secondsForATest: TimeInterval = 300
+
     func test1TheWalk() throws { try goOn() }
     func test2TheWalkGoesOnAfterACrash() throws { try goOn() }
     func test3TheWalkGoesOnAfterASecondCrash() throws { try goOn() }
+    func test4TheWalkComesToItsEnd() throws { try goOn(mustFinish: true) }
 
     /// Launches TextMouth with what the group needs, and goes to the place that its screens open from.
     func launchTheGroup() throws -> XCUIApplication { throw XCTSkip("The groups of screens are the subclasses.") }

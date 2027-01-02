@@ -22,10 +22,12 @@ class ScreenWalk: MacUITestCase, WalkThroughScreens {
     /// The title of each sample's book, as its window said it.
     private static var titles: [String: String] = [:]
 
+    static let secondsForATest: TimeInterval = 600
+
     func test1TheWalk() throws { try goOn() }
     func test2TheWalkGoesOnAfterACrash() throws { try goOn() }
     func test3TheWalkGoesOnAfterASecondCrash() throws { try goOn() }
-    func test4TheWalkGoesOnAfterAThirdCrash() throws { try goOn() }
+    func test4TheWalkComesToItsEnd() throws { try goOn(mustFinish: true) }
 
     /// The group's screens. This class itself has none.
     func walk() throws {}

@@ -20,6 +20,10 @@ enum WalkedScreens {
     /// The groups whose walk came to its end.
     static var finished: Set<String> = []
 
+    /// When the running test method begins no screen more, and whether it left one out for that.
+    static var end = Date.distantFuture
+    static var isCutShort = false
+
     /// The screen being opened and read, by which the next test method knows where the one before was cut off.
     static var current: String?
 
@@ -49,9 +53,12 @@ enum WalkedScreens {
 /// A group is a class that says in `walk()` which screens it goes through. Each opens from the group's own starting place and
 /// leaves it as it was, so one that fails doesn't spoil the next. XCTest ends a test whose app it has lost, and one that touches
 /// or asks an element that isn't there. So each step waits for its element and throws when it doesn't come, and after a loss the
-/// walk goes on in the next of the class's test methods, past the screens tried already.
+/// walk goes on in the next of the class's test methods, past the screens tried already. So does one whose time is up.
 @MainActor
 protocol WalkThroughScreens: XCTestCase {
+    /// How long a test method of the class may run, as the runner's script allows it.
+    static var secondsForATest: TimeInterval { get }
+
     /// Launches TextMouth, after an end by force if it still runs, and waits for the place that the group's screens open from.
     func launchForTheWalk() throws -> XCUIApplication
 
@@ -69,19 +76,27 @@ extension WalkThroughScreens {
     /// TextMouth as it runs now.
     var app: XCUIApplication { WalkedScreens.app }
 
-    /// Walks on from where this run's walk of the group stands.
-    func goOn() throws {
-        let group = String(describing: Self.self)
+    /// The group's name. `Self` would be the class that calls the walk, which is the same for every group.
+    private var group: String { String(describing: type(of: self)) }
+
+    /// Walks on from where this run's walk of the group stands. The class's last test method `mustFinish` it.
+    func goOn(mustFinish: Bool = false) throws {
         if let current = WalkedScreens.current {
             say(current, hasEnded ? nil : "NOT SHOWN, \(WalkedScreens.lastFailure)")
             WalkedScreens.current = nil
         }
         guard !WalkedScreens.finished.contains(group) else { return print("WALK \(group): every screen has been tried") }
-        // The runners' scripts allow no test more.
-        executionTimeAllowance = 600
+        executionTimeAllowance = Self.secondsForATest
+        // The screen begun last has the time that remains: XCTest would end the whole process, and what it knows, with the test.
+        WalkedScreens.end = Date(timeIntervalSinceNow: Self.secondsForATest - 100)
+        WalkedScreens.isCutShort = false
         try start()
         try walk()
-        WalkedScreens.finished.insert(group)
+        if !WalkedScreens.isCutShort {
+            WalkedScreens.finished.insert(group)
+        } else if mustFinish {
+            XCTFail("The walk \(group) has more screens than its test methods have time for: move some to another group")
+        }
     }
 
     /// Has TextMouth run anew, where the group's screens open from.
@@ -116,8 +131,17 @@ extension WalkThroughScreens {
     /// The elements that show are all there are, unless the class says otherwise.
     func count(_ shown: [any XCUIElementSnapshot]) throws -> Int { shown.count }
 
-    /// Whether the run hasn't tried the group's screen or preparation `name` yet, which it does now.
-    func isNew(_ name: String) -> Bool { WalkedScreens.tried.insert("\(Self.self): \(name)").inserted }
+    /// Whether the group's screen or preparation `name` is to be tried now: once in a run, and while the test has time for it.
+    func isNew(_ name: String) -> Bool {
+        let step = "\(group): \(name)"
+        guard !WalkedScreens.tried.contains(step) else { return false }
+        guard Date() < WalkedScreens.end else {
+            WalkedScreens.isCutShort = true
+            return false
+        }
+        WalkedScreens.tried.insert(step)
+        return true
+    }
 
     /// Takes the steps of the screen `name`. When one fails, it says whether TextMouth ended there or else `words` and the reason,
     /// and leaves a TextMouth that the next screen can start from. Returns whether all went well.
