@@ -129,19 +129,21 @@ final class AppActionsTests: XCTestCase {
     /// A Library window refuses to open a book while the library moves, and
     /// tells VoiceOver alone. The actions refuse in its words.
     func testWhileTheLibraryMovesNoBookIsOpenedAndTheActionSaysWhy() async throws {
-        let last = makeBook("Towpath", by: "B. Lock", opened: 5)
-        let shelf = shelve([last])
-        var opened: [UUID] = []
+        let open = openBook()
+        reader = nil
+        let shelf = shelve([open.book])
         var presses = 0
-        shelf.readerOpener = { opened.append($0) }
-        AppActions.install(AppActions.App(library: { shelf }, playFromAnywhere: { presses += 1; return true }))
+        shelf.readerOpener = { [weak self] _ in self?.reader = open }
+        AppActions.install(AppActions.App(
+            readerInReach: { [weak self] in self?.reader }, library: { shelf }, playFromAnywhere: { presses += 1; return true }
+        ))
         shelf.dataDirectoryMove = DataDirectoryMoveProgress(destination: URL(fileURLWithPath: "/Volumes/Ferry"))
 
         let action = OpenBookIntent()
-        action.target = BookEntity(last)
+        action.target = BookEntity(open.book)
         let ofOpening = await refusal { _ = try await action.perform() }
         XCTAssertEqual(ofOpening, "Books can't be opened while the library is moving.")
-        XCTAssertEqual(opened, [])
+        XCTAssertNil(reader)
 
         // With no book open, Continue Listening would open the one last read.
         let ofContinuing = await refusal { _ = try await ContinueListeningIntent().perform() }
@@ -150,7 +152,7 @@ final class AppActionsTests: XCTestCase {
 
         shelf.dataDirectoryMove = nil
         _ = try await action.perform()
-        XCTAssertEqual(opened, [last.id])
+        XCTAssertTrue(reader === open)
     }
 
     /// The system may run an action before the app it started has its library,
@@ -220,7 +222,7 @@ final class AppActionsTests: XCTestCase {
 
     /// A saved shortcut keeps a book's ID, and the book may have gone since.
     func testOpenBookOpensTheBookAndRefusesOneThatIsGone() async throws {
-        let kept = makeBook("Towpath", by: "B. Lock")
+        let kept = openBook().book
         let gone = makeBook("Slipway", by: "A. Wherry")
         let shelf = shelve([kept])
         var opened: [UUID] = []
@@ -237,6 +239,24 @@ final class AppActionsTests: XCTestCase {
         let words = await refusal { _ = try await action.perform() }
         XCTAssertEqual(words, "The book is no longer in the library.")
         XCTAssertEqual(opened, [kept.id])
+    }
+
+    /// The next action of a shortcut means the book just opened, whose window
+    /// comes up a moment later on the Mac, and not the one in front until then.
+    func testOpenBookEndsOnceTheNextActionReachesItsReader() async throws {
+        let earlier = openBook()
+        let late = openBook()
+        reader = earlier
+        shelve([earlier.book, late.book]).readerOpener = { [weak self] _ in
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(50))
+                self?.reader = late
+            }
+        }
+        let action = OpenBookIntent()
+        action.target = BookEntity(late.book)
+        _ = try await action.perform()
+        XCTAssertTrue(reader === late, "The action ended with the earlier book in reach")
     }
 
     // MARK: - Add to Library

@@ -205,13 +205,21 @@ enum AppActions {
 
     /// Opens the book with this ID in its reader, as an import that was asked
     /// to open its book does.
+    ///
+    /// It ends once a command reaches that reader, or a book that is heard. A
+    /// Mac's window takes a moment to come up, and the next action of a
+    /// shortcut, such as Continue Listening, would play the book open before.
     static func open(_ bookID: UUID) async throws {
-        let library = try await library()
+        let deadline = Date(timeIntervalSinceNow: longestWait)
+        let library = try await library(by: deadline)
         guard library.bookByID(bookID) != nil else {
             throw ActionRefusal(words: AudioEditError.bookNotInLibrary.localizedDescription)
         }
         try refuseToOpenWhileMoving(library)
         library.readerOpener(bookID)
+        try await wait(until: deadline) {
+            app.readerInReach().map { $0.isHeard || $0.book.id == bookID } ?? false
+        }
     }
 
     /// The app's own Add from URL with `address` filled in, for the library's
