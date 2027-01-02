@@ -27,7 +27,6 @@ The build is in [Building TextMouthiOS for the simulator](building-ios.md#buildi
     - In the sandbox, `TEXTMOUTH_UI_LARGE_ARCHIVE` gives a file name, and the question about a large archive asks about it, with no archive opened.
     - In the sandbox, `TEXTMOUTH_UI_CONVERSION` gives a book's title, and the Library shows that book's audio being converted, with nothing converted.
     - In the sandbox, `TEXTMOUTH_UI_SCAN` gives the text of a scanned PDF's pages, with no text recognition.
-    - In the sandbox, `TEXTMOUTH_UI_TEMPORARY_BOOK` names a file that opens as a temporary book once the first screen shows (FR131), the tests' way in while a listener has none.
       The book counts as one that an older TextMouth read, and read again its pages have only the first word.
     - In the sandbox, `TEXTMOUTH_UI_KEYS` names an empty temporary folder by its absolute path; each key going down leaves a file there that says whether it counted as free, and what each screen that takes shortcuts answered before and after.
       A key that the app can't name, such as Command-Period or Page Down, leaves none, though it came.

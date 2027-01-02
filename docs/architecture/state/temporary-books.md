@@ -131,3 +131,4 @@ A locked temporary book is never remembered in the Keychain, and it leaves the p
 `TemporaryBookSessionTests` covers the registry, the reader's statistics, passwords and the gates, and `TemporaryBookPhoneTests` the iPhone's session.
 `TemporaryBookChangeTests` covers changes, a quit's answers, leftovers, coming back, and random lives against a model, on the iPhone too.
 `TemporaryBookSaveTests` saves with failures at random steps against a model, and `TemporaryBookWindowGuardTests` tries the Mac's guard without a question on screen.
+On the iPhone `TemporaryBookUITests` opens a book through the launch variable `TEXTMOUTH_UI_TEMPORARY_BOOK`, which a test's sandbox alone reads (`PhoneLaunchRequest.temporaryBook`): the tests' way in while a listener has none.
