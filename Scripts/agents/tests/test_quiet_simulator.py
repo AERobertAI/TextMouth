@@ -41,13 +41,19 @@ class TheListOfServicesTests(unittest.TestCase):
         self.assertEqual(len(set(quiet.IDLE_SERVICES)), len(quiet.IDLE_SERVICES))
 
     def test_the_iphone_app_uses_none_of_the_frameworks_behind_the_list(self):
-        # Widgets and Live Activities, Shortcuts and Siri, the photo picker, the Health app, Spotlight and push messages: an app
-        # that begins to use one needs its service on, so this fails until the list is looked at again.
-        framework = re.compile(r"^\s*(?:@\w+\s+)*import\s+(WidgetKit|ActivityKit|AppIntents|Intents|Photos|PhotosUI|HealthKit|"
+        # Widgets and Live Activities, the photo picker, the Health app, Spotlight and push messages: an app that begins to
+        # use one needs its service on, so this fails until the list is looked at again. The app's actions in Shortcuts and
+        # Siri (FR128) use AppIntents, and Shortcuts' service is off the list for them (the test below).
+        framework = re.compile(r"^\s*(?:@\w+\s+)*import\s+(WidgetKit|ActivityKit|Intents|Photos|PhotosUI|HealthKit|"
                                r"CoreSpotlight|PushKit)\b|registerForRemoteNotifications", re.M)
         users = [path.relative_to(ROOT).as_posix() for path in sorted((ROOT / "TextMouth").rglob("*.swift"))
                  if framework.search(path.read_text(encoding="utf-8", errors="replace"))]
         self.assertEqual(users, [])
+
+    def test_shortcuts_own_service_stays_on_for_the_apps_actions(self):
+        # AppActionsUITests runs the app's actions as Shortcuts and Siri do.
+        self.assertTrue(list((ROOT / "TextMouth" / "Intents").glob("*.swift")), "the actions have moved")
+        self.assertNotIn("com.apple.siriactionsd", quiet.IDLE_SERVICES)
 
 
 class SwitchingOffTests(unittest.TestCase):
@@ -63,7 +69,7 @@ class SwitchingOffTests(unittest.TestCase):
         return plistlib.loads(quiet.overrides_path(udid, self.root).read_bytes())
 
     def test_a_new_simulator_gets_every_idle_service_switched_off(self):
-        self.assertEqual(quiet.switch_off("U", self.root), "asked for: 14 idle services off from the boot on")
+        self.assertEqual(quiet.switch_off("U", self.root), "asked for: 13 idle services off from the boot on")
         self.assertEqual(self.read(), {name: True for name in quiet.IDLE_SERVICES})
         self.assertEqual(quiet.overrides_path("U", self.root),
                          self.root / "com.apple.CoreSimulator.SimDevice.U" / "disabled.plist")
@@ -119,24 +125,24 @@ class TheCheckTests(unittest.TestCase):
 
     def test_none_loaded_is_off_and_the_words_count_what_else_runs(self):
         self.assertEqual(self.check(answer(self.HEADING + self.OTHERS)),
-                         "OFF: of the 14 idle services 0 run and 0 are loaded, of 2 running and 3 loaded in all")
+                         "OFF: of the 13 idle services 0 run and 0 are loaded, of 2 running and 3 loaded in all")
 
     def test_one_that_is_loaded_and_does_not_run_is_no_proof(self):
         # launchd loads no service that is switched off, so this simulator may never have read the file.
         self.assertEqual(self.check(answer(self.HEADING + self.OTHERS + "-\t0\tcom.apple.chronod\n")),
-                         "NOT PROVEN: of the 14 idle services 0 run and 1 are loaded, of 2 running and 4 loaded in all: "
+                         "NOT PROVEN: of the 13 idle services 0 run and 1 are loaded, of 2 running and 4 loaded in all: "
                          "com.apple.chronod")
 
     def test_those_that_run_though_they_were_switched_off_are_named(self):
         listing = self.HEADING + self.OTHERS + ("102\t0\tcom.apple.apsd\n103\t0\tcom.apple.PosterBoard\n"
                                                 "-\t0\tcom.apple.chronod\n")
-        self.assertEqual(self.check(answer(listing)), "NOT OFF: of the 14 idle services 2 run and 3 are loaded, of 4 running "
+        self.assertEqual(self.check(answer(listing)), "NOT OFF: of the 13 idle services 2 run and 3 are loaded, of 4 running "
                                                       "and 6 loaded in all: com.apple.PosterBoard, com.apple.apsd")
 
     def test_with_every_service_left_on_the_words_say_so_and_how_many_run(self):
         # Such a job shows that the check can see these services at all.
         self.assertEqual(self.check(answer(self.HEADING + self.OTHERS + "102\t0\tcom.apple.apsd\n"), quiet=False),
-                         "left on, as the request asks: of the 14 idle services 1 run and 1 are loaded, of 3 running and 4 "
+                         "left on, as the request asks: of the 13 idle services 1 run and 1 are loaded, of 3 running and 4 "
                          "loaded in all: com.apple.apsd")
 
     def test_no_answer_is_never_a_proof(self):

@@ -1688,7 +1688,7 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         self.assertEqual(waited, [], "a timed-out boot makes a new device instead of waiting to retry the same one")
         self.assertEqual(udid, "NEWUDID")
         self.assertIn("NEWUDID", sentence)
-        self.assertEqual(log.getvalue().count("QUIET_SERVICES asked for: 14 idle services off from the boot on"), 2,
+        self.assertEqual(log.getvalue().count("QUIET_SERVICES asked for: 13 idle services off from the boot on"), 2,
                          "the new device boots with its services off too")
         self.assertEqual(boots, ["OLDUDID", "NEWUDID"])
         names = [name for name, _ in calls]

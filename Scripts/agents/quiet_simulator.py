@@ -36,14 +36,15 @@ from pathlib import Path
 # Importing this module must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
 
-# The services that are switched off, by launchd's names for them. The iPhone app has no widget, no Siri or Shortcuts action, no
-# photo picker, no health data and no push messages, and none of its tests looks at the Lock Screen or searches from the Home
-# Screen. An app that gains one of those must take its service off this list.
+# The services that are switched off, by launchd's names for them. The iPhone app has no widget, no photo picker, no health
+# data and no push messages, and none of its tests looks at the Lock Screen or searches from the Home Screen. An app that gains
+# one of those must take its service off this list. The app has actions in Shortcuts and Siri (FR128), which its interface
+# tests run as the system does, so Shortcuts' own service (com.apple.siriactionsd, "busy for half an hour after a boot") is
+# no longer on it. Nobody has measured yet whether those tests pass with it off: until then it stays on.
 IDLE_SERVICES = (
     "com.apple.PosterBoard",                    # the Lock and Home Screens' wallpapers, and their shaders (TL36)
     "com.apple.chronod",                        # every system widget's pictures
     "com.apple.apsd",                           # push messages: without an account it tries, and logs, without end
-    "com.apple.siriactionsd",                   # Shortcuts, busy for half an hour after a boot
     "com.apple.suggestd",                       # Siri's suggestions
     "com.apple.intelligenceflowd",              # Apple Intelligence's use across apps (not the language model)
     "com.apple.textunderstandingd",             # reading the text of messages and mail for suggestions
