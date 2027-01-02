@@ -110,7 +110,7 @@ enum SyncFolderOptions {
 }
 
 extension SyncProjection {
-    /// Whether this baseline says what the folders' listening options were. TextMouth 0.6.21 and earlier drop its note of
+    /// Whether this baseline says what the folders' listening options were. TextMouth 0.6.22 and earlier drop its note of
     /// that (`hasFolderOptions`), but not the options in it.
     var knowsFolderOptions: Bool { hasFolderOptions || values.keys.contains(where: \.isFolderOption) }
 }

@@ -168,7 +168,7 @@ struct SyncReader: Sendable {
 
     /// Reads the newest snapshot up to `cursor` once more, and what was read after it, for the entries that an earlier
     /// TextMouth left out: those of episodes before 0.6.20 (FR56), without which a place saved here would win over a later
-    /// one there, and the folders' listening options before 0.6.22 (FU140). The cursor stays where it is, so a file that
+    /// one there, and the folders' listening options before 0.6.23 (FU140). The cursor stays where it is, so a file that
     /// is gone since holds back nothing new.
     /// - Returns: Whether all of it was read; what wasn't is tried again at the next sync.
     private func readAgain(

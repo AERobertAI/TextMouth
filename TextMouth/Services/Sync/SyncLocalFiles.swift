@@ -39,7 +39,7 @@ struct SyncCursors: Codable, Equatable, Sendable {
     var withEpisodes: Set<String>?
     /// Whether `registers.json` was saved with these. A file there without any is then older, and they don't count (B485).
     var areInRegisters: Bool?
-    /// The devices whose files were read with the folders' listening options (FU140), which TextMouth 0.6.21 and earlier
+    /// The devices whose files were read with the folders' listening options (FU140), which TextMouth 0.6.22 and earlier
     /// left out: read once more, they bring the choices made there now, and not with a snapshot up to a day later.
     var withFolderOptions: Set<String>?
 }
