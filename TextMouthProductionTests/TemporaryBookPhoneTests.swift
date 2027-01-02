@@ -132,7 +132,7 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
         let own = try XCTUnwrap(temporary.library(ofBook: id))
         world.library.readerOpener(id)
         let first = try XCTUnwrap(session.reader)
-        waitForReaderToLoad(first)
+        await waitForReaderToLoadYielding(first)
         XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 3, label: "the tide"))
         XCTAssertTrue(session.temporaryBookIsChanged(id))
         XCTAssertFalse(session.savesTemporaryBooks)
@@ -152,7 +152,7 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
         XCTAssertFalse(second === first)
         XCTAssertEqual(second.book.bookmarks.map(\.label), ["the tide"])
         XCTAssertEqual(shown, [id, id])
-        waitForReaderToLoad(second)
+        await waitForReaderToLoadYielding(second)
 
         // Save to Library that fails: the question comes again, and the book is still there.
         let saves = SaveCount()

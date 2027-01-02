@@ -41,7 +41,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         let id = try XCTUnwrap(sessions.begin(owner))
         let own = try XCTUnwrap(sessions.library(ofBook: id))
         let reader = openReader(on: owner.imported.book, in: own)
-        waitForReaderToLoad(reader)
+        await waitForReaderToLoadYielding(reader)
         XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 4, label: "the second ferry"))
         own.persistReadingPosition(bookID: id, position: ReadingPosition(chapterIndex: 0, characterOffset: 9))
         XCTAssertTrue(sessions.isChanged(id))
@@ -96,7 +96,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
             // A window's reader can show another book in its window; it is never asked to for a book that keeps its ID.
             var shown: [UUID] = []
             reader.nextBookWindowSwitcher = { shown.append($0) }
-            waitForReaderToLoad(reader)
+            await waitForReaderToLoadYielding(reader)
             reader.playOrResume()
             let played = await eventually(timeout: 30) { reader.isPlaybackActivelyAdvancing }
             XCTAssertTrue(played, "the book never played")
