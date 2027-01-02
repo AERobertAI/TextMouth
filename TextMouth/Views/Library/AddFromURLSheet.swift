@@ -429,11 +429,13 @@ struct LibraryAddFromURLSupport: ViewModifier {
     /// address filled in, or empty and saying why it has none. Never over
     /// another sheet of this window, which may hold unsaved text, its own
     /// Add from URL among them: the link is then dropped, and not kept for
-    /// a window that comes up later.
+    /// a window that comes up later. VoiceOver hears to close that sheet
+    /// first, a moment after the link has brought the window to the front.
     private func takeWaitingLink() {
         guard let link = AddLink.takeWaiting() else { return }
         guard model == nil, !windowHasSheet else {
-            return DiagnosticLog.event(.import, "\(AddLink.ignoredLogTag): a sheet is open in the Library window")
+            DiagnosticLog.event(.import, "\(AddLink.ignoredLogTag): a sheet is open in the Library window")
+            return VoiceOverAnnouncer.announceAfterSheetCloses(ReaderViewWording.closeThisFirst, from: hostWindow)
         }
         open(with: link.address, refusal: link.address == nil ? AddLink.refusal : nil)
     }

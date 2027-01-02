@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 
@@ -186,6 +187,32 @@ final class AddLinkTests: XCTestCase {
         AddLink.hold(address, at: arrival)
         XCTAssertNil(AddLink.takeWaiting(at: arrival.addingTimeInterval(AddLink.longestWait + 1)))
         XCTAssertNil(AddLink.takeWaiting(at: arrival), "one that waited too long is dropped")
+    }
+
+    /// A window that says that a sheet is up on it, and shows none.
+    private final class CoveredWindow: SilentTestWindow {
+        private let openSheet = SilentTestWindow()
+        override var attachedSheet: NSWindow? { openSheet }
+    }
+
+    /// A link never opens over another sheet of its window, which may hold
+    /// unsaved text. TextMouth came to the front all the same, so VoiceOver
+    /// says what to do.
+    func testALinkOverAnotherSheetSaysToCloseThatFirst() throws {
+        let window = CoveredWindow()
+        window.isReleasedWhenClosed = false
+        AddLink.hold(try XCTUnwrap(URL(string: "https://example.com/book.epub")))
+        let support = LibraryAddFromURLSupport(
+            library: LibraryViewModel(initializeServices: false), hostWindow: window, folderPath: "",
+            addsToReadingList: false, takesCommand: { _ in false }
+        )
+        let heard = recordingAnnouncementsAsHeard { heard in
+            withHostedView(Text("Library").modifier(support), until: { $0.window != nil }) { _ in
+                _ = waitUntil(timeout: 10) { !heard.announcements.isEmpty }
+            }
+        }
+        XCTAssertEqual(heard.announcements.map(\.message), ["Close this first."])
+        XCTAssertNil(AddLink.takeWaiting(), "The link waits for another window")
     }
 
     // MARK: - The App-Wide Action

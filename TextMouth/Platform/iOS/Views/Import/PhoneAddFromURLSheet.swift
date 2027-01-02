@@ -56,12 +56,18 @@ final class PhoneAddFromURLHub: BookImportSheetHub<AddFromURLModel> {
     /// It opens over the Library or a reader alone (`isRootInFront`): never
     /// in place of another address sheet, and never over any other sheet,
     /// which may hold unsaved text. A library that is shut takes no book.
+    /// VoiceOver hears why nothing opened, once it has landed on what did
+    /// come to the front.
     func offer(
         link: URL, in library: LibraryViewModel,
         isRootInFront: Bool = MagicTapWindow.current?.rootIsInFront != false
     ) {
-        guard model == nil, isRootInFront, library.hasStartedLibrary else {
-            return DiagnosticLog.event(.import, "\(AddLink.ignoredLogTag): a sheet is open, or the library is shut")
+        let isOpen = library.hasStartedLibrary
+        guard isOpen, model == nil, isRootInFront else {
+            DiagnosticLog.event(.import, "\(AddLink.ignoredLogTag): a sheet is open, or the library is shut")
+            let why = isOpen ? ReaderViewWording.closeThisFirst : DataDirectoryUnavailableText.refusal(of: .addFromURL(nil))
+            if let why { PhoneAnnouncer.say(why) }
+            return
         }
         let address = AddLink.address(in: link)
         model = AddFromURLModel(

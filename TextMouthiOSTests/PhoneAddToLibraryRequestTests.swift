@@ -569,6 +569,36 @@ final class PhoneAddFromURLHubReadingListTests: XCTestCase {
         XCTAssertEqual(hub.model?.addsToReadingList, false)
     }
 
+    /// A link from another program (FR73) opens the sheet over the Library alone. Over a sheet, which may hold unsaved
+    /// text, and for a library that is shut, it opens nothing, and VoiceOver hears why: TextMouth came to the front for
+    /// it all the same.
+    func testALinkOpensTheSheetOrSaysWhyNot() throws {
+        let schedule = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = schedule }
+        let link = try XCTUnwrap(URL(string: "textmouth://add?url=https%3A%2F%2Fnews.example%2Fdaily"))
+        let library = TextMouthAppDelegate.model.library
+        XCTAssertTrue(library.hasStartedLibrary, "The tests' app has no library")
+        let hub = PhoneAddFromURLHub()
+        /// What is said as the link comes for `library`, with the Library in front or not.
+        func said(for library: LibraryViewModel, isRootInFront: Bool) -> [String] {
+            let start = VoiceOverAnnouncer.recordedAnnouncements.count
+            hub.offer(link: link, in: library, isRootInFront: isRootInFront)
+            return VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).map(\.message)
+        }
+
+        XCTAssertEqual(said(for: emptyLibrary(), isRootInFront: true), ["Books can't be added while the library isn't available."])
+        XCTAssertEqual(said(for: library, isRootInFront: false), ["Close this first."])
+        XCTAssertNil(hub.model)
+        XCTAssertEqual(said(for: library, isRootInFront: true), [])
+        let sheet = try XCTUnwrap(hub.model)
+        XCTAssertEqual(sheet.address, "https://news.example/daily")
+        sheet.address = "A draft"
+        XCTAssertEqual(said(for: library, isRootInFront: true), ["Close this first."])
+        XCTAssertTrue(hub.model === sheet)
+        XCTAssertEqual(sheet.address, "A draft")
+    }
+
     /// Supply the providers directly so no test reads a person's clipboard.
     /// Check both kinds of link, ordinary text, a file and an empty paste.
     func testWebAddressProvidersOpenOnlyWebAddresses() throws {
