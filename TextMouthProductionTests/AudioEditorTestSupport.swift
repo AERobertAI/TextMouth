@@ -113,6 +113,27 @@ final class EditorAnnouncements {
     }
 }
 
+// MARK: - A Save That Was Cut Off
+
+extension AudioEditSession {
+    /// Ends this session of `book` with `closing` and renders its edits as TextMouth does when it ends right after the
+    /// edited file took the book's place: `library` hears nothing of it, and the edit history notes the save as unfinished.
+    /// `policy` says whether an original is kept.
+    func renderAsAStoppedSave(
+        of book: Book, in library: LibraryViewModel, policy: AudioOriginalPolicy = .keep, closing: @MainActor () -> Void
+    ) async throws {
+        let move = AudioEditPlaces.Move(of: book, along: try XCTUnwrap(savedFileRoute))
+        let edited = audioFile
+        closing()
+        _ = try await AudioEditBookRender.run(AudioEditBookRender.Request(
+            package: book.tmbDirectory, bookFile: book.fileInPackage, audioFile: edited, globalPolicy: policy,
+            metadata: AudioRenderMetadata(title: book.title, author: nil),
+            scratch: try AudioEditScratch.folder(for: book.id, home: book.home),
+            makeProcessor: library.audioEditProcessorFactory(), ffmpeg: nil, mayReplace: { true }, move: move
+        ))
+    }
+}
+
 // MARK: - A Book to Edit
 
 /// A library of one audiobook in a package of its own, in a folder of the

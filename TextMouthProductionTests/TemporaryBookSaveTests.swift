@@ -670,14 +670,14 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
     /// The next start of TextMouth after an end without a word, as far as the temporary book in `folder` goes: the index is
     /// read and repaired, and then the books that were left come back.
     @MainActor
-    private func startAgain(with folder: URL) -> (LibraryViewModel, TemporaryBookSessions, SaveTalk) {
+    private func startAgain(with folder: URL) async -> (LibraryViewModel, TemporaryBookSessions, SaveTalk) {
         // No write of the library before lands in this one's index.
         LibraryPersistenceService.flushPendingSave()
         let library = makeLibrary()
         library.readerOpener = { _ in }
         library.loadLibraryIndex()
         let (sessions, talk) = makeSessions(savingTo: library)
-        library.bringBackTemporaryBooks(TemporaryBookSessions.changedBooksLeft().filter {
+        await library.bringBackTemporaryBooks(TemporaryBookSessions.changedBooksLeft().filter {
             $0.imported.book.home.directory?.lastPathComponent == folder.lastPathComponent
         }, sessions: sessions)
         return (library, sessions, talk)
@@ -710,7 +710,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
                 XCTAssertNil(drafts.forHome(own.home).keepNow("Unsaved words.", openedDigest: "opened", for: .bookText(id)))
                 try own.home.waitForSaves()
 
-                let (library, next, talk) = startAgain(with: folder)
+                let (library, next, talk) = await startAgain(with: folder)
                 TemporaryBook.waitForRemovals()
                 // Without a copy of the same file, a launch lists a package that it finds without a row.
                 let isListed = point == .beforeTheEnd || (point == .beforeTheRow && !hasCopy)
@@ -759,7 +759,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertTrue(first.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 7, label: "newer"))
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(first.library))
 
-        let (library, next, _) = startAgain(with: folder)
+        let (library, next, _) = await startAgain(with: folder)
         XCTAssertEqual(notes(of: library.bookByID(id)), ["newer"])
         XCTAssertFalse(next.holds(id))
         TemporaryBook.waitForRemovals()
@@ -825,7 +825,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
                     ends += 1
                     log.append("ended \(point)")
                     try beginSave(of: id, in: sessions, into: library, until: point)
-                    (library, sessions, talk) = startAgain(with: folder)
+                    (library, sessions, talk) = await startAgain(with: folder)
                     talk.keepsBoth = true
                 }
                 try sessions.library(ofBook: id)?.home.waitForSaves()

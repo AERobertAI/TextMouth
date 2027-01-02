@@ -45,12 +45,15 @@ extension LibraryViewModel {
 
     /// Applies the original policy at launch, and then finishes the saves of
     /// edited audio that TextMouth's end cut short (FU119). Only a launch
-    /// does: each save sweeps when it is done, and one that can't be finished
-    /// would be tried again without end.
-    func sweepAudioOriginalsAtLaunch() {
+    /// does, for a temporary book that comes back too (FR131): each save
+    /// sweeps when it is done, and one that can't be finished would be tried
+    /// again without end. `completion` is called once all of it has ended.
+    func sweepAudioOriginalsAtLaunch(then completion: @escaping @MainActor @Sendable () -> Void = {}) {
         sweepAudioOriginalsInBackground { [weak self] result in
-            guard !result.stoppedSaves.isEmpty else { return }
-            Task { await self?.finishStoppedSaves(result.stoppedSaves) }
+            Task { @MainActor in
+                await self?.finishStoppedSaves(result.stoppedSaves)
+                completion()
+            }
         }
     }
 

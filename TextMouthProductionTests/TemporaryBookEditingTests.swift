@@ -392,6 +392,106 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         XCTAssertFalse(try opened.book().offersWebReload)
     }
 
+    // MARK: - After a stop
+
+    /// The next start of TextMouth after an end without a word, as far as the temporary `books` go: each has been changed,
+    /// and comes back. `opens` is called with each book as it is when its reader opens.
+    @MainActor
+    private func startAgain(with books: [Book], opens: @escaping @MainActor (Book) -> Void) async throws {
+        RereadJournal.stopForTesting(nil)
+        RereadJournal.forgetJournalsInUse()
+        PlaceSnapshot.forgetCopiesInUse()
+        let names = try books.map { try directory(of: $0).lastPathComponent }
+        let left = TemporaryBookSessions.changedBooksLeft().filter {
+            names.contains($0.imported.book.home.directory?.lastPathComponent ?? "")
+        }
+        XCTAssertEqual(left.count, books.count)
+        let sessions = TemporaryBookSessions()
+        addTeardownBlock { @MainActor in sessions.endAll() }
+        let library = LibraryViewModel(initializeServices: false)
+        library.readerOpener = { id in
+            guard let book = sessions.library(ofBook: id)?.bookByID(id) else { return XCTFail("a reader for no book") }
+            opens(book)
+        }
+        await library.bringBackTemporaryBooks(left, sessions: sessions)
+    }
+
+    /// TextMouth ends while one book is read again in another encoding, its new text on the disk and not in its record, and
+    /// while another one is open for Edit Text, whose text the other app saves after that. Before a reader opens, the first
+    /// has the text that its record knows, and the second the edit, with its bookmark beside the same word.
+    @MainActor
+    func testTextWorkThatAStopCutOffIsSettledBeforeTheReaderOpens() async throws {
+        let encoded = try open(write("The tide turns at nine, and Zoë waits for the mail.", to: "Zoë.txt"))
+        let edited = try open(note())
+        addTeardownBlock { RereadJournal.stopForTesting(nil) }
+        /// What `content.md` of `book` holds.
+        func text(of book: Book) throws -> Data { try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)) }
+        /// Where the word "mail" is in the only chapter of `book`.
+        func mail(in book: Book) throws -> Int {
+            let chapter = try XCTUnwrap(MarkdownCacheService.loadFromCache(for: book).chapters.first).text as NSString
+            return chapter.range(of: "mail").location
+        }
+        let first = try text(of: encoded.book())
+        RereadJournal.stopForTesting { $0 == .textWritten }
+        _ = await encoded.library.readTextAgain(bookID: encoded.id, choosing: .textEncoding(.encoding("koi8-r")))
+        XCTAssertNotEqual(try text(of: encoded.book()), first, "the stop came before the new text")
+        encoded.sessions.noteChanged(encoded.id)
+
+        XCTAssertTrue(edited.library.addBookmark(bookID: edited.id, chapterIndex: 0, characterOffset: try mail(in: edited.book())))
+        XCTAssertNotNil(BookTextEditSessions.keepOldText(try text(of: edited.book()), of: try edited.book()))
+        let typed = try Data(
+            String(decoding: text(of: edited.book()), as: UTF8.self)
+                .replacingOccurrences(of: "at nine.", with: "at nine, or a little later.").utf8
+        )
+        try typed.write(to: MarkdownCacheService.cacheURL(for: edited.book()), options: .atomic)
+        for home in [encoded.library.home, edited.library.home] { try home.waitForSaves() }
+
+        let settled = LockedValue<[UUID]>([])
+        try await leavingTheLibraryAlone {
+            try await startAgain(with: [encoded.book(), edited.book()]) { book in
+                settled.value.append(book.id)
+                do {
+                    XCTAssertEqual(try text(of: book), book.id == encoded.id ? first : typed)
+                    let recorded = try XCTUnwrap(book.asStored().textCacheFingerprint)
+                    XCTAssertEqual(recorded.cache.digest, FingerprintHasher.md5.digestOfData(try text(of: book)))
+                    XCTAssertEqual(book.editedText != nil, book.id == edited.id)
+                    let word = try mail(in: book)
+                    XCTAssertEqual(book.bookmarks.map(\.characterOffset), book.id == edited.id ? [word] : [])
+                } catch {
+                    XCTFail("\(error)")
+                }
+            }
+        }
+        XCTAssertEqual(Set(settled.value), [encoded.id, edited.id])
+    }
+
+    /// TextMouth ends right after a cut was written into the sound of a temporary audiobook. Before its reader opens, the
+    /// book has its new length, and its bookmark is beside the same sound.
+    @MainActor
+    func testASaveOfAudioThatAStopCutOffIsFinishedBeforeTheReaderOpens() async throws {
+        let opened = try open(track("Evening Bells.wav", seconds: 4))
+        XCTAssertTrue(opened.library.addBookmark(bookID: opened.id, chapterIndex: 0, characterOffset: 30))
+        let session = try await AudioEditSession.open(bookID: opened.id, in: opened.library)
+        try await session.perform(.cut(AudioTimeRange(start: 1, end: 2)))
+        try await session.renderAsAStoppedSave(of: opened.book(), in: opened.library, closing: session.close)
+        try opened.library.home.waitForSaves()
+        XCTAssertEqual(try XCTUnwrap(opened.book().asStored().audioDuration), 4, accuracy: 0.01)
+
+        let returns = LockedValue(0)
+        try await leavingTheLibraryAlone {
+            try await startAgain(with: [opened.book()]) { book in
+                returns.value += 1
+                do {
+                    try self.checkSavedAudio(of: book, lasts: 3)
+                    XCTAssertEqual(book.bookmarks.map(\.characterOffset), [20])
+                } catch {
+                    XCTFail("\(error)")
+                }
+            }
+        }
+        XCTAssertEqual(returns.value, 1)
+    }
+
     // MARK: - Closing while something works on the book
 
     /// Begins to transcribe the temporary audiobook `opened`, whose one track is "01.wav". The recognizer hears its first

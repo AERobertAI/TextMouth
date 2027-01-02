@@ -794,6 +794,26 @@ extension LibraryViewModel {
         }
     }
 
+    /// Settles what a stop of TextMouth cut off in the book of this private library (FR131), before a reader or a save to
+    /// the library works on the book: what a launch settles first for the listener's books
+    /// (`updateContentCachesAndStatistics(access:then:)`, `sweepAudioOriginalsAtLaunch(then:)`), in the same order. An edit
+    /// of the text that another app saved while TextMouth was closed is taken here too; one of a manifest is taken by the
+    /// reader that opens.
+    func settleAfterAStop(access: MaintenanceFileAccess = .live) async {
+        settleStoppedRereads(access: access)
+        settleStoppedConversions(access: access)
+        await withCheckedContinuation { settled in
+            finishLeftoverPlaceMoves(access: access) { settled.resume() }
+        }
+        for book in library.books {
+            let edit = await OffMainWork.run { try? Self.editSavedWhileClosed(of: book, access: access) }
+            applyTextCacheUpdate(.summaryOnly(edit ?? nil), atOnce: true)
+        }
+        await withCheckedContinuation { settled in
+            sweepAudioOriginalsAtLaunch { settled.resume() }
+        }
+    }
+
     /// Whether this row needs an analysis. A compatible older index still
     /// accounts for all of a text book and a recording's measured length.
     /// Converted DAISY books live in the package's audio folder. A 1.0.0

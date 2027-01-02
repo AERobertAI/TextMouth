@@ -433,15 +433,11 @@ final class AudioEditPlacesTests: XCTestCase {
     /// library hears nothing of it. `policy` says whether an original is
     /// kept. Returns the history with the note the save left.
     private func stopSave(of harness: EditorHarness, policy: AudioOriginalPolicy) async throws -> Data {
-        let fixture = harness.fixture, session = harness.model.session, audioFile = session.audioFile
-        let book = try XCTUnwrap(fixture.library.bookByID(fixture.book.id))
-        let move = AudioEditPlaces.Move(of: book, along: try XCTUnwrap(session.savedFileRoute))
-        harness.model.windowClosed()
-        _ = try await AudioEditBookRender.run(AudioEditBookRender.Request(
-            package: fixture.package, bookFile: book.fileInPackage, audioFile: audioFile, globalPolicy: policy,
-            metadata: AudioRenderMetadata(title: book.title, author: nil), scratch: try AudioEditScratch.folder(for: book.id),
-            makeProcessor: fixture.library.audioEditProcessorFactory(), ffmpeg: nil, mayReplace: { true }, move: move
-        ))
+        let fixture = harness.fixture, session = harness.model.session
+        try await session.renderAsAStoppedSave(
+            of: XCTUnwrap(fixture.library.bookByID(fixture.book.id)), in: fixture.library, policy: policy,
+            closing: harness.model.windowClosed
+        )
         return try Data(contentsOf: AudioEditPackage.historyURL(in: fixture.package))
     }
 

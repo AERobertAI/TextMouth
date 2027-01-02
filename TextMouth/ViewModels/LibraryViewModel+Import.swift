@@ -1266,12 +1266,13 @@ extension LibraryViewModel {
         }
     }
 
-    /// Takes back `owners`, the changed temporary books that an earlier run left (FR131), and has them shown
-    /// (`temporaryBookReturner`): each in a reader of its own, unless the app shows them another way.
+    /// Takes back `owners`, the changed temporary books that an earlier run left (FR131), and has each shown
+    /// (`temporaryBookReturner`) once what the stop cut off in it is settled (`settleAfterAStop(access:)`): in a reader of
+    /// its own, unless the app shows it another way.
     ///
     /// A book that the library has too was being saved when TextMouth stopped. It is the library's then, and the private
     /// copy goes, so that one save never leaves two books.
-    func bringBackTemporaryBooks(_ owners: [TemporaryBook], sessions: TemporaryBookSessions = .shared) {
+    func bringBackTemporaryBooks(_ owners: [TemporaryBook], sessions: TemporaryBookSessions = .shared) async {
         let ids = sessions.takeBack(owners.filter { owner in
             let left = owner.imported.book
             guard let listed = bookByID(left.id) else {
@@ -1285,13 +1286,13 @@ extension LibraryViewModel {
             owner.end()
             return false
         })
-        guard !ids.isEmpty else { return }
-        if let temporaryBookReturner {
-            temporaryBookReturner(ids)
-        } else {
-            ids.forEach { readerOpener($0) }
+        for id in ids {
+            await sessions.library(ofBook: id)?.settleAfterAStop()
+            // A quit's Delete can have come first.
+            guard sessions.holds(id) else { continue }
+            if let temporaryBookReturner { temporaryBookReturner(id) } else { readerOpener(id) }
         }
-        Task { await lookAtAudiobooks(temporaryBooks: sessions) }
+        if !ids.isEmpty { await lookAtAudiobooks(temporaryBooks: sessions) }
     }
 
     /// Lays over the library's row of a temporary book what the listener did in it after the library's copy was made:

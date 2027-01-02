@@ -473,9 +473,9 @@ final class LibraryViewModel: ObservableObject {
     /// described pictures or in edited audio. The registry of the open temporary books sets it for theirs, since a changed
     /// one is asked about before it goes (`TemporaryBookSessions.noteChanged(_:)`, FR131).
     var workKept: @MainActor (UUID) -> Void = { _ in }
-    /// Shows the changed temporary books that came back as the app started (FR131), by their IDs. Nil opens a reader
-    /// for each, as the Mac does; the iPhone's session asks about each instead, since it shows one reader.
-    var temporaryBookReturner: (@MainActor ([UUID]) -> Void)?
+    /// Shows a changed temporary book that came back as the app started (FR131), by its ID. Nil opens a reader for each,
+    /// as the Mac does; the iPhone's session asks about each instead, since it shows one reader.
+    var temporaryBookReturner: (@MainActor (UUID) -> Void)?
     /// Closes whatever has a book open, before the book's files are deleted,
     /// taken off this device, or replaced: a deleted book would otherwise
     /// play on, with no row left to stop it from. The iPhone's one session
@@ -830,7 +830,7 @@ final class LibraryViewModel: ObservableObject {
             guard bringsBack else { return }
             let left = TemporaryBookSessions.changedBooksLeft()
             guard let self else { return }
-            DispatchQueue.main.async { self.bringBackTemporaryBooks(left) }
+            Task { @MainActor in await self.bringBackTemporaryBooks(left) }
         }
         // Save to Library, in a temporary book's reader and in the question before one goes, saves into this library.
         TemporaryBookSessions.shared.saveBooks(to: self)
