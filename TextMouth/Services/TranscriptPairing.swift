@@ -113,7 +113,8 @@ enum TranscriptPairing: Sendable, Equatable {
     /// A second format is redundant only when the attached transcript
     /// holds all its words and timings. Keep translations, damaged files
     /// and different cuts of the same words with their original archive.
-    private func unmatchedNames(beside found: [FoundFile], outcomes: [Outcome]) -> [String] {
+    /// Not for a reload (`toleratingAlternates`): the track has its words.
+    private func unmatchedNames(beside found: [FoundFile], outcomes: [Outcome], toleratingAlternates: Bool) -> [String] {
         guard case .inFolder(let folder, true) = self else { return [] }
         let selected = Set(found.map(\.name))
         var stored: [String: [TranscriptSentence]] = [:]
@@ -130,8 +131,9 @@ enum TranscriptPairing: Sendable, Equatable {
             // Ask the same disk which file wins beside this name. Folding
             // a whole path could also merge two separate track folders.
             guard !stored.isEmpty, let preferred = foundFile(forTrack: name),
-                  let sentences = stored[preferred.name],
-                  let format = TimedTextFormat.cueFileFormat(forExtension: file.pathExtension),
+                  let sentences = stored[preferred.name] else { return name }
+            if toleratingAlternates { return nil }
+            guard let format = TimedTextFormat.cueFileFormat(forExtension: file.pathExtension),
                   !DatalessFiles.isDataless(file),
                   let document = try? TimedTextReader.read(fileAt: file, as: format),
                   document.skippedCueCount == 0, document.cutCueCount == 0 else { return name }
@@ -233,16 +235,21 @@ enum TranscriptPairing: Sendable, Equatable {
     /// (`FoundFile.name`), never by a path, and never quoting a transcript's
     /// words. It blocks while it reads, measures, and fingerprints the
     /// book's audio, as an import does on its own thread.
+    /// - Parameter toleratingAlternates: for a reload from the web, which a
+    ///   notice refuses. A second caption file of a track that has its
+    ///   transcript gives none then: the archive had it at Add too.
     /// - Returns: what the listener is told of files set aside or kept only
     ///   in part. A notice also keeps an archive that holds their originals.
-    static func attach(_ pairing: TranscriptPairing, to staged: Book, index: BookContentIndex) -> String? {
+    static func attach(
+        _ pairing: TranscriptPairing, to staged: Book, index: BookContentIndex, toleratingAlternates: Bool = false
+    ) -> String? {
         guard staged.format.isAudio else { return nil }
         let found = distinctFiles(
             TranscriptionPlan.audioFileLocations(of: staged, index: index)
                 .compactMap { pairing.foundFile(forTrack: $0.path) }
         )
         let outcomes = found.isEmpty ? [] : attaching(found, to: staged, index: index)
-        let unmatched = pairing.unmatchedNames(beside: found, outcomes: outcomes)
+        let unmatched = pairing.unmatchedNames(beside: found, outcomes: outcomes, toleratingAlternates: toleratingAlternates)
         let setAside = outcomes.compactMap(\.asSetAside)
         for (file, refusal) in setAside {
             DiagnosticLog.event(

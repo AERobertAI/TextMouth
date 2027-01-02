@@ -318,6 +318,42 @@ final class TranscriptPairingTests: XCTestCase {
         }
     }
 
+    /// Adding an archive from the web names a track's second caption file
+    /// whose words differ, and keeps the book. A reload of that archive must
+    /// not be refused for it: the book would never be reloaded again. A
+    /// caption file of no track still refuses, as its words could be lost.
+    func testAWebReloadTakesATrackWithTwoDifferentCaptionFiles() throws {
+        let tracks = try makeTracks(["Talk.wav"], inFolderNamed: "Lecture")
+        try write(Self.oneWebVTTCue, to: tracks.appendingPathComponent("Talk.vtt"))
+        try write(Self.oneSubRipCue.replacingOccurrences(of: "nine", with: "ten"), to: tracks.appendingPathComponent("Talk.srt"))
+        let library = makeIntegrationLibraryFolder("Reloaded captions")
+        let address = try XCTUnwrap(URL(string: "https://example.org/lecture.zip"))
+        let source = WebSource(address: address)
+        /// The tracks' folder as an archive of its own name.
+        func archive(named name: String) throws -> URL {
+            let zip = tracks.deletingLastPathComponent().appendingPathComponent(name)
+            try FileManager.default.zipItem(at: tracks, to: zip, shouldKeepParent: true)
+            return zip
+        }
+        let lecture = try archive(named: "Lecture.zip")
+        let added = try FileImportService.importAudioZipWithReport(
+            from: lecture, toFolder: library.path, extraction: nil, web: WebImportOrigin(source: source).inArchive(at: [])
+        )
+        XCTAssertEqual(added.notice?.contains("Talk.srt"), true, added.notice ?? "no notice")
+
+        let reload = try WebImportOrigin(source: source, isReload: true).inArchive(at: [])
+        let book = try FileImportService.reloadArchive(at: lecture, web: reload, toFolder: library.path, observer: nil)
+        XCTAssertEqual(try storedTranscript(of: book).files.first?.sentences, [Self.ferrySentence])
+
+        try write(Self.oneSubRipCue, to: tracks.appendingPathComponent("Epilogue.srt"))
+        XCTAssertThrowsError(try FileImportService.reloadArchive(
+            at: try archive(named: "Lecture 2.zip"), web: reload, toFolder: library.path, observer: nil
+        )) { error in
+            XCTAssertTrue(error.localizedDescription.contains("Epilogue.srt"), error.localizedDescription)
+            XCTAssertFalse(error.localizedDescription.contains("Talk.srt"), error.localizedDescription)
+        }
+    }
+
     /// A track in a subfolder is paired with the file beside it there; a
     /// file set aside in another subfolder is named with its folder, so the
     /// listener can tell two discs' files of the same name apart, while the

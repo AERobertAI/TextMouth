@@ -115,6 +115,43 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(carried.handEdits, copy.handEdits)
     }
 
+    /// Every author and narrator of a credit the user typed stays (FR133), and
+    /// none the new file names stands beside them: not beside one typed alone
+    /// either, as in a TextMouth that had one field for it.
+    func testEveryTypedAuthorAndNarratorStays() {
+        var existing = Self.existingTextBook()
+        existing.author = "A. Duval"
+        var before = NamedDetails(), after = NamedDetails()
+        before.authors = ["A. Duval", "Somebody Else"]
+        after.authors = ["Ann Duval", "Nadia Sato"]
+        after.narrators = ["Ute Halvorsen", "Jo Brandt"]
+        existing.details.authors = before.authors
+        existing.applyMetadataEdit(Book.MetadataEdit(
+            opened: [.author: "A. Duval", .narrator: ""],
+            saved: [.author: "Ann Duval", .narrator: "Ute Halvorsen, Jo Brandt"], before: before, after: after
+        ))
+        XCTAssertEqual(existing.authorNames, ["Ann Duval", "Nadia Sato"])
+        var copy = Self.newTextCopy()
+        copy.author = "A. Duval"
+        copy.details = BookDetails(NamedDetails(narrators: ["Ute Halvorsen", "A Third"], authors: ["A. Duval", "Somebody Else"]))
+        func carried(_ existing: Book) -> Book {
+            DuplicateReplacement.carriedBook(
+                replacing: existing, with: copy, places: existing.relocatablePlaces, location: copy.fileLocation
+            )
+        }
+
+        XCTAssertEqual(carried(existing).authorNames, ["Ann Duval", "Nadia Sato"])
+        XCTAssertEqual(carried(existing).details.narrators, ["Ute Halvorsen", "Jo Brandt"])
+        XCTAssertEqual(carried(existing).fieldsEditedByHand, [.author, .narrator])
+
+        existing.details.authors = nil
+        XCTAssertEqual(carried(existing).authorNames, ["Ann Duval"])
+        XCTAssertEqual(carried(existing).details.authors, [], "an empty list keeps the file's names away")
+
+        // Names nobody typed are the new file's.
+        XCTAssertEqual(carried(Self.existingTextBook()).authorNames, ["A. Duval", "Somebody Else"])
+    }
+
     /// A copy of the other kind, an audiobook for a text book, keeps the old
     /// copy's ID and place in the library, but none of its places, speed, or
     /// settings, which mean nothing to it. One that reads the same words

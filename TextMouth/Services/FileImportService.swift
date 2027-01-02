@@ -2833,7 +2833,9 @@ enum FileImportService {
         if staged.format.stopsAtCancelWhileReadingText { try ImportCancellation.throwIfCancelled() }
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
-        let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
+        let transcriptNotice = pairing.flatMap {
+            TranscriptPairing.attach($0, to: staged, index: content.index, toleratingAlternates: refusingIncomplete)
+        }
         if transcriptNotice != nil { staged.webSource?.companionDigests = nil }
         // A partial Add has a warning. A web reload must keep
         // the existing book instead of silently dropping words or tracks.
