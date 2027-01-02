@@ -53,6 +53,11 @@ LOG_SHOW = ["log", "show", "--last", "15m", "--style", "compact", "--predicate",
 APP_LINES = 80
 
 
+# Has the app built here keep what tells the system of its actions in Shortcuts and Siri, which a Debug build leaves out
+# (project.yml): AppActionsMacUITests runs them as the system does.
+KEEP_ACTIONS = "LM_SKIP_METADATA_EXTRACTION=NO"
+
+
 def classes_of(request):
     """The Mac interface test classes `request` names, in order."""
     return list(request.get(REQUEST_KEY, [])) if isinstance(request, dict) else []
@@ -90,7 +95,7 @@ def run_tests(classes, derived, log, environment, run=process_groups.run, app_ru
     app_derived = work / "app-DerivedData"
     app = app_derived / "Build" / "Products" / "Debug" / "TextMouth.app"
     steps = [(["xcodegen", "generate", "--spec", str(SPEC), "--project", str(project)], {}),
-             (runner_voiceover_probe.app_build_command(app_derived), {}),
+             (runner_voiceover_probe.app_build_command(app_derived) + [KEEP_ACTIONS], {}),
              (test_command(project / PROJECT, work / "bundle-DerivedData", classes, extra),
               {ALLOWED_VARIABLE: "1", APP_VARIABLE: str(app)})]
     with open(log, "wb") as out:

@@ -712,6 +712,13 @@ targets:
           # -no_exported_symbols: Xcode warns when OTHER_LDFLAGS holds it.
           # Scripts/test/release-goldens.sh sets it back to YES.)
           LD_EXPORT_SYMBOLS: NO
+        Debug:
+          # A Debug build, the tests' app, tells the system of no actions for Shortcuts and Siri
+          # (FR128): it has the installed app's bundle ID, and Shortcuts on the Mac that built it
+          # could list the actions twice, or start a test's copy for one. Xcode then writes no
+          # Metadata.appintents into it. The Mac's interface tests, which run the actions as the
+          # system does, build their app with the setting NO (Scripts/agents/runner_mac_ui.py).
+          LM_SKIP_METADATA_EXTRACTION: YES
     dependencies:
       - package: ZIPFoundation
       # The HTML and XML parser, vendored (Vendor/SwiftSoup).

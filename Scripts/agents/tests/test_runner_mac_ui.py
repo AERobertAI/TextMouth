@@ -111,6 +111,13 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(options["env"][runner_mac_ui.ALLOWED_VARIABLE], "1")
         self.assertTrue(options["env"][runner_mac_ui.APP_VARIABLE].endswith("TextMouth.app"))
 
+    def test_the_app_it_builds_keeps_its_actions_for_shortcuts(self):
+        """A Debug build leaves them out (project.yml), and AppActionsMacUITests runs them as the system does."""
+        _, output, ran = self.run_main({"GITHUB_ACTIONS": "true"})
+        self.assertEqual(["LM_SKIP_METADATA_EXTRACTION=NO" in command for command, _ in ran], [False, True, False], output)
+        settings = (ROOT / "project.yml").read_text(encoding="utf-8")
+        self.assertIn("          LM_SKIP_METADATA_EXTRACTION: YES\n", settings)
+
     def test_an_xcodebuild_argument_goes_to_the_tests_alone(self):
         _, output, ran = self.run_main({"GITHUB_ACTIONS": "true"}, extra=["--xcodebuild-arg=-test-iterations", "--xcodebuild-arg=4"])
         self.assertEqual(["-test-iterations" in command for command, _ in ran], [False, False, True], output)
