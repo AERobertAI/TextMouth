@@ -32,6 +32,21 @@ def on_github_runner(environment):
     return environment.get("GITHUB_ACTIONS") == "true"
 
 
+# How an iPhone build for the simulator is signed, as xcodebuild settings. "Signed to run locally" is what Xcode does for a
+# simulator with no team: the identity "-" needs no keychain, no team and no profile. The system runs an app's actions for
+# a test (Apple's AppIntentsTesting, FR128) only in such a build: in an unsigned one it refuses every action, "Unable to
+# run internal tests on a Customer build" (part actions-iphone-b1 of January 2, 2027), and in a locally signed one it ran
+# the action at the first try (part intents-signing-3).
+SIGNED_TO_RUN_LOCALLY = ("CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "CODE_SIGNING_REQUIRED=NO")
+UNSIGNED = ("CODE_SIGNING_ALLOWED=NO",)
+
+
+def simulator_signing(environment):
+    """The signing settings of an iPhone build for the simulator made in `environment`: signed to run locally on a GitHub
+    runner, and unsigned anywhere else, so that nothing is ever signed on the development Mac."""
+    return list(SIGNED_TO_RUN_LOCALLY if on_github_runner(environment) else UNSIGNED)
+
+
 def apply(environment, run=subprocess.run, say=print):
     """Writes SETTINGS, on a GitHub runner only; returns how many were written (0 anywhere else, and nothing is
     touched). A write that fails is reported through `say` and the others still go on: the tests then skip as before."""

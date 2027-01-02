@@ -777,6 +777,16 @@ class TheCommandTests(unittest.TestCase):
         self.assertEqual(command[command.index("-test-iterations") + 1], "50")
         self.assertNotIn("-retry-tests-on-failure", command)
 
+    def test_the_run_names_the_builds_signing_which_only_a_runner_has(self):
+        arguments = ("UDID-1", "build/dd", "build/out/result.xcresult", ["A"])
+        here = uitests.test_command(*arguments, environment={})
+        there = uitests.test_command(*arguments, environment={"GITHUB_ACTIONS": "true"})
+        self.assertIn("CODE_SIGNING_ALLOWED=NO", here)
+        self.assertNotIn("CODE_SIGNING_ALLOWED=NO", there)
+        self.assertIn("CODE_SIGN_IDENTITY=-", there)
+        self.assertEqual([word for word in there if word not in here],
+                         ["CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "CODE_SIGNING_REQUIRED=NO"])
+
     def test_it_tests_without_building_in_the_simulator_by_id(self):
         command = self.command()
         self.assertEqual(command[:2], ["xcodebuild", "test-without-building"])
@@ -1688,7 +1698,7 @@ class SettingUpTheSimulatorTests(unittest.TestCase):
         self.assertEqual(waited, [], "a timed-out boot makes a new device instead of waiting to retry the same one")
         self.assertEqual(udid, "NEWUDID")
         self.assertIn("NEWUDID", sentence)
-        self.assertEqual(log.getvalue().count("QUIET_SERVICES asked for: 14 idle services off from the boot on"), 2,
+        self.assertEqual(log.getvalue().count("QUIET_SERVICES asked for: 13 idle services off from the boot on"), 2,
                          "the new device boots with its services off too")
         self.assertEqual(boots, ["OLDUDID", "NEWUDID"])
         names = [name for name, _ in calls]

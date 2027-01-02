@@ -148,7 +148,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     /// - the audio editor's hub (FR53), with the session's readers, the audio
     ///   session, and the life cycle's holds;
     /// - transcription's hub (DR27), with the system's continued task and the
-    ///   life cycle's holds and moments.
+    ///   life cycle's holds and moments;
+    /// - the actions in Shortcuts and Siri (FR128), with the session's reader.
     private func joinTheSlices(on model: PhoneAppModel) {
         PhoneBackgroundWork.deactivateAudioIfIdle = {
             // A summary the app's voice is speaking stops first: the session
@@ -176,6 +177,16 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneAudioEditorWiring.install(on: model)
         PhoneFileEditorWiring.install(on: model)
         PhoneTranscriptionWiring.install(on: model)
+        AppActions.install(AppActions.App(
+            readerInReach: { [session = model.session] in session.readerInReach },
+            library: { [library = model.library] in library },
+            playFromAnywhere: { [session = model.session] in session.playFromAnywhere() },
+            aPlayWaits: { [session = model.session] in session.aPlayWaits },
+            playsOnByItself: { [session = model.session] in session.playsOnByItself($0) },
+            collectingPlayRefusals: { try await PhoneAudioSession.shared.collectingRefusals(during: $0) },
+            pause: { [session = model.session] in session.pauseFromAnywhere() },
+            importCopies: { PhoneImportCopier.shared.addForAnAction($0) }
+        ))
     }
 
     /// Names `TextMouthSceneDelegate` for every scene, in code. The iOS

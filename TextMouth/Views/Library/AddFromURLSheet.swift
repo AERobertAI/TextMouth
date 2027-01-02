@@ -67,16 +67,23 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     /// address starts again.
     private var noteWait: Task<Void, Never>?
 
+    /// Why the sheet opened with nothing filled in, for a link from another
+    /// program that it can't use (FR73): shown as a failure from the start,
+    /// and still to be said (`sayRefusalAtOpening(onceLanded:)`).
+    private var refusalToSay: String?
+
     /// A sheet adding to `library`, into the folder at `folderPath` and, with
     /// `addsToReadingList`, onto the reading list, from the Library window
     /// `origin`, saying what happens through `announce`:
     /// VoiceOver, unless a test listens instead; the address's warnings are
-    /// said once it has stayed as it is for `notePause`.
+    /// said once it has stayed as it is for `notePause`. With `refusal`, it
+    /// opens empty and shows that as its failure.
     init(
         library: LibraryViewModel,
         folderPath: String,
         addsToReadingList: Bool = false,
         address: URL? = nil,
+        refusal: String? = nil,
         origin: ImportOrigin? = nil,
         network: FeedNetwork = .app,
         notePause: Duration = .seconds(1),
@@ -92,6 +99,19 @@ final class AddFromURLModel: ObservableObject, Identifiable {
         self.network = network
         self.notePause = notePause
         self.announce = announce
+        failureMessage = refusal
+        refusalToSay = refusal
+    }
+
+    /// Says, once, why the sheet opened with nothing filled in, when it did:
+    /// after VoiceOver has landed in the sheet, whose landing would cut the
+    /// sentence off (`onceLanded`, which a test replaces).
+    func sayRefusalAtOpening(
+        onceLanded: (@escaping @MainActor () -> Void) -> Void = { VoiceOverAnnouncer.onceLanded($0) }
+    ) {
+        guard let words = refusalToSay else { return }
+        refusalToSay = nil
+        onceLanded { [announce] in announce(words) }
     }
 
     /// The web address the text typed names, as Add Feed reads one (https
@@ -251,6 +271,7 @@ struct AddFromURLSheetBehaviour: ViewModifier {
                     onAdded()
                 }
             }
+            .onAppear { model.sayRefusalAtOpening() }
     }
 }
 
@@ -391,23 +412,53 @@ struct LibraryAddFromURLSupport: ViewModifier {
     func body(content: Content) -> some View {
         takingAddresses(content)
             .onReceive(NotificationCenter.default.publisher(for: .addFromURL)) { notification in
-                // A sheet already open stays as it is.
-                guard takesCommand(notification), model == nil else { return }
-                open()
+                guard takesCommand(notification) else { return }
+                // A sheet already open stays as it is, whoever asks.
+                if notification.userInfo?[AddLink.isLinkKey] != nil { takeWaitingLink() } else { open() }
             }
+            // At a launch for a link the router chooses the window before its
+            // list is there to hear of it.
+            .onAppear(perform: takeWaitingLink)
             .sheet(item: $model) { shown in
                 AddFromURLSheet(model: shown, onAdded: { model = nil }, onCancel: { model = nil })
             }
     }
 
-    /// Opens the sheet, holding `address` when one was dropped or pasted;
-    /// the listener presses Add, as in a sheet opened empty. A sheet already
-    /// open stays as it is.
-    private func open(with address: URL? = nil) {
+    /// Opens the sheet for the link from another program that waits for a
+    /// Library window (FR73, `AddLink.takeWaiting()`), if one does: with its
+    /// address filled in, or empty and saying why it has none. Never over
+    /// another sheet of this window, which may hold unsaved text, its own
+    /// Add from URL among them: the link is then dropped, and not kept for
+    /// a window that comes up later. VoiceOver hears to close that sheet
+    /// first, a moment after the link has brought the window to the front.
+    private func takeWaitingLink() {
+        guard let link = AddLink.takeWaiting() else { return }
+        guard model == nil, !windowHasSheet else {
+            DiagnosticLog.event(.import, "\(AddLink.ignoredLogTag): a sheet is open in the Library window")
+            return VoiceOverAnnouncer.announceAfterSheetCloses(ReaderViewWording.closeThisFirst, from: hostWindow)
+        }
+        open(with: link.address, refusal: link.address == nil ? AddLink.refusal : nil)
+    }
+
+    /// Whether a sheet is up on this window already, on the Mac. The
+    /// iPhone's link goes through its hub, which looks itself.
+    private var windowHasSheet: Bool {
+        #if os(macOS)
+        hostWindow?.attachedSheet != nil
+        #else
+        false
+        #endif
+    }
+
+    /// Opens the sheet, holding `address` when one was dropped, pasted, or
+    /// handed over in a link; the listener presses Add, as in a sheet opened
+    /// empty. With `refusal`, a link's that can't be used, the sheet shows
+    /// and says it. A sheet already open stays as it is.
+    private func open(with address: URL? = nil, refusal: String? = nil) {
         guard model == nil else { return }
         model = AddFromURLModel(
             library: library, folderPath: folderPath, addsToReadingList: addsToReadingList,
-            address: address, origin: ImportOrigin(window: hostWindow)
+            address: address, refusal: refusal, origin: ImportOrigin(window: hostWindow)
         )
     }
 
@@ -435,6 +486,62 @@ struct LibraryAddFromURLSupport: ViewModifier {
         WebAddressDrop.loadAddress(from: providers, onFailure: {
             VoiceOverAnnouncer.announce(AddFromURLWording.noAddressPasted, from: window)
         }, then: open)
+    }
+}
+
+// MARK: - A Link from Another Program
+
+extension AddLink {
+    /// What a link hands a Library window: its web address, or nil for a
+    /// link that can't be used, and when it came.
+    struct FilledIn {
+        let address: URL?
+        let arrival: Date
+    }
+
+    /// The link that a Library window was chosen for and has not opened yet.
+    /// A later one replaces it: one sheet takes one address.
+    @MainActor private static var waiting: FilledIn?
+
+    /// How long a link waits for its window, in seconds: as long as an
+    /// app-wide action waits for a Library window, so that a window opened
+    /// much later never opens a sheet nobody asked it for.
+    static let longestWait = PendingGlobalActions.lifetime
+
+    /// Marks the `.addFromURL` notification that a link posted.
+    static let isLinkKey = "addLinkWaits" // l10n: no (a key in a notification)
+
+    /// The tag that begins the log line of a link that opened nothing,
+    /// with why, and never with anything of the link.
+    nonisolated static let ignoredLogTag = "ADD_LINK_IGNORED"
+
+    /// Has the Library window `window`, which the router chose for the link,
+    /// open Add from URL with `address` filled in, or with why not for nil:
+    /// by the menu command's own notification, named for that window alone
+    /// as a key pressed in it is (`WindowCommandRouting`). A window whose
+    /// list is yet to come up takes the link as it appears.
+    @MainActor
+    static func fillIn(_ address: URL?, inLibraryWindow window: PlatformWindow?) {
+        hold(address)
+        var info: [AnyHashable: Any] = [isLinkKey: true]
+        if let window { info["sourceWindow"] = window }
+        NotificationCenter.default.post(name: .addFromURL, object: nil, userInfo: info)
+    }
+
+    /// Keeps a link's `address`, or nil for a link that can't be used, for
+    /// the Library window that takes it (`takeWaiting(at:)`), from `date` on.
+    @MainActor
+    static func hold(_ address: URL?, at date: Date = Date()) {
+        waiting = FilledIn(address: address, arrival: date)
+    }
+
+    /// The link that waits for a Library window, which no window takes
+    /// twice, or nil when none does or it has waited too long at `date`.
+    @MainActor
+    static func takeWaiting(at date: Date = Date()) -> FilledIn? {
+        defer { waiting = nil }
+        guard let link = waiting, abs(date.timeIntervalSince(link.arrival)) <= longestWait else { return nil }
+        return link
     }
 }
 

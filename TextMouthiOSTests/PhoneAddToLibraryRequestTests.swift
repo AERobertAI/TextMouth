@@ -91,6 +91,33 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(returns, 1)
     }
 
+    /// What an action in Shortcuts gives (FR128) comes into Library Root and isn't opened, though no book plays: the one
+    /// that the listener reads stays the one that Continue Listening goes on with.
+    @MainActor
+    func testAnActionsFilesComeInUnopened() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        defer {
+            sandbox.restore()
+            for book in library.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        let copier = PhoneImportCopier(model: try makeModel(over: library), inbox: nil)
+        // After the model, whose session has the library open books on its own screen.
+        let opened = OpenedBooks(recordingFor: library)
+        let file = try makeSandboxDirectory("action").appendingPathComponent("Tools.txt")
+        try Data("Use a number two screwdriver.".utf8).write(to: file)
+
+        copier.addForAnAction([file])
+
+        XCTAssertTrue(eventually(within: 30) { !library.library.books.isEmpty }, library.errorMessage ?? "Nothing was added")
+        waitForQueuedImports(in: library)
+        XCTAssertEqual(library.library.books.map(\.title), ["Tools"])
+        XCTAssertEqual(library.library.books.map(\.folderPath), [""])
+        XCTAssertTrue(library.readingList.bookIDs.isEmpty)
+        XCTAssertEqual(opened.ids, [])
+    }
+
     /// Remove says that a sent file is gone, and has VoiceOver leave the file's row in Settings, which goes with it (B325).
     /// After Keep the row stays, so a removal that comes later moves nothing. The copier is this test's own, over a folder
     /// that stands for the Inbox.
@@ -541,6 +568,36 @@ final class PhoneAddFromURLHubReadingListTests: XCTestCase {
         hub.offer(address, in: library, at: folder)
         XCTAssertEqual(hub.model?.folderPath, "Serials")
         XCTAssertEqual(hub.model?.addsToReadingList, false)
+    }
+
+    /// A link from another program (FR73) opens the sheet over the Library alone. Over a sheet, which may hold unsaved
+    /// text, and for a library that is shut, it opens nothing, and VoiceOver hears why: TextMouth came to the front for
+    /// it all the same.
+    func testALinkOpensTheSheetOrSaysWhyNot() throws {
+        let schedule = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = schedule }
+        let link = try XCTUnwrap(URL(string: "textmouth://add?url=https%3A%2F%2Fnews.example%2Fdaily"))
+        let library = TextMouthAppDelegate.model.library
+        XCTAssertTrue(library.hasStartedLibrary, "The tests' app has no library")
+        let hub = PhoneAddFromURLHub()
+        /// What is said as the link comes for `library`, with the Library in front or not.
+        func said(for library: LibraryViewModel, isRootInFront: Bool) -> [String] {
+            let start = VoiceOverAnnouncer.recordedAnnouncements.count
+            hub.offer(link: link, in: library, isRootInFront: isRootInFront)
+            return VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).map(\.message)
+        }
+
+        XCTAssertEqual(said(for: emptyLibrary(), isRootInFront: true), ["Books can't be added while the library isn't available."])
+        XCTAssertEqual(said(for: library, isRootInFront: false), ["Close this first."])
+        XCTAssertNil(hub.model)
+        XCTAssertEqual(said(for: library, isRootInFront: true), [])
+        let sheet = try XCTUnwrap(hub.model)
+        XCTAssertEqual(sheet.address, "https://news.example/daily")
+        sheet.address = "A draft"
+        XCTAssertEqual(said(for: library, isRootInFront: true), ["Close this first."])
+        XCTAssertTrue(hub.model === sheet)
+        XCTAssertEqual(sheet.address, "A draft")
     }
 
     /// Supply the providers directly so no test reads a person's clipboard.

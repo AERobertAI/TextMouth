@@ -22,6 +22,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.openLibraryWindow = Self.openLibraryWindowThroughSwiftUI
         router.expectLibraryWindow()
         router.listen(to: .default)
+        AppActions.install(AppActions.App(
+            readerInReach: { BookWindows.shared.readerInReach() },
+            library: { BookWindows.shared.library },
+            playFromAnywhere: { BookWindows.shared.playFromAnywhere() },
+            aPlayWaits: { BookWindows.shared.aPlayWaits },
+            pause: { BookWindows.shared.pauseFromAnywhere() },
+            importCopies: {
+                BookWindows.shared.library?.importFiles(urls: $0, applyingAfterImportingBehavior: false)
+            }
+        ))
     }
 
     /// Opens a new Library window the way AppKit asks SwiftUI for one when
@@ -350,7 +360,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (TODO A05). With every Library window closed, SwiftUI shows one again
     /// before this is called; on a cold launch, before any Library window
     /// has registered, the items wait for the first one.
+    ///
+    /// A link of TextMouth's own among them (FR73, `AddLink`), or a web
+    /// address sent as it is, is no file: the first opens Add from URL with
+    /// its web address filled in, and any after it are dropped, since one
+    /// sheet takes one address.
     func application(_ application: NSApplication, open urls: [URL]) {
-        router.route(.openFiles(urls))
+        let (links, files) = AddLink.sorted(urls)
+        if !files.isEmpty { router.route(.openFiles(files)) }
+        if let link = links.first { router.route(.addFromURL(AddLink.address(in: link))) }
     }
 }

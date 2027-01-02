@@ -193,6 +193,8 @@ readonly APP_SIZE_LIMIT_MB=40
 # The one reader of a build log's Swift warnings and XCTest's runtime warnings
 # (see the header), shared with the GitHub runner (TL56).
 readonly SWIFT_WARNINGS_TOOL="Scripts/agents/swift_warnings.py"
+# Says whether the system can find and run a built app's actions in Shortcuts and Siri (FR128).
+readonly ACTIONS_TOOL="Scripts/app_actions.py"
 # How many warnings a step that fails on them names.
 readonly WARNINGS_NAMED=5
 
@@ -683,6 +685,23 @@ require_language_layout() {
   detail "$app holds $count .lproj folders, each with an $INFO_PLIST_TABLE, and no table of Apple's"
 }
 
+# require_actions <app folder> <app name>: the system can find and run every action the app offers to Shortcuts, Spotlight,
+# and Siri (FR128), as Scripts/app_actions.py reads the built app: each type its metadata names is in the program (link-time
+# optimization drops one that nothing else names, and Shortcuts would list an action that fails), each line is in every
+# language's table, and on the iPhone Siri is trained for the phrases of every language. Reports what the app offers.
+require_actions() {
+  local app_folder=$1 app=$2 found status=0
+  if (( dry_run )); then
+    detail "would require the system to find and run every action of $app in Shortcuts and Siri"
+    return 0
+  fi
+  found=$(python3 -I -B "$ACTIONS_TOOL" "$app_folder" 2>&1) || status=$?
+  detail_lines "$app: " "$found"
+  if (( status != 0 )); then
+    fail "step $step_number of $STEP_COUNT ($step_title): $app has actions for Shortcuts and Siri that the system can't find or run ($ACTIONS_TOOL says which)"
+  fi
+}
+
 # require_one_pack <app folder> <resources folder> <app name> <pack name> <limit> <phase> <writer>: the app holds exactly one
 # file named <pack name>, in its resources folder, no larger than <limit> bytes. A missing pack means the build phase <phase>,
 # which runs the script <writer>, did not run (every line would show English, or no braille table could be unpacked); a
@@ -945,6 +964,7 @@ check_release_apps() {
   require_language_layout "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP"
   require_one_interface_pack "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP"
   require_braille_pack "$RELEASE_APP" "$MAC_RESOURCES" "$RELEASE_APP" "$MAC_BRAILLE_PACK_LIMIT_BYTES"
+  require_actions "$RELEASE_APP" "$RELEASE_APP"
   if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     detail "the iPhone app is not built or measured on a GitHub runner (GITHUB_ACTIONS=true)"
   else
@@ -952,6 +972,7 @@ check_release_apps() {
     require_language_layout "$IOS_APP" "$IOS_APP" "the iPhone app"
     require_one_interface_pack "$IOS_APP" "$IOS_APP" "the iPhone app"
     require_braille_pack "$IOS_APP" "$IOS_APP" "the iPhone app" "$BRAILLE_PACK_LIMIT_BYTES"
+    require_actions "$IOS_APP" "the iPhone app"
   fi
 }
 

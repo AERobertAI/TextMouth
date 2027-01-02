@@ -372,13 +372,17 @@ final class LibraryWindowRouter: ObservableObject {
     static let finderOpenGracePeriod: TimeInterval = 2
 
     /// How long `action` waits for a Library window before the router asks
-    /// for one: no time at all, except for items opened from Finder, for
-    /// which SwiftUI shows a Library window itself (`finderOpenGracePeriod`).
+    /// for one: no time at all, except for what macOS hands the app from
+    /// outside, items opened from Finder and a link from another program
+    /// (FR73), for which SwiftUI shows a Library window itself
+    /// (`finderOpenGracePeriod`).
     private func libraryWindowRequestDelay(for action: GlobalAction) -> TimeInterval {
-        if case .openFiles = action {
+        switch action {
+        case .openFiles, .addFromURL:
             return Self.finderOpenGracePeriod
+        case .openBookFile, .newFromText, .importDAISYFolder, .goToLibrary, .openBookWindow, .continueToNextBook:
+            return 0
         }
-        return 0
     }
 
     /// Asks for a Library window once `delay` seconds have passed, if one
@@ -499,6 +503,11 @@ enum GlobalAction: Equatable {
     /// or a launch to open them: a Library window imports them, showing its
     /// progress and any question or failure, and each book then opens.
     case openFiles([URL])
+    /// A link from another program that hands over a web address (FR73,
+    /// `AddLink`): a Library window opens Add from URL with the address
+    /// filled in, or for a link it can't use, nil, with why. Nothing is
+    /// fetched until the listener presses Add.
+    case addFromURL(URL?)
     /// Open a book's reader window, or bring it forward when it is already
     /// open: a book just imported, or a package from Finder the library
     /// already lists.
@@ -515,7 +524,7 @@ enum GlobalAction: Equatable {
         switch self {
         case .openBookWindow(let bookID), .continueToNextBook(let bookID):
             return bookID
-        case .openBookFile, .newFromText, .importDAISYFolder, .goToLibrary, .openFiles:
+        case .openBookFile, .newFromText, .importDAISYFolder, .goToLibrary, .openFiles, .addFromURL:
             return nil
         }
     }
@@ -569,6 +578,9 @@ enum GlobalAction: Equatable {
             return "Go to Library"
         case .openFiles(let items):
             return "open \(items.count) item(s) from Finder"
+        case .addFromURL(let address):
+            // Never the address: another program wrote it.
+            return address == nil ? "Add from URL, for a link that can't be used" : "Add from URL, for a link"
         case .openBookWindow(let bookID):
             return "open book \(bookID.logTag)"
         case .continueToNextBook(let bookID):

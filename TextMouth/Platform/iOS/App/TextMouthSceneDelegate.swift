@@ -44,12 +44,25 @@ final class TextMouthSceneDelegate: UIResponder, UIWindowSceneDelegate {
                 PhoneFeedsHub.shared.open(target, requestID: request.identifier, in: model)
             }
         }
-        model.lifeCycle.sceneOpened(opened)
+        take(opened)
     }
 
-    /// Opens files another app sends while the scene is connected.
+    /// Opens what another app sends while the scene is connected.
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        TextMouthAppDelegate.model.lifeCycle.sceneOpened(URLContexts.map(\.url))
+        take(URLContexts.map(\.url))
+    }
+
+    /// Takes what another app sent, at launch or later: files go to the
+    /// import, and a link of TextMouth's own (FR73, `AddLink`) is no file.
+    /// The first link opens Add from URL with its web address filled in, and
+    /// any after it are dropped, since one sheet takes one address.
+    private func take(_ urls: [URL]) {
+        let model = TextMouthAppDelegate.model
+        let (links, files) = AddLink.sorted(urls)
+        model.lifeCycle.sceneOpened(files)
+        guard let link = links.first else { return }
+        let isActive = window?.windowScene?.activationState == .foregroundActive
+        PhoneAddFromURLHub.shared.take(link: link, in: model.library, isActive: isActive)
     }
 
     /// The scene went to the background: what is registered runs inside a
@@ -82,5 +95,7 @@ final class TextMouthSceneDelegate: UIResponder, UIWindowSceneDelegate {
         #endif
         VoiceOverAnnouncer.results.sceneBecameActive()
         TextMouthAppDelegate.model.lifeCycle.sceneDidBecomeActive()
+        // A link that launched TextMouth, or brought it back, fills in its sheet now (FR73).
+        PhoneAddFromURLHub.shared.offerWaitingLink(in: TextMouthAppDelegate.model.library)
     }
 }

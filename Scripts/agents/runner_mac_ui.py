@@ -63,6 +63,18 @@ APP_LINES = 80
 CRASH_FRAMES = 40
 
 
+# Has the app built here keep what tells the system of its actions in Shortcuts and Siri, which a Debug build leaves out
+# (project.yml): AppActionsMacUITests runs them as the system does.
+KEEP_ACTIONS = "LM_SKIP_METADATA_EXTRACTION=NO"
+
+
+# The class that runs the app's actions through Apple's AppIntentsTesting, and the compilation condition that puts it into
+# the bundle. A bundle that links that framework loads only on a Mac whose macOS is as new as Xcode's own, and on any other
+# no test of the bundle runs at all (January 2, 2027: macOS 27.0.1 under Xcode 27.2). So it is compiled in only when asked for.
+ACTIONS_CLASS = "AppActionsMacUITests"
+WITH_ACTIONS = "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TEXTMOUTH_ACTIONS_TESTS"
+
+
 def classes_of(request):
     """The Mac interface test classes `request` names, in order."""
     return list(request.get(REQUEST_KEY, [])) if isinstance(request, dict) else []
@@ -74,6 +86,7 @@ def test_command(project, derived, classes, extra=()):
             "-derivedDataPath", str(derived), "-test-timeouts-enabled", "YES",
             "-default-test-execution-time-allowance", str(TEST_ALLOWANCE),
             "-maximum-test-execution-time-allowance", str(LONGEST_ALLOWANCE), *extra,
+            *([WITH_ACTIONS] if ACTIONS_CLASS in classes else []),
             *(f"-only-testing:{SCHEME}/{name}" for name in classes)]
 
 
@@ -104,7 +117,7 @@ def run_tests(classes, derived, log, environment, run=process_groups.run, app_ru
     runner_mac_ui_site.write_archive(files)
     site, address = runner_mac_ui_site.serve()
     steps = [(["xcodegen", "generate", "--spec", str(SPEC), "--project", str(project)], {}),
-             (runner_voiceover_probe.app_build_command(app_derived), {}),
+             (runner_voiceover_probe.app_build_command(app_derived) + [KEEP_ACTIONS], {}),
              (test_command(project / PROJECT, work / "bundle-DerivedData", classes, extra),
               {ALLOWED_VARIABLE: "1", APP_VARIABLE: str(app), FILES_VARIABLE: str(files), SITE_VARIABLE: address})]
     try:

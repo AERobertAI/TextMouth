@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import TextMouthParsers
 
@@ -11,6 +12,42 @@ import TextMouthParsers
 /// it counts is a phrase of its own ("10 books processed") that the
 /// "3 of ..." line carries whole.
 enum ImportProgressWording {
+    // MARK: - Starting
+
+    /// Several files can make just one book. Count the selection until
+    /// the downloads finish and the shared readers can tell us which.
+    static func starting(_ urls: [URL]) -> String? {
+        if urls.count > 1, urls.contains(where: {
+            M3UPlaylist.isPlaylist($0) || CueSheet.isCueSheet($0)
+                || $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension
+                || RARVolumeNames.isLaterVolume($0.lastPathComponent)
+        }) {
+            // Translators: Announced before downloading related files. %lld: file count (2+).
+            return InterfaceText.line("phoneImport.startingFiles", "Importing \(number: urls.count) files")
+        }
+        // A page file chosen with its Kindle book is already known to
+        // belong to it, before the first download or scratch copy.
+        return importing(KindlePageFile.droppingPageFilesChosenWithTheirBooks(urls).map {
+            displayName(ofFileNamed: $0.lastPathComponent)
+        })
+    }
+
+    /// What VoiceOver says once on the iPhone, as the Add to Library sheet has
+    /// closed or a file from another app arrives, and what an action in
+    /// Shortcuts answers on both (FR128): "Importing Dune" for one item,
+    /// "Importing 3 books" for several. Nil for no item, which says nothing.
+    static func importing(_ names: [String]) -> String? {
+        switch names.count {
+        case 0: return nil
+        case 1:
+            // Translators: Announced once when iPhone starts importing one item. %@: file or folder name.
+            return InterfaceText.line("phoneImport.importing", "Importing \(names[0])")
+        default:
+            // Translators: Announced once when iPhone starts importing items. %lld: count (2+).
+            return InterfaceText.line("phoneImport.importing.other", "Importing \(number: names.count) books")
+        }
+    }
+
     /// The import overlay's title, which VoiceOver reads first.
     static var title: String {
         // Translators: Title of import progress overlay; read first by VoiceOver.

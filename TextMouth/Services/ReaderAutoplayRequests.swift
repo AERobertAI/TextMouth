@@ -23,13 +23,15 @@ struct ReaderAutoplayRequest: ReaderRequest {
     /// The book that should start playing.
     let bookID: UUID
     /// The book that finished and continued to it, or the book itself, for
-    /// its sleep timer.
+    /// its sleep timer or for Continue Listening in Shortcuts.
     let previousBookID: UUID
     /// When the request was made.
     let createdAt: Date
 
     /// Whether the book's own sleep timer made it, set while the book loaded
-    /// (`ReaderViewModel.playForSleepTimerOnceLoaded()`).
+    /// (`ReaderViewModel.playForSleepTimerOnceLoaded()`), or Continue Listening
+    /// in Shortcuts (`BookWindows.playFromAnywhere()`, FR128), whose play is
+    /// the same: the listener asked for this very book, not another book.
     var isForSleepTimer: Bool {
         previousBookID == bookID
     }

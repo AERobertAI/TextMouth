@@ -100,6 +100,7 @@ readonly SESSION_SLOT="$CLAUDE_TMP/-selftest-project/$SESSION/scratchpad/build-s
 readonly SWIFT_RECORDER="$WORK/swift-recorder" # a swift that records, for the Makefile cases
 readonly SIGNING_STUBS="$WORK/signing-stubs"   # security and codesign, for the signing cases
 readonly IOS_SIZE_STUB="$WORK/app-size-stub.py" # stands in for Scripts/ios/app-size.py in each sandbox
+readonly ACTIONS_STUB="$WORK/app-actions-stub.py" # stands in for Scripts/app_actions.py in each sandbox
 readonly IOS_SIZE_RUN="python3 -I -B Scripts/ios/app-size.py build --summary --check" # how the gate runs it
 readonly MAC_BUILD="make build SIGN_APP=: SIZE_PROFILE="
 readonly MAC_BUILD_RECORD="${MAC_BUILD}light"
@@ -354,6 +355,21 @@ echo "lsregister $*" >> "$STUB_LOG"
 exit 0
 STUB
 
+  # The tool that reads a built app's actions for Shortcuts and Siri, which the gate runs with python3 on each app: it
+  # prints what the real one prints of an app, and for the app STUB_ACTIONS_PROBLEM_IN names (part of its path) a problem
+  # too, with the real tool's exit status for one, 1.
+  cat > "$ACTIONS_STUB" <<'STUB'
+"""Stub Scripts/app_actions.py for check-selftest.sh."""
+import os
+import sys
+
+print("actions: WhereAmIIntent")
+bad = os.environ.get("STUB_ACTIONS_PROBLEM_IN", "")
+if bad and bad in sys.argv[1]:
+    print("PROBLEM: no type WhereAmIIntent in the program: the system can't run what needs it")
+    sys.exit(1)
+STUB
+
   # The iPhone size tool, which the gate runs with python3: it records its call
   # (as "app-size <arguments>"), prints the file STUB_IOS_SIZE_OUTPUT names, and
   # exits with STUB_IOS_SIZE_STATUS (default 0). The real tool exits 3 for an
@@ -606,6 +622,7 @@ begin_case() {
   cp "$ROOT/Scripts/size_settings.py" "$sandbox/Scripts/size_settings.py"
   mkdir -p "$sandbox/Scripts/ios"
   cp "$IOS_SIZE_STUB" "$sandbox/Scripts/ios/app-size.py"
+  cp "$ACTIONS_STUB" "$sandbox/Scripts/app_actions.py"
   cp "$ROOT/$RESOLVED" "$sandbox/$RESOLVED"
   stub_log="$sandbox/commands.log"
   : > "$stub_log"
@@ -1386,6 +1403,29 @@ real_run_cases() {
   expect_report "would require the iPhone app to hold exactly one Strings.pack of at most 1500000 bytes"
   expect_report "would require build/TextMouth.app to hold exactly one BrailleTables.pack of at most $MAC_BRAILLE_PACK_LIMIT_BYTES bytes"
   expect_report "would require the iPhone app to hold exactly one BrailleTables.pack of at most $BRAILLE_PACK_LIMIT_BYTES bytes"
+  expect_report "would require the system to find and run every action of build/TextMouth.app in Shortcuts and Siri"
+  expect_report "would require the system to find and run every action of the iPhone app in Shortcuts and Siri"
+  end_case
+
+  begin_case "both apps' actions for Shortcuts and Siri are read, and reported"
+  run_gate
+  expect_status 0
+  expect_report "build/TextMouth.app: actions: WhereAmIIntent"
+  expect_report "the iPhone app: actions: WhereAmIIntent"
+  end_case
+
+  begin_case "a Mac app with an action the system can't run fails the gate"
+  run_gate STUB_ACTIONS_PROBLEM_IN=build/TextMouth.app
+  expect_status 1
+  expect_report "build/TextMouth.app: PROBLEM: no type WhereAmIIntent in the program"
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/TextMouth.app has actions for Shortcuts and Siri that the system can't find or run (Scripts/app_actions.py says which)"
+  end_case
+
+  begin_case "an iPhone app with an action the system can't run fails the gate"
+  run_gate STUB_ACTIONS_PROBLEM_IN=Release-iphoneos
+  expect_status 1
+  expect_report "the iPhone app: PROBLEM: no type WhereAmIIntent in the program"
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): the iPhone app has actions for Shortcuts and Siri that the system can't find or run (Scripts/app_actions.py says which)"
   end_case
 
   begin_case "a Release app of exactly the warning size passes with no warning"

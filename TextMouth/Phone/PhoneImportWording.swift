@@ -4,10 +4,10 @@ import TextMouthBase
 import TextMouthParsers
 
 /// The words the iPhone's importing says that the Mac has no words for, each
-/// from the spec's "Importing" and "New words, in one place": what VoiceOver
-/// says as an import starts, what the progress card says while a file
-/// downloads, and what is said when a download stalls, when an import was
-/// stopped by TextMouth closing, and when a file is one the phone can't read.
+/// from the spec's "Importing" and "New words, in one place": what the
+/// progress card says while a file downloads, and what is said when a download
+/// stalls, when an import was stopped by TextMouth closing, and when a file is
+/// one the phone can't read.
 ///
 /// Everything else an import says is the Mac's own, called where it lives:
 /// `ImportProgressWording`, `ImportDecisionWording`, `AddToLibraryWording`,
@@ -23,39 +23,6 @@ enum PhoneImportWording {
     /// a sentence never names nothing.
     static func displayName(of url: URL) -> String {
         ImportProgressWording.displayName(ofFileNamed: url.lastPathComponent)
-    }
-
-    // MARK: - Starting
-
-    /// Several files can make just one book. Count the selection until
-    /// the downloads finish and the shared readers can tell us which.
-    static func starting(_ urls: [URL]) -> String? {
-        if urls.count > 1, urls.contains(where: {
-            M3UPlaylist.isPlaylist($0) || CueSheet.isCueSheet($0)
-                || $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension
-                || RARVolumeNames.isLaterVolume($0.lastPathComponent)
-        }) {
-            // Translators: Announced before downloading related files. %lld: file count (2+).
-            return InterfaceText.line("phoneImport.startingFiles", "Importing \(number: urls.count) files")
-        }
-        // A page file chosen with its Kindle book is already known to
-        // belong to it, before the first download or scratch copy.
-        return importing(KindlePageFile.droppingPageFilesChosenWithTheirBooks(urls).map(displayName(of:)))
-    }
-
-    /// What VoiceOver says once, as the Add to Library sheet has closed or a
-    /// file from another app arrives: "Importing Dune" for one item,
-    /// "Importing 3 books" for several. Nil for no item, which says nothing.
-    static func importing(_ names: [String]) -> String? {
-        switch names.count {
-        case 0: return nil
-        case 1:
-            // Translators: Announced once when iPhone starts importing one item. %@: file or folder name.
-            return InterfaceText.line("phoneImport.importing", "Importing \(names[0])")
-        default:
-            // Translators: Announced once when iPhone starts importing items. %lld: count (2+).
-            return InterfaceText.line("phoneImport.importing.other", "Importing \(number: names.count) books")
-        }
     }
 
     // MARK: - Downloading

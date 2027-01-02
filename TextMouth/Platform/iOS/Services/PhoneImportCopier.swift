@@ -299,6 +299,15 @@ final class PhoneImportCopier: ObservableObject {
         }
     }
 
+    /// Copies and imports `urls`, which an action in Shortcuts gave (FR128),
+    /// as if picked over All Items: into Library Root, and not opened. Opened,
+    /// the book would be the one that Continue Listening goes on with. The
+    /// action says "Importing Dune" itself.
+    func addForAnAction(_ urls: [URL]) {
+        let top = LibraryLocation(category: .allItems, folderPath: "")
+        enqueue(Request(urls: urls, destination: .library(PhoneAddToLibraryRequest(location: top))))
+    }
+
     /// Says why the picker gave no files, `error`, in the library's alert, as
     /// the Mac's does: the system's own words, with no file to name. The
     /// sheet only stayed as it was, and nothing was heard (B85).
@@ -316,7 +325,7 @@ final class PhoneImportCopier: ObservableObject {
     static func afterPicking(_ urls: [URL], batch: ImportCancellation, start: @escaping @MainActor () -> Void) {
         VoiceOverAnnouncer.afterSheetCloses {
             guard !batch.isCancelled else { return }
-            if let sentence = PhoneImportWording.starting(urls) {
+            if let sentence = ImportProgressWording.starting(urls) {
                 VoiceOverAnnouncer.announce(sentence, priority: .low)
             }
             start()
@@ -335,7 +344,7 @@ final class PhoneImportCopier: ObservableObject {
         }
         let route = PhoneImportHolding.route(isBookPlaying: model.session.isAnyBookPlaying)
         if route == .importAndOpen,
-           let sentence = PhoneImportWording.starting(urls) {
+           let sentence = ImportProgressWording.starting(urls) {
             PhoneAnnouncer.say(sentence)
         }
         // The volumes of an archive sent one by one join what the Inbox already holds of it (B281).
