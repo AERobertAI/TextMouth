@@ -243,6 +243,21 @@ extension LibraryViewModel {
             waiting()
             return false
         }
+        do {
+            try listOnceSaved(book)
+        } catch {
+            completion(.failure(error))
+            return false
+        }
+        completion(.success(book))
+        followFolder(of: book)
+        return true
+    }
+
+    /// Lists `book`, whose package is in the library, once its row is in the index on the disk. It asks nothing, whatever
+    /// copies of the book the library has.
+    /// - Throws: Why the row could not be saved. The library is then as it was, and the package goes.
+    func listOnceSaved(_ book: Book) throws {
         // The launch's repair may have listed the package first, as in
         // `listImportedBook(_:)`: then it is the library's, saved or not.
         let wasListed = bookByID(book.id) != nil
@@ -252,12 +267,8 @@ extension LibraryViewModel {
             try commitOnceSaved(changed)
         } catch {
             if !wasListed { removePackage(ofUnsaved: book) }
-            completion(.failure(error))
-            return false
+            throw error
         }
-        completion(.success(book))
-        followFolder(of: book)
-        return true
     }
 
     /// Removes the package of `book`, a typed book or a recording the index
@@ -282,7 +293,7 @@ extension LibraryViewModel {
     /// the library as it was, and a save of it as it is then settles the
     /// failure, so no retry writes a row the library does not hold.
     /// - Throws: `LibraryIndexNotSaved`, saying why.
-    private func commitOnceSaved(_ changed: Library) throws {
+    func commitOnceSaved(_ changed: Library) throws {
         guard LibraryPersistenceService.saveAndWait(changed) else {
             let refusal = LibraryIndexNotSaved(reason: reasonIndexWasNotSaved)
             save()
@@ -308,7 +319,7 @@ extension LibraryViewModel {
     /// a library folder itself. A marker that cannot be written is logged,
     /// and the question is asked all the same: only a quit before its answer
     /// would then leave the copy behind, as before markers.
-    private func markAwaitingAnswer(_ book: Book) {
+    func markAwaitingAnswer(_ book: Book) {
         guard FileImportService.namesManagedPackage(book) else { return }
         let package = book.tmbDirectory
         do {
@@ -777,11 +788,18 @@ extension LibraryViewModel {
 
     // MARK: Replacing Without a Question (FR67)
 
+    /// What replaces a book without a question in the app.
+    enum QuietReplacer: Equatable {
+        /// A reload from the book's web address (`reloadFromWeb`).
+        case webReload
+        /// An import for a command in Terminal, where the listener has decided, by this option or by an answer (FR132).
+        case terminal(option: String)
+    }
+
     /// Puts `copy`, a new copy its import has published in a package of its
     /// own, in the place of the book `existingID`, exactly as Replace
     /// Existing answers a duplicate's question (`DuplicateReplacement`), but
-    /// with no question: a reload from the book's web address has already
-    /// decided (`reloadFromWeb`). The book keeps its ID, its place in the
+    /// with no question: `replacer` has already decided. The book keeps its ID, its place in the
     /// library, its places moved to the new text, its own settings, its
     /// hand-edited metadata, and a copy of text TextMouth did not write
     /// (an Edit Text change); the old package goes as Replace Existing's
@@ -799,12 +817,14 @@ extension LibraryViewModel {
     /// When nothing is replaced (the book is gone or in use, it changed
     /// meanwhile, or the work failed), the new copy's package is removed
     /// and the book is as it was.
-    /// - Returns: `.success`, with a sentence that says where text TextMouth
-    ///   did not write was kept, when it was; or `.failure` with why nothing
+    /// - Returns: `.success`, with what the listener should know of it: where
+    ///   text TextMouth did not write was kept, which places are near ones, and
+    ///   a transcript that wasn't used; or `.failure` with why nothing
     ///   was replaced, as a reason the caller words its own sentence around.
     func replaceBook(
         _ existingID: UUID,
         with copy: Book,
+        for replacer: QuietReplacer = .webReload,
         whileOpenInReader: Bool = false,
         prepare: @escaping ReplacementPreparer = LibraryViewModel.replacementPreparer
     ) async -> OperationOutcome {
@@ -816,9 +836,16 @@ extension LibraryViewModel {
             try? FileImportService.deleteBookPackage(copy)
             return outcome
         }
-        /// The new copy given up for `refusal`, in words that name the button of a reload, the one caller's (B361).
+        /// The new copy given up for `refusal`, in words that name what to choose again (B361).
         func refused(_ refusal: DuplicateReplacement.Refusal) -> OperationOutcome {
-            givingUpCopy(.failure(refusal.sentence(toRepeat: WebSourceWording.reloadButton)))
+            let again = if case .terminal(let option) = replacer { option } else { WebSourceWording.reloadButton }
+            return givingUpCopy(.failure(refusal.sentence(toRepeat: again)))
+        }
+        /// The new copy given up since the book isn't as it was any more.
+        func changed(_ book: Book) -> OperationOutcome {
+            givingUpCopy(.failure(replacer == .webReload
+                ? WebSourceWording.changedWhileReloading(bookTitle: book.title)
+                : SentenceWording.labelled(book.title, RemovalText.libraryChanged)))
         }
         /// Why `book` can't be replaced now, an open reader passed over when the caller allows one.
         func standingRefusal(of book: Book) -> DuplicateReplacement.Refusal? {
@@ -835,15 +862,17 @@ extension LibraryViewModel {
         // The latest analysis reaches the row first, as before any replacement.
         analysisSummaries.flush()
         let current = bookByID(existingID) ?? existing
+        // The question in Terminal promised it, as the app's does (`isNarratedPair`).
+        let promisesPlaces = replacer != .webReload && NarratedPlaces.canFollow(from: current, to: copy)
         // A quit before the commit then leaves a package the next launch discards.
         markAwaitingAnswer(copy)
-        textRereads.begin(existingID, for: .webPage)
+        textRereads.begin(existingID, for: replacer == .webReload ? .webPage : .replacement)
         let prepared = await OffMainWork.run { Result { try prepare(current, copy) } }
         textRereads.end(existingID)
         // Back on the main actor, with the library as it is now.
         guard isUnchanged(current, since: prepared) else {
             putBack(prepared)
-            return givingUpCopy(.failure(WebSourceWording.changedWhileReloading(bookTitle: current.title)))
+            return changed(current)
         }
         if let refusal = standingRefusal(of: current) {
             putBack(prepared)
@@ -858,6 +887,10 @@ extension LibraryViewModel {
         case .failure(let error):
             return givingUpCopy(.failure(error.localizedDescription))
         }
+        if promisesPlaces, !preparation.keepsPlaces {
+            preparation.undo()
+            return changed(current)
+        }
         do {
             try commitReplacement(of: current, by: &preparation)
         } catch {
@@ -865,7 +898,12 @@ extension LibraryViewModel {
             return givingUpCopy(.failure(error.localizedDescription))
         }
         removeReplacedPackage(of: current)
-        return .success(preparation.keptText.map { _ in KeptCopyWording.kept })
+        let words = [
+            preparation.keptText.map { _ in KeptCopyWording.kept },
+            preparation.putNear.sentence,
+            preparation.broughtTranscriptNotUsed.map { TranscriptionWording.broughtTranscriptNotUsed(fileName: $0.fileName) },
+        ].compactMap { $0 }
+        return .success(words.isEmpty ? nil : SentenceWording.joined(words))
     }
 
     // MARK: Making the New Copy Ready

@@ -97,6 +97,10 @@ final class PhoneScreenHoldsTests: XCTestCase {
         XCTAssertEqual(awake, [], "A question nobody answered kept the device awake")
         library.collectionQuestion = nil
         XCTAssertEqual(awake, ["Importing books"])
+        library.waitsForTerminal = true
+        XCTAssertEqual(awake, [], "A question nobody answered in Terminal kept the device awake")
+        library.waitsForTerminal = false
+        XCTAssertEqual(awake, ["Importing books"])
         library.isImporting = false
         XCTAssertEqual(awake, [])
 

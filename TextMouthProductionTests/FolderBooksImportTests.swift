@@ -77,7 +77,8 @@ final class FolderBooksImportTests: XCTestCase {
     }
 
     /// Unpacked books and audiobooks imported from a folder are known again
-    /// when the same folder is chosen a second time.
+    /// when the same folder is chosen a second time. Both times the result
+    /// tells of each by its name (FR132).
     func testChoosingTheFolderAgainAddsNothing() throws {
         let shelf = try writeFolder(DAISY.entries(Publications.epub(), inFolder: "Tidal Almanac"), named: "Again")
         try writeTracks(["Night Ferry/01.wav"], in: shelf)
@@ -89,6 +90,18 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertEqual(first.books.count, 2)
         XCTAssertEqual(second.books.count, 0)
         XCTAssertEqual(second.skippedDuplicates, 2)
+
+        let imported = first.files.map { file -> String? in
+            guard case .imported(let imported) = file.outcome else { return nil }
+            return "\(file.name): \(imported.book.md5Hash)"
+        }
+        let known = second.files.map { file -> String? in
+            guard case .known(let checksum?, bookID: nil) = file.outcome else { return nil }
+            return "\(file.name): \(checksum)"
+        }
+        XCTAssertEqual(first.files.map(\.name), ["Night Ferry", "Tidal Almanac"])
+        XCTAssertEqual(known, imported)
+        XCTAssertFalse(known.contains(nil))
     }
 
     /// A replacement during copying must not take the original book's

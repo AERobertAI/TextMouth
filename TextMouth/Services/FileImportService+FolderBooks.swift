@@ -101,6 +101,76 @@ extension FileImportService {
         return found.unpacked.isEmpty && found.failures.isEmpty ? nil : found
     }
 
+    /// What the books of a folder came to, in the app or for a command in Terminal (FR132).
+    struct FolderImport {
+        /// The folder they came from.
+        let source: FolderSource
+        /// The batch; nil for a folder of archives alone, which has none to sum up.
+        let result: ZipImportResult?
+        /// The folder's archives, each still to be imported by itself.
+        let archives: [URL]
+    }
+
+    /// Looks through the folder `url` for books of their own, asks about its
+    /// single files when it has any, and imports them as a batch.
+    /// - Parameters:
+    ///   - looking: told when the folder is about to be looked through.
+    ///   - choice: what to import of a folder with so many unpacked books and
+    ///     single files; nil when the listener cancels.
+    ///   - existingBooks: the checksums and IDs of the books the library
+    ///     holds, asked for once the books of the folder are known.
+    /// - Returns: nil when the folder is imported as one item.
+    /// - Throws: `CollectionImportDeclined` for a cancelled question, or why
+    ///   the folder can't be imported.
+    static func importBooks(
+        inFolder url: URL,
+        toFolder folderPath: String,
+        looking: () -> Void,
+        choice: (_ books: Int, _ files: Int) -> FolderChoice?,
+        existingBooks: () -> (hashes: Set<String>, ids: Set<UUID>),
+        match: (String) -> LibraryChecksumMatch,
+        progress: @escaping (ZipImportProgress) -> Void,
+        isCancelled: ImportCancellationCheck,
+        chapterNames: (any ChapterNameTranscriber)?
+    ) throws -> FolderImport? {
+        guard let original = FileIdentity(of: url) else { throw CocoaError(.fileReadNoSuchFile) }
+        try requireSeparateDestination(for: url, toFolder: folderPath)
+        let scanned = try folderBooks(in: url, looking: looking)
+        // A scan can take time even when it finds just one book.
+        guard FileIdentity(of: url) == original else { throw OriginalFileChanged() }
+        guard let found = scanned else { return nil }
+        // With no unpacked book to bring in there is nothing to ask: the
+        // refusal is told alone, and the other files stay where they are.
+        var everything = !found.unpacked.isEmpty
+        let singles = found.singleFileCount
+        if everything, singles > 0 {
+            guard let choice = choice(found.unpacked.count, singles) else { throw CollectionImportDeclined() }
+            everything = choice == .everything
+        }
+        // Neither a replacement folder nor its files were chosen, even
+        // if their names match the ones we asked about.
+        guard FileIdentity(of: url) == original else { throw OriginalFileChanged() }
+        try requireSeparateDestination(for: url, toFolder: folderPath)
+        let books = found.batch(includingSingles: everything)
+        let existing = existingBooks()
+        let result = importFolderBooks(
+            books,
+            of: found,
+            toFolder: folderPath,
+            existingHashes: existing.hashes,
+            existingBookIDs: existing.ids,
+            match: match,
+            progress: progress,
+            isCancelled: isCancelled,
+            chapterNames: chapterNames
+        )
+        // A move during this batch also invalidates the archives, which came
+        // from the same listing.
+        let archives = everything && found.source.isCurrent ? found.archives : []
+        let hasBatch = !books.books.isEmpty || !books.failures.isEmpty || archives.isEmpty
+        return FolderImport(source: found.source, result: hasBatch ? result : nil, archives: archives)
+    }
+
     /// Imports `books`, a batch of what `found` holds, each as it would import
     /// alone, with the batch's duplicates, counts, progress, and Cancel.
     static func importFolderBooks(

@@ -718,7 +718,7 @@ extension LibraryViewModel {
     /// clears the progress, so those behind it add nothing. Nor is anything
     /// added to what an alert or other words said of an import, since such
     /// an end clears the progress too.
-    private func endCancelledImport() {
+    func endCancelledImport() {
         guard importProgress.state.isCancelling else { return }
         importProgress.clear()
         tellImportCancelled()
@@ -869,11 +869,9 @@ extension LibraryViewModel {
                 // An archive holding one book, a DAISY book or an audiobook's
                 // tracks, is named in the overlay with each step it begins,
                 // as a single file is (FR10).
-                let observers = CollectionImportObservers(
-                    book: { progress.observeBook(url.lastPathComponent, then: queue.stepObserver) },
-                    extraction: { progress.observeExtraction() },
-                    batch: { report in DispatchQueue.main.async { progress.receive(report) } }
-                )
+                let observers = progress.observeCollection {
+                    progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
+                }
                 let imported = try FileImportService.importCollection(
                     collection,
                     chosen: url,
@@ -998,20 +996,10 @@ extension LibraryViewModel {
                 let request = request.importing(source)
                 do {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
-                    let imported: ImportedBook
-                    if FolderContents.isFolder(source) {
-                        imported = try FileImportService.importFolderItem(
-                            from: source, toFolder: folderPath, observer: observer, chapterNames: chapterNames
-                        )
-                    } else if asksIfIndexFile {
-                        imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer,
-                                                                         pageFile: source == url ? pageFile : nil)
-                    } else {
-                        var result = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
-                        // A folder import never offers to remove any of its files.
-                        result.isFromFolder = true
-                        imported = result
-                    }
+                    let imported = try Self.importSource(
+                        source, asksIfIndexFile: asksIfIndexFile, toFolder: folderPath, observer: observer,
+                        pageFile: source == url ? pageFile : nil, chapterNames: chapterNames
+                    )
                     self.lookForFile(withChecksum: imported.book.md5Hash)
                     DispatchQueue.main.sync {
                         self.completeSingleImportedBook(imported, originalURL: source, request: request)
@@ -1032,6 +1020,27 @@ extension LibraryViewModel {
         }
     }
 
+    /// Imports `source`, one of the sources of a chosen item (`importPlan(for:)`), on the import queue: a folder as the book it
+    /// is, a file chosen by itself as the book it is or stands for, and a file of a chosen folder as itself. A book that isn't
+    /// added to the library is imported by it too (`TemporaryBook`).
+    nonisolated static func importSource(
+        _ source: URL, asksIfIndexFile: Bool, toFolder folderPath: String = "", observer: ImportStepObserver?, pageFile: URL? = nil,
+        chapterNames: (any ChapterNameTranscriber)?
+    ) throws -> ImportedBook {
+        if FolderContents.isFolder(source) {
+            return try FileImportService.importFolderItem(
+                from: source, toFolder: folderPath, observer: observer, chapterNames: chapterNames
+            )
+        }
+        if asksIfIndexFile {
+            return try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer, pageFile: pageFile)
+        }
+        var imported = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
+        // A folder import never offers to remove any of its files.
+        imported.isFromFolder = true
+        return imported
+    }
+
     /// Looks through the folder `url` for books of their own (FR79), on the
     /// import queue, asking about its single files when it has any, and
     /// imports them as a batch, ending as a ZIP archive's batch ends, then
@@ -1041,63 +1050,36 @@ extension LibraryViewModel {
         _ url: URL, toFolder folderPath: String, request: ImportRequest, chapterNames: any ChapterNameTranscriber,
         progress: ImportProgress
     ) -> Bool {
-        let cancellation = request.batch
         do {
-            guard let original = FileIdentity(of: url) else { throw CocoaError(.fileReadNoSuchFile) }
-            try FileImportService.requireSeparateDestination(for: url, toFolder: folderPath)
-            let scanned = try FileImportService.folderBooks(
-                in: url, looking: { DispatchQueue.main.async { progress.showFolder(url.lastPathComponent) } }
-            )
-            // A scan can take time even when it finds just one book.
-            guard FileIdentity(of: url) == original else { throw OriginalFileChanged() }
-            guard let found = scanned else { return false }
-            // With no unpacked book to bring in there is nothing to ask: the
-            // refusal is told alone, and the other files stay where they are.
-            var everything = !found.unpacked.isEmpty
-            let singles = found.singleFileCount
-            if everything, singles > 0 {
-                let questions = LibraryCollectionQuestions(library: self, request: request)
-                guard let choice = questions.folder(url.lastPathComponent, books: found.unpacked.count, files: singles) else {
-                    // Cancelled as an archive's question is.
-                    ImportCancellation.log(url.lastPathComponent, stopped: "at its question")
-                    DispatchQueue.main.sync { self.endCancelledImport() }
-                    return true
-                }
-                everything = choice == .everything
-            }
-            // Neither a replacement folder nor its files were chosen, even
-            // if their names match the ones we asked about.
-            guard FileIdentity(of: url) == original else { throw OriginalFileChanged() }
-            try FileImportService.requireSeparateDestination(for: url, toFolder: folderPath)
-            let books = found.batch(includingSingles: everything)
-            let existing = DispatchQueue.main.sync { self.archiveMatches }
-            let result = FileImportService.importFolderBooks(
-                books,
-                of: found,
+            let questions = LibraryCollectionQuestions(library: self, request: request)
+            let imported = try FileImportService.importBooks(
+                inFolder: url,
                 toFolder: folderPath,
-                existingHashes: existing.hashes,
-                existingBookIDs: existing.ids,
+                looking: { DispatchQueue.main.async { progress.showFolder(url.lastPathComponent) } },
+                choice: { questions.folder(url.lastPathComponent, books: $0, files: $1) },
+                existingBooks: { DispatchQueue.main.sync { self.archiveMatches } },
                 match: { self.lookForFile(withChecksum: $0) },
                 progress: { report in DispatchQueue.main.async { progress.receive(report) } },
-                isCancelled: cancellation.check,
+                isCancelled: request.batch.check,
                 chapterNames: chapterNames
             )
-            // A move during this batch also invalidates the archives
-            // waiting to be queued, which came from the same listing.
-            let archives = everything && found.source.isCurrent ? found.archives : []
+            guard let imported else { return false }
             DispatchQueue.main.sync {
-                // A folder of archives alone has no batch to sum up.
-                if !books.books.isEmpty || !books.failures.isEmpty || archives.isEmpty {
+                if let result = imported.result {
                     self.completeZIPImport(result, originalURL: url, folderPath: folderPath, request: request)
                 } else {
                     self.endImport(of: [url], wholeIn: nil)
                 }
                 // Queued before this import counts as over, when the iPhone
                 // may sweep its copy of the folder.
-                if !cancellation.isCancelled {
-                    self.importArchives(archives, in: found.source, toFolder: folderPath, request: request)
+                if !request.isCancelled {
+                    self.importArchives(imported.archives, in: imported.source, toFolder: folderPath, request: request)
                 }
             }
+        } catch is CollectionImportDeclined {
+            // Cancelled as an archive's question is.
+            ImportCancellation.log(url.lastPathComponent, stopped: "at its question")
+            DispatchQueue.main.sync { self.endCancelledImport() }
         } catch {
             DispatchQueue.main.async { self.presentImportError(error, importing: [url]) }
         }
@@ -1332,8 +1314,21 @@ extension LibraryViewModel {
 
     /// Both at the start of an archive and when it finishes, check every ID but only the library's own
     /// checksums. A feed item can share a file with a book, as in `Library.addBook` (FR11).
-    private var archiveMatches: (hashes: Set<String>, ids: Set<UUID>) {
+    var archiveMatches: (hashes: Set<String>, ids: Set<UUID>) {
         (Set(library.books.lazy.filter { !$0.isFeedItem }.map(\.md5Hash)), Set(library.books.lazy.map(\.id)))
+    }
+
+    /// Those of `books`, which an archive or a folder brought, that the library doesn't have. Matches can arrive during the
+    /// import. The current rows are checked once, so that the new books can be published together, and neither this check nor
+    /// the library's observers rescan the list per book.
+    func booksNotListed(among books: [Book]) -> [Book] {
+        var listed = archiveMatches
+        return books.filter { book in
+            guard !listed.ids.contains(book.id), !listed.hashes.contains(book.md5Hash) else { return false }
+            listed.ids.insert(book.id)
+            if !book.isFeedItem { listed.hashes.insert(book.md5Hash) }
+            return true
+        }
     }
 
     /// Publish a batch result while retaining an archive that still contains
@@ -1358,16 +1353,7 @@ extension LibraryViewModel {
         folderPath: String,
         request: ImportRequest = ImportRequest()
     ) {
-        // Matches can arrive during the import. Check the current rows once, then publish the new books
-        // together so neither the duplicate check nor the library's observers rescan the list per book.
-        var listed = archiveMatches
-        var acceptedBooks: [Book] = []
-        for book in result.books {
-            guard !listed.ids.contains(book.id), !listed.hashes.contains(book.md5Hash) else { continue }
-            listed.ids.insert(book.id)
-            if !book.isFeedItem { listed.hashes.insert(book.md5Hash) }
-            acceptedBooks.append(book)
-        }
+        let acceptedBooks = booksNotListed(among: result.books)
         if !acceptedBooks.isEmpty { library.books.append(contentsOf: acceptedBooks) }
         if request.asksAboutLockedBooks && !request.isCancelled {
             lockedArrivals += acceptedBooks.map(\.id).filter(result.lockedBookIDs.contains)

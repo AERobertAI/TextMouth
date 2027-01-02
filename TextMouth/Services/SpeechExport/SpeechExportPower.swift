@@ -114,9 +114,12 @@ final class LibraryWorkPower {
         library.beginHold = awake(during: library.beginHold)
         library.textExtraction.beginHold = awake(during: library.textExtraction.beginHold)
         library.textRereads.beginHold = awake(during: library.textRereads.beginHold)
-        // An archive's password or a folder's question can wait all night
-        // for its answer, and its import does nothing meanwhile.
-        let importing = library.$isImporting.combineLatest(library.$collectionQuestion) { $0 && $1 == nil }
+        // An archive's password or a folder's question, here or in Terminal,
+        // can wait all night for its answer, and its import does nothing
+        // meanwhile.
+        let importing = library.$isImporting.combineLatest(library.$collectionQuestion, library.$waitsForTerminal) {
+            $0 && $1 == nil && !$2
+        }
         hold("Importing books", while: importing) // l10n: no (in the system's list of assertions only)
         let moving = library.$dataDirectoryMove.map { $0 != nil }
         hold("Moving the library", while: moving) // l10n: no (in the system's list of assertions only)

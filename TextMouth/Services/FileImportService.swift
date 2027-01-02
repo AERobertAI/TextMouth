@@ -908,6 +908,16 @@ struct ZipImportResult {
     /// Whether the batch came from a folder, which is never deleted, so
     /// nothing says that its original was kept.
     var isFolder = false
+    /// What became of a file of the batch that didn't fail.
+    enum FileOutcome {
+        /// It is this book.
+        case imported(ImportedBook)
+        /// It was skipped as a duplicate, by its checksum or, a TextMouth
+        /// package, by its book's ID.
+        case known(checksum: String?, bookID: UUID?)
+    }
+    /// Each such file by its name, in order, since a command in Terminal tells of each (FR132).
+    var files: [(name: String, outcome: FileOutcome)] = []
 
     /// The library may refuse a book long after its package was published.
     /// Keep anything that changed in the meantime, including a new file.
@@ -3321,7 +3331,8 @@ enum FileImportService {
             nonBookFiles: candidates.nonBookFiles,
             tookOnlyPartOfABook: imported.tookOnlyPartOfABook,
             lockedBookIDs: imported.lockedBookIDs,
-            publications: imported.publications
+            publications: imported.publications,
+            files: imported.files
         )
     }
 
@@ -3550,6 +3561,7 @@ enum FileImportService {
     ) -> ZipImportResult {
         let total = supportedFiles.count
         var books: [Book] = []
+        var files: [(name: String, outcome: ZipImportResult.FileOutcome)] = []
         var publications: [UUID: ZipImportResult.Publication] = [:]
         var failures: [ZipImportFailure] = []
         var incompleteBooks: [ZipImportFailure] = []
@@ -3602,7 +3614,8 @@ enum FileImportService {
                 skippedUnproven: skippedUnproven,
                 tookOnlyPartOfABook: tookOnlyPartOfABook,
                 lockedBookIDs: lockedBookIDs,
-                publications: publications
+                publications: publications,
+                files: files
             )
         }
 
@@ -3674,6 +3687,7 @@ enum FileImportService {
             }
             if isKnownChecksum || isListedBook {
                 skippedDuplicates += 1
+                files.append((fileURL.lastPathComponent, .known(checksum: hash, bookID: try? package?.get().bookID)))
                 companions.note(beside: fileURL, cameIn: false, copy: hash.flatMap { verifiedAudio[$0] })
                 // A TextMouth package can have places and notes of its own.
                 // A loose DAISY or BARD book's checksum covers the entry
@@ -3724,6 +3738,7 @@ enum FileImportService {
                 seenHashes.insert(imported.book.md5Hash)
                 seenBookIDs.insert(imported.book.id)
                 books.append(imported.book)
+                files.append((fileURL.lastPathComponent, .imported(imported)))
                 if !imported.packageIsOwnCopy, let identity = imported.packageIdentity {
                     publication = (identity, nil)
                 }

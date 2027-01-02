@@ -433,6 +433,9 @@ final class LibraryViewModel: ObservableObject {
         }
     }
 
+    /// Whether an import waits for an answer in Terminal (FR132).
+    @Published var waitsForTerminal = false
+
     /// Book removal confirmation (supports single or multi-book removal)
     @Published var showRemoveBookDialog = false
     @Published var pendingRemoveBooks: [Book] = [] {
