@@ -1170,7 +1170,7 @@ enum LibraryPersistenceService {
         guard merged.belongsToSharedLibrary else {
             return try merged.savePrivateRecord(
                 contentIndex: contentIndex, decidingTextEncoding: decidingTextEncoding, decidingBrailleFileCode: decidingBrailleFileCode
-            ).metadata
+            )?.metadata
         }
         guard let written = try writeBookInfo(
             merged,

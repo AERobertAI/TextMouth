@@ -1181,9 +1181,7 @@ private struct PhoneUnlockOverlay: View {
             if let reader, let prompt = watcher.prompt(of: reader) {
                 UnlockBookPanel(
                     title: reader.book.title,
-                    // A temporary book's password is neither taken off nor remembered (FR131).
-                    offersRemoval: reader.book.belongsToSharedLibrary,
-                    offersRemembering: reader.book.belongsToSharedLibrary,
+                    isTemporary: !reader.book.belongsToSharedLibrary,
                     state: prompt,
                     onUnlock: { reader.submitUnlock($0) },
                     onCancel: { dismiss() }

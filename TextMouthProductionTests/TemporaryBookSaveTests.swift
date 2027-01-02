@@ -342,6 +342,44 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertEqual(store.rememberedPasswords(), [])
     }
 
+    /// A password that was set in the temporary book goes along. The library has the protected book alone, with a note that
+    /// only the password opens, and no word of the text. The reader goes on, and the book is locked once it has closed.
+    @MainActor
+    func testAPasswordSetBeforeTheSaveGoesAlong() async throws {
+        let restore = CredentialStores.use(InMemoryCredentialStore())
+        defer { restore() }
+        let library = makeLibrary()
+        let (sessions, talk) = makeSessions(savingTo: library)
+        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: note())))
+        let own = try XCTUnwrap(sessions.library(ofBook: id))
+        let reader = openReader(on: try XCTUnwrap(own.bookByID(id)), in: own)
+        await waitForReaderToLoadYielding(reader)
+        XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 4, label: "Ask the pilot"))
+        let password = Secret("utility drawer 21")
+        let isSet = await own.setPassword(of: id, changing: false, current: nil, password: password, remember: false)
+        XCTAssertTrue(isSet.succeeded, isSet.message ?? "")
+
+        let saved = await sessions.save(id)
+        XCTAssertTrue(saved, "\(talk.reasons)")
+        let row = try XCTUnwrap(library.bookByID(id))
+        XCTAssertEqual(row.protectionScheme, .sealed)
+        XCTAssertEqual(try packages(of: id).count, 1)
+        for (path, _) in try ItemOnDisk.all(in: row.tmbDirectory) {
+            let file = row.tmbDirectory.appendingPathComponent(path)
+            guard !file.isFolder else { continue }
+            let content = try Data(contentsOf: file)
+            for words in ["The tide turns", "Ask the pilot"] { XCTAssertNil(content.range(of: Data(words.utf8)), path) }
+        }
+        XCTAssertNotNil(reader.content)
+        XCTAssertNil(reader.unlockPrompt)
+        XCTAssertEqual(reader.bookmarks.map(\.label), ["Ask the pilot"])
+        XCTAssertTrue(reader.canRemovePassword)
+        reader.close()
+        sessions.readerClosed(ofBook: id)
+        XCTAssertTrue(row.isLocked)
+        XCTAssertNoThrow(try SealedFile.unlock(row.bookFileURL, password: password))
+    }
+
     /// A window that is closed while its book is saved waits for that save and has its result: one copy is made, whoever
     /// pressed Save to Library first.
     @MainActor

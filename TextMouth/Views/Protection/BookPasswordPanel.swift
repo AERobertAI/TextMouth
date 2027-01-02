@@ -80,7 +80,7 @@ struct BookPasswordPanel: View {
             if let refusal {
                 Text(refusal).accessibilityIdentifier("protect.refusal")
             } else if ready {
-                Text(ProtectionWording.ownCopy)
+                Text(ProtectionWording.ownCopy(isTemporary: isTemporary))
                 if needsCurrent {
                     field(ProtectionWording.currentPassword, $current, "protect.current", isCurrent: true)
                 }
@@ -90,7 +90,7 @@ struct BookPasswordPanel: View {
                 if let failure {
                     Text(failure).accessibilityIdentifier("protect.failure")
                 }
-                PasswordToggles(showsPassword: $showsPassword, remembers: $remembers, identifier: "protect")
+                PasswordToggles(showsPassword: $showsPassword, remembers: $remembers, identifier: "protect", isTemporary: isTemporary)
                     #if os(iOS)
                     .frame(minHeight: 28)
                     #endif
@@ -145,6 +145,9 @@ struct BookPasswordPanel: View {
         }
     }
 
+    /// Whether the book is a temporary one (FR131).
+    private var isTemporary: Bool { !request.book.belongsToSharedLibrary }
+
     /// Empty passwords are never submitted, including by Return.
     private var complete: Bool {
         (!needsCurrent || !current.isEmpty) && !password.isEmpty && !repeated.isEmpty
@@ -169,7 +172,7 @@ struct BookPasswordPanel: View {
         Task {
             let result = await library.setPassword(
                 of: request.id, changing: request.changing, current: needsCurrent ? Secret(current) : nil,
-                password: Secret(password), remember: remembers
+                password: Secret(password), remember: !isTemporary && remembers
             )
             saving = false
             switch result {

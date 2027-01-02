@@ -1888,7 +1888,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         notingMoveToLibraryAt movedToLibrary: Date? = nil
     ) throws -> Data {
         guard belongsToSharedLibrary || tmbDir == home.package else { throw CocoaError(.fileWriteNoPermission) }
-        guard belongsToSharedLibrary else { return try savePrivateRecord(contentIndex: contentIndex).bytes }
+        guard belongsToSharedLibrary else { return try savePrivateRecord(contentIndex: contentIndex)?.bytes ?? Data() }
         let stored = try StoredBookRecord.toReplace(in: tmbDir)
         return try bookInfo(replacing: stored, contentIndex: contentIndex, notingMoveToLibraryAt: movedToLibrary)
             .saveRecord(to: tmbDir)
@@ -1898,12 +1898,14 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// once a reader has the book, so this row always has the latest places. A protected book keeps its words inside the
     /// wrapper and its notes sealed (FR41). The last two parameters are those of
     /// `bookInfo(replacing:contentIndex:revisionFloor:decidingTextEncoding:decidingBrailleFileCode:)`.
-    /// - Returns: The exact record bytes written, and the metadata they hold.
+    /// - Returns: The exact record bytes written, and the metadata they hold. Nil when nothing was: this row is from before a
+    ///   password was set or removed, and the record already describes the file made since.
     func savePrivateRecord(
         contentIndex: BookContentIndex?, decidingTextEncoding: Bool = false, decidingBrailleFileCode: Bool = false
-    ) throws -> (bytes: Data, metadata: BookMetadata) {
+    ) throws -> (bytes: Data, metadata: BookMetadata)? {
         guard !belongsToSharedLibrary else { throw CocoaError(.fileWriteNoPermission) }
         let stored = try StoredBookRecord.toReplace(in: tmbDirectory)
+        if let record = stored?.info.metadata, PasswordChangeJournal.supersedes(self, in: record) { return nil }
         let protected = isPasswordProtected || isProtectedForDisplay
         if protected && bookmarks.contains(where: \.needsSealing) { throw CocoaError(.fileWriteNoPermission) }
         let row = protected ? withoutPrivateDetails() : self

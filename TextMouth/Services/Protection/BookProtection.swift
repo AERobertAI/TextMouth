@@ -5,9 +5,10 @@ import TextMouthBase
 import TextMouthParsers
 import TextMouthSearch
 
-/// One atomic exchange changes the library's copy. It never writes to the
-/// path from which the listener imported the book. Call off the main thread
-/// inside the storage boundary, with text changes to the book held.
+/// One atomic exchange changes the library's copy, or a temporary book's own
+/// (FR131), whose home holds every file made on the way. It never writes to
+/// the path from which the listener imported the book. Call off the main
+/// thread inside the storage boundary, with text changes to the book held.
 enum BookProtection {
     enum Edit {
         case protect(Secret)
@@ -25,8 +26,7 @@ enum BookProtection {
     /// A named package is insufficient. A stale row, a parent link or a
     /// shared package could otherwise change a file outside this book.
     static func checkedPackage(of book: Book) throws -> URL {
-        // A password change also needs the listener's index and recovery journal.
-        guard book.belongsToSharedLibrary, !book.format.isAudio, !BookTextEditSessions.shared.isEditing(book.id),
+        guard !book.format.isAudio, !BookTextEditSessions.shared.isEditing(book.id),
               !FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id, home: book.home).path),
               let package = SealedText.package(of: book),
               !DatalessFiles.isDataless(package), !DatalessFiles.isDataless(book.bookFileURL),
@@ -84,7 +84,7 @@ enum BookProtection {
         let record = try StoredBookRecord.read(from: package)
         var book = book
         if !LibraryPersistenceService.standsOverItsRecord(book) { book.takeStandingReadingState(of: record.info) }
-        let stage = try ImportStaging.forProtection(of: package, reading: false)
+        let stage = try ImportStaging.forProtection(of: package, in: book.home, reading: false)
         defer { stage.discard() }
         let folder = stage.directory
         let name = book.bookFileURL.lastPathComponent
@@ -128,7 +128,7 @@ enum BookProtection {
             } else {
                 // Only unpack to include a new file or a field that a
                 // later TextMouth saved in the public record.
-                let unpacked = try ImportStaging.forProtection(of: package, reading: true)
+                let unpacked = try ImportStaging.forProtection(of: package, in: book.home, reading: true)
                 defer { unpacked.discard() }
                 var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: unpacked.directory)
                 plan.takeAdditions(book, record.info)
@@ -209,10 +209,12 @@ enum BookProtection {
         // Do not allow a pending record save between the final check
         // and the exchange. Never fall back to two renames.
         guard let prepared = FileIdentity(itemAt: folder) else { throw ProtectionRemoval.Failure.couldNotWrite }
-        let change = try PasswordChangeJournal.begin(from: book, to: next, staging: stage, contents: before)
+        // A private book's record is the only row it has, so no index can lag behind it.
+        let change = book.belongsToSharedLibrary
+            ? try PasswordChangeJournal.begin(from: book, to: next, staging: stage, contents: before) : nil
         var replaced = false
         var pending = false
-        LibraryPersistenceService.betweenWrites {
+        book.home.betweenWrites {
             guard (try? checkedPackage(of: book)) == package,
                   (try? SealedBook.inventory(in: package)) == before,
                   swap(folder, package) == nil else { return }
@@ -220,7 +222,7 @@ enum BookProtection {
             // discard what we actually sealed or restored. Keep both
             // sides for recovery if the disk refuses the return swap.
             guard (try? SealedBook.inventory(in: folder)) == before,
-                  change.confirm(book.id) else {
+                  change?.confirm(book.id) ?? true else {
                 if FileIdentity(itemAt: package) != prepared || SavedFile.swapItems(folder, package) != nil {
                     pending = true
                     stage.leaveForRecovery()

@@ -110,7 +110,17 @@ final class LibraryHome: Sendable, Equatable {
             return
         }
         save(Library(books: [book], home: self), updating: book, index: index)
-        writes.sync {}
+        writePendingRecord(of: book.id)
+    }
+
+    /// Returns once the disk has the record of the book `bookID` as it was last saved, or that write has failed.
+    func writePendingRecord(of bookID: UUID) {
+        self == .shared ? LibraryPersistenceService.writePendingBookInfoNow(bookID: bookID) : writes.sync {}
+    }
+
+    /// Runs `body` while no record of this home is being written (`LibraryPersistenceService.betweenWrites(_:)`).
+    func betweenWrites(_ body: () -> Void) {
+        self == .shared ? LibraryPersistenceService.betweenWrites(body) : writes.sync(execute: body)
     }
 
     /// Reject the call before it can displace a pending save. Log no titles or paths.

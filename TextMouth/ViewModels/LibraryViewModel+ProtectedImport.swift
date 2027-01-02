@@ -474,7 +474,7 @@ extension LibraryViewModel {
     func removePassword(of bookID: UUID, then finished: @escaping @MainActor (OperationOutcome) -> Void) {
         // A book without a package, of an old library that could not be
         // moved yet, is read from the listener's own file: never rewritten.
-        guard home == .shared, let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty, library.booksInPackage(of: bookID).count == 1 else {
+        guard let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty, library.booksInPackage(of: bookID).count == 1 else {
             return finished(.failure(ProtectionWording.removeFailed))
         }
         if let refusal = textRewriteRefusal(of: bookID) { return finished(.failure(refusal)) }
@@ -485,7 +485,7 @@ extension LibraryViewModel {
             let removal = await OffMainWork.run {
                 StorageBoundary.shared.perform(.textExtraction) { _ in
                     Result {
-                        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+                        book.home.writePendingRecord(of: book.id)
                         if let held = UnlockedSources.sealedFile(for: file) {
                             return try BookProtection.apply(.remove(held), to: book).book
                         }
@@ -515,6 +515,7 @@ extension LibraryViewModel {
     /// The file changed while a reader may have moved. Take the newer
     /// numbers, never the words of an old position over a protected file.
     /// The index must follow the package before sync and quit are released.
+    /// It counts as work on the book (`workKept`).
     private func publishReplacement(_ replacement: Book, of previous: Book) {
         updateBook(id: previous.id) { current in
             var next = replacement
@@ -527,16 +528,16 @@ extension LibraryViewModel {
         }
         // Keep the recovery record if the index cannot be written. The
         // persistence failure is reported by the normal library alert.
-        LibraryPersistenceService.writePendingBookInfoNow(bookID: previous.id)
-        if LibraryPersistenceService.saveAndWait(library) { PasswordChangeJournal.finish(previous.id) }
+        home.writePendingRecord(of: previous.id)
+        if home.saveAndWait(library) { PasswordChangeJournal.finish(previous.id) }
         if replacement.isProtectedForDisplay { ReadingStatsService.shared.omitTitles(of: [replacement.id]) }
         forgetPassword(ofFile: previous.md5Hash)
+        workKept(previous.id)
     }
 
     /// Refuse unavailable books before the password field appears. The
     /// final exchange repeats the ownership and editing checks.
     func protectionRefusal(for book: Book, changing: Bool, access: MaintenanceFileAccess = .live) async -> String? {
-        guard home == .shared else { return ProtectionWording.unavailable }
         let jobs = PictureDescriptionJobs.shared
         if jobs.isRunning(book.id) { return PictureWording.waitForDescriptions }
         if book.format.isAudio { return ProtectionWording.audioRefusal }
@@ -566,6 +567,7 @@ extension LibraryViewModel {
 
     /// Protect a book or change its password. An open book has
     /// already proved its password. A closed one needs the current one.
+    /// A temporary book's is never remembered (FR131), whatever is asked.
     func setPassword(
         of id: UUID, changing: Bool, current: Secret?, password: Secret, remember: Bool,
         access: MaintenanceFileAccess = .live
@@ -585,7 +587,7 @@ extension LibraryViewModel {
         do {
             let result = try await OffMainWork.runThrowing {
                 try StorageBoundary.shared.perform(.textExtraction) { _ in
-                    LibraryPersistenceService.writePendingBookInfoNow(bookID: id)
+                    book.home.writePendingRecord(of: id)
                     var edit = BookProtection.Edit.protect(password)
                     if changing {
                         let source = book.bookFileURL
@@ -603,7 +605,7 @@ extension LibraryViewModel {
                 defer { UnlockedSources.release(result.book.bookFileURL) }
                 publishReplacement(result.book, of: book)
             }
-            if remember {
+            if remember, home == .shared {
                 let store = CredentialStores.current
                 let kept = await OffMainWork.run(on: CredentialStores.writes) {
                     store.remember(password, forBook: result.book.md5Hash)
@@ -640,17 +642,20 @@ extension LibraryViewModel {
     /// Such an EPUB that changed within the last hour stays: another
     /// TextMouth may be saving, here or on a Mac that shares the library
     /// (`AudioOriginalSweep.leftoverAge`). Looks at nothing in the cloud.
+    /// A private book's (FR131) lie in its own home, where nobody else saves
+    /// (`settleAfterAStop(access:)`).
     func sweepLeftoversOfStoppedSaves(now: Date = Date(), completion: (@Sendable (_ epubs: Int) -> Void)? = nil) {
         // Only paths here: `bookFileURL` looks at the disk for each book.
         let books = library.books.filter { !$0.tmbDirectoryName.isEmpty }
             .map { (package: $0.tmbDirectory, epub: $0.format == .epub ? $0.filePath : nil) }
         let limit = now.addingTimeInterval(-AudioOriginalSweep.leftoverAge)
+        let staging = home.directory ?? MachineLocalPaths.importStaging
         DispatchQueue.global(qos: .utility).async {
             var epubs = 0
             DatalessFiles.withoutDownloading {
                 // A stopped reading may have left a partial, private
                 // extraction even if the book since left the library.
-                ImportStaging.removeAbandoned(in: MachineLocalPaths.importStaging, now: now)
+                ImportStaging.removeAbandoned(in: staging, now: now)
                 for book in books where !DatalessFiles.isDataless(book.package) {
                     // One listing of the package serves both.
                     guard let names = try? FileManager.default.contentsOfDirectory(atPath: book.package.path) else { continue }

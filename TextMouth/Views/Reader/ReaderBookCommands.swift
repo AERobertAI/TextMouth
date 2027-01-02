@@ -441,7 +441,8 @@ private struct ReaderPasswordCommand: ViewModifier {
                 guard viewModel.canRemovePassword else { return }
                 isAsking = true
             }
-            .focusedSceneValue(\.canRemoveBookPassword, viewModel.canRemovePassword)
+            .focusedSceneValue(\.removeBookPasswordHint, viewModel.canRemovePassword
+                ? ProtectionWording.removePasswordHint(isTemporary: !viewModel.book.belongsToSharedLibrary) : nil)
     }
 }
 

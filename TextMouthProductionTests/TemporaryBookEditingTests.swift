@@ -8,43 +8,6 @@ import XCTest
 /// The commands that change a book's own files, for a temporary book (FR131): each works on the book in the library that has
 /// it, and saves into that book's package and record, with the listener's books beside it.
 final class TemporaryBookEditingTests: TemporaryBookTestCase {
-    /// A temporary book that a test has opened.
-    @MainActor
-    private struct Opened {
-        /// The registry that knows it, and nothing else.
-        let sessions: TemporaryBookSessions
-        let id: UUID
-        /// The book's own library.
-        let library: LibraryViewModel
-
-        /// The book as its library has it now.
-        func book() throws -> Book { try XCTUnwrap(library.bookByID(id)) }
-    }
-
-    /// Opens `url` as a temporary book that no reader has open. It goes when the test ends.
-    @MainActor
-    private func open(_ url: URL) throws -> Opened {
-        let sessions = TemporaryBookSessions()
-        addTeardownBlock { @MainActor in sessions.endAll() }
-        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: url)))
-        return Opened(sessions: sessions, id: id, library: try XCTUnwrap(sessions.library(ofBook: id)))
-    }
-
-    /// Runs `work` on a temporary book and checks that it changed nothing of the listener's: each item in the library's folder
-    /// and the index are as they were, and the library's writer was handed nothing private.
-    @MainActor
-    private func leavingTheLibraryAlone(_ work: () async throws -> Void) async throws {
-        LibraryPersistenceService.flushPendingSave()
-        let places = [TextMouthPaths.libraryDir, TextMouthPaths.libraryIndexFile].filter(isThere)
-        let before = try places.map(ItemOnDisk.all(in:))
-        let refusals = { self.debugLogLines(containing: "Refused private data").count }
-        let refusalsBefore = refusals()
-        try await work()
-        LibraryPersistenceService.flushPendingSave()
-        XCTAssertEqual(try places.map(ItemOnDisk.all(in:)), before)
-        XCTAssertEqual(refusals(), refusalsBefore)
-    }
-
     // MARK: - Edit Text
 
     /// Edit Text takes each book's edit into the library that has the book, as it is saved, also while one editor has a

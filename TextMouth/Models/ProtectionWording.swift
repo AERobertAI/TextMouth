@@ -34,9 +34,14 @@ enum ProtectionWording {
         InterfaceText.line("protection.cannotRecover", "TextMouth cannot recover a forgotten password.")
     }
 
-    static var ownCopy: String {
+    /// What the sheet that sets a password explains of the copy it protects: the library's, or a temporary book's own (FR131).
+    static func ownCopy(isTemporary: Bool) -> String {
+        guard !isTemporary else {
+            // Translators: Explanation before protecting a temporary book (opened without adding it to the library).
+            return InterfaceText.line("protection.ownCopy.temporary", "Only TextMouth can open the protected book. Your original file stays as it is.")
+        }
         // Translators: Explanation before protecting a book.
-        InterfaceText.line("protection.ownCopy", "Only TextMouth can open the protected copy in your library. Your original file stays as it is.")
+        return InterfaceText.line("protection.ownCopy", "Only TextMouth can open the protected copy in your library. Your original file stays as it is.")
     }
 
     static var newPassword: String {
@@ -213,10 +218,14 @@ enum ProtectionWording {
         InterfaceText.line("protection.removeExplanation", "Anyone who has the book's file can then read it. The original file you imported is not changed.")
     }
 
-    /// Its hint, and the checkbox's.
-    static var removePasswordHint: String {
+    /// Its hint, and the checkbox's. A temporary book (FR131) isn't in the library.
+    static func removePasswordHint(isTemporary: Bool) -> String {
+        guard !isTemporary else {
+            // Translators: Hint of Remove Password for a temporary book (opened without adding it to the library).
+            return InterfaceText.line("protection.removePasswordHint.temporary", "Rewrites this temporary book without its password. Your original is never changed.")
+        }
         // Translators: Hint of Remove Password checkbox in password panel.
-        InterfaceText.line("protection.removePasswordHint", "Rewrites the book's file in your library without its password. Your original is never changed.")
+        return InterfaceText.line("protection.removePasswordHint", "Rewrites the book's file in your library without its password. Your original is never changed.")
     }
 
     /// The default button.

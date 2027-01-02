@@ -127,6 +127,45 @@ class TemporaryBookTestCase: XCTestCase {
         try info.save(to: book.tmbDirectory)
     }
 
+    // MARK: A book that is open
+
+    /// A temporary book that a test has opened.
+    @MainActor
+    struct Opened {
+        /// The registry that knows it, and nothing else.
+        let sessions: TemporaryBookSessions
+        let id: UUID
+        /// The book's own library.
+        let library: LibraryViewModel
+
+        /// The book as its library has it now.
+        func book() throws -> Book { try XCTUnwrap(library.bookByID(id)) }
+    }
+
+    /// Opens `url` as a temporary book that no reader has open. It goes when the test ends.
+    @MainActor
+    func open(_ url: URL) throws -> Opened {
+        let sessions = TemporaryBookSessions()
+        addTeardownBlock { @MainActor in sessions.endAll() }
+        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: url)))
+        return Opened(sessions: sessions, id: id, library: try XCTUnwrap(sessions.library(ofBook: id)))
+    }
+
+    /// Runs `work` on a temporary book and checks that it changed nothing of the listener's: each item in the library's folder
+    /// and the index are as they were, and the library's writer was handed nothing private.
+    @MainActor
+    func leavingTheLibraryAlone(_ work: () async throws -> Void) async throws {
+        LibraryPersistenceService.flushPendingSave()
+        let places = [TextMouthPaths.libraryDir, TextMouthPaths.libraryIndexFile].filter(isThere)
+        let before = try places.map(ItemOnDisk.all(in:))
+        let refusals = { self.debugLogLines(containing: "Refused private data").count }
+        let refusalsBefore = refusals()
+        try await work()
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(try places.map(ItemOnDisk.all(in:)), before)
+        XCTAssertEqual(refusals(), refusalsBefore)
+    }
+
     // MARK: What is left
 
     /// The path of everything in the folders where an import builds, unpacks or publishes, each beginning with its folder's

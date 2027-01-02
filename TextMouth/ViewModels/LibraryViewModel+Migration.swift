@@ -798,8 +798,11 @@ extension LibraryViewModel {
     /// the library works on the book: what a launch settles first for the listener's books
     /// (`updateContentCachesAndStatistics(access:then:)`, `sweepAudioOriginalsAtLaunch(then:)`), in the same order. An edit
     /// of the text that another app saved while TextMouth was closed is taken here too; one of a manifest is taken by the
-    /// reader that opens.
+    /// reader that opens. The copies of the book that a change of its password was making go first: one can be without it.
     func settleAfterAStop(access: MaintenanceFileAccess = .live) async {
+        await withCheckedContinuation { settled in
+            sweepLeftoversOfStoppedSaves(now: .distantFuture) { _ in settled.resume() }
+        }
         settleStoppedRereads(access: access)
         settleStoppedConversions(access: access)
         await withCheckedContinuation { settled in

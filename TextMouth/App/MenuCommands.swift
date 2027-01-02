@@ -683,7 +683,7 @@ struct BookCommands: Commands {
     @FocusedValue(\.canDescribeBookPictures) var canDescribeBookPictures
     @FocusedValue(\.describingBookPictures) var describingBookPictures
     @FocusedValue(\.canReloadBookFromWeb) var canReloadBookFromWeb
-    @FocusedValue(\.canRemoveBookPassword) var canRemoveBookPassword
+    @FocusedValue(\.removeBookPasswordHint) var removeBookPasswordHint
     @FocusedValue(\.setBookPasswordTitle) var setBookPasswordTitle
 
     var body: some Commands {
@@ -774,17 +774,18 @@ struct BookCommands: Commands {
             // (FU09): a remembered password opens a book without the panel
             // that offers it.
             Button(ProtectionWording.removeCommandTitle, posting: .removeBookPassword)
-                .disabled(canRemoveBookPassword != true)
-                .help(ProtectionWording.removePasswordHint)
+                .disabled(removeBookPasswordHint == nil)
+                .help(removeBookPasswordHint ?? ProtectionWording.removePasswordHint(isTemporary: false))
         }
     }
 }
 
 extension FocusedValues {
-    /// Whether the book of the reader whose window is key has a password and is
-    /// unlocked, so the Book menu's Remove Password can take it off (FU09). The
-    /// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
-    @Entry var canRemoveBookPassword: Bool?
+    /// What the Book menu's Remove Password says it does for the book of the
+    /// reader whose window is key, or nil unless that book has a password and
+    /// is unlocked, so that it can be taken off (FU09). The reader publishes
+    /// it as a scene value (`ReaderBookCommandsSupport`).
+    @Entry var removeBookPasswordHint: String?
     /// Protect with Password or Change Password for the active window.
     @Entry var setBookPasswordTitle: String?
 }

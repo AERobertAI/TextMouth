@@ -587,8 +587,7 @@ extension LibraryViewModel {
         let bookID = book.id
         await OffMainWork.run {
             StorageBoundary.shared.perform(.audioEditing) { _ in
-                // A private book's record is there already (`LibraryHome.saveAndWait(_:)`).
-                if book.belongsToSharedLibrary { LibraryPersistenceService.writePendingBookInfoNow(bookID: bookID) }
+                book.home.writePendingRecord(of: bookID)
                 let package = place.package
                 if let replaced = render.replacedFile {
                     // The record names a book of one file by that file's

@@ -295,7 +295,7 @@ struct PhoneRemovePasswordRow: View {
         if isOffered {
             Button(ProtectionWording.removeCommandTitle) { isAsking = true }
                 .disabled(!reader.canRemovePassword)
-                .accessibilityHint(ProtectionWording.removePasswordHint)
+                .accessibilityHint(ProtectionWording.removePasswordHint(isTemporary: !reader.book.belongsToSharedLibrary))
                 .accessibilityIdentifier("bookInfo.removePassword")
                 .removePasswordQuestion(of: reader, isAsked: $isAsking)
         }
