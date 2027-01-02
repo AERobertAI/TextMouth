@@ -1881,8 +1881,11 @@ final class ReaderViewModel: ObservableObject {
         // whatever the library's location, as a cloud book's do. Only then
         // is a pointer looked for, so a library without sync reads nothing.
         let syncIsOn = cloudServices.states.syncIsOn
+        // A temporary book is on this device wherever the library is, and
+        // leaves no cloud state and no working copy there (FR131).
+        let isPrivate = bookCopy.home != .shared
         loadQueue.async { [weak self] in
-            let location = storage.libraryLocation()
+            let location = isPrivate ? .local : storage.libraryLocation()
             if location.isCloud || (syncIsOn && package.isPackage && SyncPlaceholder.filesAreAway(package.url)) {
                 let state = storage.state(of: package)
                 DispatchQueue.main.async { [weak self] in

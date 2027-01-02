@@ -287,6 +287,37 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertEqual(world.library.bookByID(id)?.readingPosition?.characterOffset, 9)
     }
 
+    /// A library in a cloud folder hears nothing of a temporary book: its reader opens the private files as they are,
+    /// records no cloud state, and makes no working copy of a recording. Once the book is saved there, its reader knows
+    /// that a file of it can be in the cloud.
+    @MainActor
+    func testALibraryInTheCloudHearsOfTheBookOnceItIsSaved() async throws {
+        let world = try makeIntegrationWorld("TemporarySaveCloud")
+        let (sessions, talk) = makeSessions(savingTo: world.library)
+        let owner = try TemporaryBook.make(from: tracks())
+        let id = try XCTUnwrap(sessions.begin(owner))
+        let storage = FakeBookCloudStorage(location: .cloud(.dropbox))
+        storage.setState(.inCloud, of: id)
+        let (states, copies) = (BookCloudStates(), try makeSandboxDirectory("TemporarySaveCloudCopies"))
+        let reader = world.openReader(
+            for: owner.imported.book, in: try XCTUnwrap(sessions.library(ofBook: id)),
+            cloud: ReaderCloudServices(storage: storage, states: states, workingCopies: ReaderWorkingCopies(folder: copies))
+        )
+        await waitForReaderToLoadYielding(reader)
+        XCTAssertNotNil(reader.content)
+        XCTAssertNil(reader.cloudPhase)
+        XCTAssertNil(reader.cloudProvider)
+        XCTAssertNil(states.state(of: id))
+        XCTAssertEqual(states.libraryLocation, .local)
+        XCTAssertEqual(storage.downloadsStarted, [])
+        XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: copies.path)) ?? [], [])
+
+        let saved = await sessions.save(id)
+        XCTAssertTrue(saved, "\(talk.reasons)")
+        let knows = await eventually { reader.cloudProvider == .dropbox }
+        XCTAssertTrue(knows)
+    }
+
     /// A locked book that its reader has unlocked stays unlocked there, as the library's file, which is the same one, and
     /// is locked again once the reader closes. Its password is remembered nowhere.
     @MainActor
