@@ -67,6 +67,12 @@ final class PhoneSession: ObservableObject {
         listeningSnapshot ?? snapshot
     }
 
+    /// The model of the session's readers (`PhoneReaderModel.attached(to:)`).
+    /// The session holds it, so it goes with the session: in a table by the
+    /// session's address, it answered for the next session made there too,
+    /// whose commands then did nothing and said nothing.
+    private(set) lazy var readerModel = PhoneReaderModel(session: self)
+
     /// Whether the reader's screen shows, on top or under another, as the
     /// navigation says (`PhoneAppModel.path`): the book there never closes by
     /// itself (`closeFinishedBook(id:)`).
@@ -144,11 +150,6 @@ final class PhoneSession: ObservableObject {
     private var nextInReadingList: UUID?
     /// The app-wide requests to open a book, heard while the session lasts.
     private var booksAskedForSubscription: AnyCancellable?
-    /// The model of the session's readers (`PhoneReaderModel.attached(to:)`).
-    /// The session holds it, so it goes with the session: in a table by the
-    /// session's address, it answered for the next session made there too,
-    /// whose commands then did nothing and said nothing.
-    private(set) lazy var readerModel = PhoneReaderModel(session: self)
 
     /// A session over the app's stores, or a test's.
     ///
