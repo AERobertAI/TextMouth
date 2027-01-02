@@ -318,7 +318,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         defer { restore() }
         let library = makeLibrary()
         let (sessions, talk) = makeSessions(savingTo: library)
-        let owner = try TemporaryBook.make(from: makeLockedPDF())
+        let owner = try TemporaryBook.make(from: makeLockedPDF(holding: "The sluice gate opens at dawn."))
         let id = try XCTUnwrap(sessions.begin(owner))
         let reader = openReader(on: owner.imported.book, in: try XCTUnwrap(sessions.library(ofBook: id)))
         let isAsked = await eventually { reader.unlockPrompt != nil }

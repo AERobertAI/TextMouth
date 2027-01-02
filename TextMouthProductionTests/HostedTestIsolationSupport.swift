@@ -236,15 +236,17 @@ extension XCTestCase {
         return directory
     }
 
-    /// A PDF of one empty page that opens with the password "secret", in a
-    /// sandbox directory of its own. Core Graphics writes it, on the Mac and
-    /// the iPhone alike.
-    func makeLockedPDF() throws -> URL {
+    /// A PDF of one page that opens with the password "secret", in a sandbox
+    /// directory of its own. Core Graphics writes it, on the Mac and the
+    /// iPhone alike. Give it `words` for a test that reads the text: an empty
+    /// page goes to text recognition, which GitHub's Macs don't have.
+    func makeLockedPDF(holding words: String = "") throws -> URL {
         let file = try makeSandboxDirectory("LockedPDF").appendingPathComponent("Sealed.pdf")
         var page = CGRect(x: 0, y: 0, width: 300, height: 300)
         let passwords = [kCGPDFContextUserPassword: "secret", kCGPDFContextOwnerPassword: "owner"] as CFDictionary
         let context = try XCTUnwrap(CGContext(file as CFURL, mediaBox: &page, passwords))
         context.beginPDFPage(nil)
+        if !words.isEmpty { PDFFixtures.drawText(words, size: 14, at: CGPoint(x: 20, y: 200), in: context) }
         context.endPDFPage()
         context.closePDF()
         return file
