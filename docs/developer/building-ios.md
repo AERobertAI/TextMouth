@@ -82,7 +82,8 @@ The standalone jobs below also serve checks on main and requests that ask for a 
   - and then `Scripts/agents/run-on-runner.py`, which reads the request file `.github/test-request.json` in the pushed tree and runs what it names: areas and classes through `Scripts/test/run-area.py`, or the full suite.
 
   `Scripts/agents/test_command.py` supplies both commands and the one `run_suite.py` uses.
-  The app is not signed (`CODE_SIGNING_ALLOWED=NO`), as in every test run, since a runner has no signing identity.
+  The Mac app is not signed (`CODE_SIGNING_ALLOWED=NO`), as in every test run, since a runner has no signing identity.
+  The iPhone's is signed to run locally on a runner, with no keychain and no team (`runner_settings.simulator_signing`): the system runs an app's [actions](../architecture/app-actions.md) for a test in no other build.
   Each standalone test job has 100 minutes, of which the Mac runner allows 80 for tests so it can still write the results.
   Linux plans the [standalone jobs](testing-github.md#how-a-run-goes) and joins their results.
   Macs run the shards, build and test the iPhone app, and measure sizes when asked.

@@ -224,6 +224,9 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   Ordinary suites leave it unset.
   The file is read strictly: a line that does not parse stops the job, and `test_run_on_runner.py` checks that each entry names a test class, and a test of that class where it names one, that its reason says the Mac still runs it, and that version control keeps the file.
   A run's `summary.md` says how many entries it left out.
+- **The Mac's actions for Shortcuts** (`AppActionsMacUITests`) have never run.
+  Apple's AppIntentsTesting needs a macOS as new as its Xcode, which the runner's isn't, and one missing symbol keeps the whole test bundle from loading.
+  So `runner_mac_ui.py` compiles the class only when a request names it.
 - **Check the skip list** against the classes you requested.
   Report skipped tests as unverified, even when the part passed.
   A part in which all tests were skipped fails.

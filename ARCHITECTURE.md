@@ -17,6 +17,7 @@ Each part below is a page of its own under docs/architecture, so an agent can re
   - [Recording and the audio editor on the iPhone](docs/architecture/platforms-phone-recording-editing.md)
 - [Launch](docs/architecture/launch.md)
 - [Terminal commands in the Mac executable](docs/architecture/terminal.md)
+- [Actions for Shortcuts and Siri](docs/architecture/app-actions.md), and the link for Add from URL
 
 ## Who owns each kind of state
 

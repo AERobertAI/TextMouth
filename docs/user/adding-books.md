@@ -244,7 +244,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Library menu, Add Feed… (Shift-Command-F, in a Library window), or the Add Feed… button of the Add to Library sheet (above), subscribes to a podcast or article feed (see [Podcasts and article feeds](feeds.md)).
 
 ## Add from URL…
-<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR73 -->
+<!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift -->
 
 - Choose Add from URL… in Add to Library or the Mac's Library menu.
   On the Mac you can assign a key in Shortcuts.
@@ -282,7 +282,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   Choose Whole page in Book Settings to hear the rest.
 - A file that a site sends as plain XML is known by the ending of its name or address, as .ttml, .ssml, .fb2, or .fodt.
   Without one, TextMouth recognizes TTML, SSML, DTBook, FictionBook, Word 2003 XML, and PEF by the first element.
-- Adding from the share sheet (FR73) is not in this version yet.
+- To send a page here from another app's share sheet, or by a link, see [Shortcuts and Siri](shortcuts-and-siri.md#send-a-web-page-to-textmouth).
 
 ## ZIP archives
 <!-- id: zip-archives; keys: archive, Create Folder, batch, braille helper, cancel, long file name; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/BookFormat.swift -->
