@@ -185,7 +185,8 @@ final class AudioEditorWindowTests: XCTestCase {
 
         try readControls(of: AudioEditorView(model: model), size: NSSize(width: 640, height: 520), role: .button) { controls in
             let titles = AudioEditorView.groups.flatMap(\.actions).map(model.title(for:))
-            XCTAssertEqual(controls.filter { $0.role == .button }.map(\.label), titles)
+            // The parts of the scroll bar are buttons too, without a name.
+            XCTAssertEqual(controls.filter { $0.role == .button && !$0.label.isEmpty }.map(\.label), titles)
         }
     }
 
