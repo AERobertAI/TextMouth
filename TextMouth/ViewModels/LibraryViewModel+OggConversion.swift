@@ -546,7 +546,7 @@ extension LibraryViewModel {
         } else if !replaced.isEmpty {
             committed = await commitReplacements(replaced, of: book, in: container, unchangedSince: stamps)
         }
-        if wasEditing { await editor.resumeEditing(of: bookByID(bookID) ?? book) }
+        if wasEditing, let row = bookByID(bookID) { await editor.resumeEditing(of: row) }
         if case let .waiting(wait) = committed { return await self.wait(wait, for: book) }
         isConverted = true
         let conversions = renamed + replaced

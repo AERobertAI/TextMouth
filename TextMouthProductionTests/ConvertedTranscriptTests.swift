@@ -223,7 +223,7 @@ private final class TranscribedTracks {
         case .cleanUp:
             guard let words, let goods = words.split(separator: " ").first.map(String.init) else { return }
             let better = nextGoods()
-            let rule = TranscriptCleanupRule(pattern: goods, replacement: better, wholeWord: true, evidence: 1, note: nil)
+            let rule = TranscriptCleanupRule(pattern: goods, replacement: better, wholeWord: true, evidence: 2, note: nil)
             let rules = TranscriptCleanupRuleSet(version: 1, date: "2026-10-04", rules: [rule])
             try TranscriptStore.cleanUp(row, expecting: stored(), with: rules, from: .builtIn)
             (self.words, wordsBeforeCleanup) = (better + words.dropFirst(goods.count), words)
