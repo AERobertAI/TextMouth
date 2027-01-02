@@ -222446,7 +222446,7 @@
       }
     },
     "duplicateReplacement.keptTextAnnouncement" : {
-      "comment" : "First sentence announced after Replace Existing keeps old text. %@: book title. Followed by where old text is kept.",
+      "comment" : "Said after Replace Existing. %@: book title. Where the old text is kept can follow.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -903625,6 +903625,162 @@
         }
       }
     },
+    "tmouth.added" : {
+      "comment" : "Terminal line after an import. %@: book title. The book's ID follows on the next line.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تمت إضافة “%@”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” যোগ করা হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ hinzugefügt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added “%@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se agregó “%@”."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» اضافه شد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » ajouté."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "נוסף: “%@”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” जोड़ा गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” ditambahkan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aggiunto “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」を追加しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”을(를) 추가했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” toegevoegd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dodano „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Adicionado: “%@”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Добавлено: «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” lades till."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เพิ่ม “%@” แล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” eklendi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Додано «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” شامل کیا گیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã thêm “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已添加“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已加入「%@」。"
+          }
+        }
+      }
+    },
     "tmouth.archive" : {
       "comment" : "Terminal help for archive.",
       "extractionState" : "manual",
@@ -903933,6 +904089,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請選擇這本書的章節編號，從 1 開始。"
+          }
+        }
+      }
+    },
+    "tmouth.choose" : {
+      "comment" : "Terminal question. %1$@, %3$@: letter to type. %2$@, %4$@: button name, such as Keep Both.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اكتب %@ لاختيار “%@”، أو %@ لاختيار “%@”، أو اضغط Return للتخطي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%2$@”-এর জন্য %1$@ বা “%4$@”-এর জন্য %3$@ টাইপ করুন, অথবা এড়িয়ে যেতে রিটার্ন চাপুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gib %@ für „%@“ oder %@ für „%@“ ein, oder drücke Return, um es zu überspringen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type %@ for “%@”, %@ for “%@”, or Return to skip it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escribe %@ para “%@”, %@ para “%@” o pulsa Retorno para omitirlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای «%2$@» %1$@ یا برای «%4$@» %3$@ را بنویسید، یا برای رد کردن آن Return را بزنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Saisissez %@ pour « %@ », %@ pour « %@ » ou appuyez sur Retour pour l’ignorer."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש להקליד %@ עבור “%@”, %@ עבור “%@”, או להקיש Return כדי לדלג."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%2$@” के लिए %1$@ या “%4$@” के लिए %3$@ टाइप करें, या छोड़ने के लिए रिटर्न दबाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ketik %@ untuk “%@”, %@ untuk “%@”, atau tekan Return untuk melewatinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Digita %@ per “%@”, %@ per “%@” oppure premi Invio per saltarlo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%2$@」なら %1$@、「%4$@」なら %3$@ を入力するか、Returnキーを押してスキップしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%2$@”은(는) %1$@, “%4$@”은(는) %3$@을(를) 입력하거나 Return 키를 눌러 건너뛰세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Typ %@ voor “%@”, %@ voor “%@” of druk op Return om het over te slaan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wpisz %@ dla „%@”, %@ dla „%@” lub naciśnij Return, aby pominąć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Digite %@ para “%@”, %@ para “%@” ou pressione Return para pular."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Введите %@ для «%@», %@ для «%@» или нажмите Return, чтобы пропустить."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Skriv %@ för ”%@”, %@ för ”%@” eller tryck på Retur för att hoppa över."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "พิมพ์ %@ สำหรับ “%@” พิมพ์ %@ สำหรับ “%@” หรือกด Return เพื่อข้าม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%2$@” için %1$@, “%4$@” için %3$@ yazın veya atlamak için Return tuşuna basın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Введіть %@ для «%@», %@ для «%@» або натисніть Return, щоб пропустити."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%2$@” کے لیے %1$@ یا “%4$@” کے لیے %3$@ لکھیں، یا چھوڑنے کے لیے ریٹرن دبائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gõ %@ cho “%@”, %@ cho “%@” hoặc nhấn Return để bỏ qua."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "输入 %@ 代表“%@”，输入 %@ 代表“%@”，或按 Return 键跳过。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "輸入 %@ 代表「%@」，輸入 %@ 代表「%@」，或按下 Return 鍵略過。"
           }
         }
       }
@@ -905185,6 +905497,162 @@
         }
       }
     },
+    "tmouth.import" : {
+      "comment" : "Terminal help for import.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أضف ملفات ومجلدات إلى المكتبة. تبقى الملفات الأصلية كما هي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরিতে ফাইল ও ফোল্ডার যোগ করুন। মূল ফাইলগুলো যেমন আছে তেমনই থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Füge Dateien und Ordner zur Bibliothek hinzu. Die Originale bleiben, wie sie sind."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add files and folders to the library. The originals stay as they are."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Agrega archivos y carpetas a la biblioteca. Los originales se quedan como están."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل‌ها و پوشه‌ها را به کتابخانه اضافه کنید. فایل‌های اصلی همان‌طور که هستند می‌مانند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ajoutez des fichiers et des dossiers à la bibliothèque. Les originaux restent tels quels."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הוספת קבצים ותיקיות לספרייה. קובצי המקור נשארים כפי שהם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ाइलें और फ़ोल्डर लाइब्रेरी में जोड़ें। मूल फ़ाइलें वैसी ही रहती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tambahkan file dan folder ke pustaka. File asli tetap seperti semula."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aggiungi file e cartelle alla libreria. Gli originali restano come sono."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルとフォルダをライブラリに追加します。元のファイルはそのまま残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일과 폴더를 보관함에 추가합니다. 원본은 그대로 유지됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voeg bestanden en mappen aan de bibliotheek toe. De originelen blijven zoals ze zijn."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dodaj pliki i foldery do biblioteki. Oryginały pozostają bez zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Adicione arquivos e pastas à biblioteca. Os originais permanecem como estão."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Добавьте файлы и папки в библиотеку. Исходные файлы остаются без изменений."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lägg till filer och mappar i biblioteket. Originalen förblir som de är."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เพิ่มไฟล์และโฟลเดอร์ลงในไลบรารี ต้นฉบับจะยังคงเหมือนเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplığa dosya ve klasör ekleyin. Orijinaller olduğu gibi kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Додайте файли й папки до бібліотеки. Оригінали залишаються без змін."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فائلیں اور فولڈر لائبریری میں شامل کریں۔ اصل فائلیں ویسی ہی رہتی ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thêm tệp và thư mục vào thư viện. Bản gốc được giữ nguyên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将文件和文件夹添加到资料库。原始文件保持不变。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將檔案和檔案夾加入書庫。原始檔案保持不變。"
+          }
+        }
+      }
+    },
     "tmouth.info" : {
       "comment" : "Terminal help for info.",
       "extractionState" : "manual",
@@ -905497,6 +905965,162 @@
         }
       }
     },
+    "tmouth.largeArchive" : {
+      "comment" : "Terminal help for import, and advice after a refusal. Keep --separate-books and --one-audiobook.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لأرشيف كبير، أضف --separate-books أو --one-audiobook."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বড় আর্কাইভের জন্য --separate-books বা --one-audiobook যোগ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ergänze bei einem großen Archiv --separate-books oder --one-audiobook."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For a large archive, add --separate-books or --one-audiobook."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para un archivo comprimido grande, agrega --separate-books o --one-audiobook."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای آرشیوی بزرگ، --separate-books یا --one-audiobook را اضافه کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour une archive volumineuse, ajoutez --separate-books ou --one-audiobook."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לארכיון גדול, יש להוסיף --separate-books או --one-audiobook."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बड़े आर्काइव के लिए --separate-books या --one-audiobook जोड़ें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk arsip besar, tambahkan --separate-books atau --one-audiobook."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per un archivio grande, aggiungi --separate-books o --one-audiobook."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "大きなアーカイブには --separate-books か --one-audiobook を付けてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "큰 압축 파일에는 --separate-books 또는 --one-audiobook을 추가하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voeg voor een groot archief --separate-books of --one-audiobook toe."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dla dużego archiwum dodaj --separate-books lub --one-audiobook."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para um arquivo compactado grande, adicione --separate-books ou --one-audiobook."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для большого архива добавьте --separate-books или --one-audiobook."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lägg till --separate-books eller --one-audiobook för ett stort arkiv."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำหรับไฟล์เก็บถาวรขนาดใหญ่ ให้เพิ่ม --separate-books หรือ --one-audiobook"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Büyük bir arşiv için --separate-books veya --one-audiobook ekleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для великого архіву додайте --separate-books або --one-audiobook."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بڑے آرکائیو کے لیے --separate-books یا --one-audiobook شامل کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Với tệp lưu trữ lớn, hãy thêm --separate-books hoặc --one-audiobook."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "对于大型归档，请加上 --separate-books 或 --one-audiobook。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "對於大型封存檔，請加上 --separate-books 或 --one-audiobook。"
+          }
+        }
+      }
+    },
     "tmouth.list" : {
       "comment" : "Terminal help for list.",
       "extractionState" : "manual",
@@ -905653,6 +906277,162 @@
         }
       }
     },
+    "tmouth.mixedFolder" : {
+      "comment" : "Terminal help for import, and advice after a refusal. Keep --unpacked-books and --everything.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لمجلد فيه كتب غير مضغوطة وملفات مفردة، أضف --unpacked-books أو --everything."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আনপ্যাক করা বই ও একক ফাইল আছে এমন ফোল্ডারের জন্য --unpacked-books বা --everything যোগ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ergänze bei einem Ordner mit entpackten Büchern und einzelnen Dateien --unpacked-books oder --everything."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For a folder with unpacked books and single files, add --unpacked-books or --everything."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para una carpeta con libros desempaquetados y archivos sueltos, agrega --unpacked-books o --everything."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای پوشه‌ای با کتاب‌های بازشده و فایل‌های تکی، --unpacked-books یا --everything را اضافه کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour un dossier contenant des livres décompressés et des fichiers seuls, ajoutez --unpacked-books ou --everything."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לתיקייה עם ספרים לא ארוזים וקבצים בודדים, יש להוסיף --unpacked-books או --everything."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अनपैक की गई पुस्तकों और अकेली फ़ाइलों वाले फ़ोल्डर के लिए --unpacked-books या --everything जोड़ें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk folder berisi buku yang sudah diekstrak dan file tunggal, tambahkan --unpacked-books atau --everything."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per una cartella con libri non compressi e file singoli, aggiungi --unpacked-books o --everything."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "展開されたブックと単独ファイルがあるフォルダには --unpacked-books か --everything を付けてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "압축을 푼 책과 개별 파일이 있는 폴더에는 --unpacked-books 또는 --everything을 추가하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voeg voor een map met uitgepakte boeken en losse bestanden --unpacked-books of --everything toe."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dla folderu z rozpakowanymi książkami i pojedynczymi plikami dodaj --unpacked-books lub --everything."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para uma pasta com livros descompactados e arquivos avulsos, adicione --unpacked-books ou --everything."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для папки с распакованными книгами и отдельными файлами добавьте --unpacked-books или --everything."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lägg till --unpacked-books eller --everything för en mapp med uppackade böcker och enstaka filer."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำหรับโฟลเดอร์ที่มีหนังสือที่แตกไฟล์แล้วและไฟล์เดี่ยว ให้เพิ่ม --unpacked-books หรือ --everything"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Açılmış kitaplar ve tek dosyalar içeren bir klasör için --unpacked-books veya --everything ekleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для папки з розпакованими книгами й окремими файлами додайте --unpacked-books або --everything."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ان پیک کی ہوئی کتابوں اور اکیلی فائلوں والے فولڈر کے لیے --unpacked-books یا --everything شامل کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Với thư mục có sách đã giải nén và tệp đơn lẻ, hãy thêm --unpacked-books hoặc --everything."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "对于含有已解压图书和单独文件的文件夹，请加上 --unpacked-books 或 --everything。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "對於含有已解壓縮書籍和單獨檔案的檔案夾，請加上 --unpacked-books 或 --everything。"
+          }
+        }
+      }
+    },
     "tmouth.noAnswer" : {
       "comment" : "Terminal failure. A book may be gone or not. Keep tmouth list.",
       "extractionState" : "manual",
@@ -905805,6 +906585,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 沒有回應。請先用 tmouth list 查看書庫，然後再試一次。"
+          }
+        }
+      }
+    },
+    "tmouth.noFolder" : {
+      "comment" : "Terminal refusal of an import. %@: library folder name, as typed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يوجد في مكتبتك مجلد باسم “%@”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার লাইব্রেরিতে “%@” নামে কোনো ফোল্ডার নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deine Bibliothek hat keinen Ordner namens „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your library has no folder called “%@”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu biblioteca no tiene ninguna carpeta llamada “%@”."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتابخانه‌ی شما پوشه‌ای به نام «%@» ندارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Votre bibliothèque n’a pas de dossier nommé « %@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אין בספרייה שלך תיקייה בשם “%@”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपकी लाइब्रेरी में “%@” नाम का कोई फ़ोल्डर नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pustaka Anda tidak memiliki folder bernama “%@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nella tua libreria non c’è una cartella chiamata “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリに「%@」という名前のフォルダはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함에 “%@”(이)라는 폴더가 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je bibliotheek heeft geen map met de naam “%@”."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "W Twojej bibliotece nie ma folderu o nazwie „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sua biblioteca não tem nenhuma pasta chamada “%@”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В вашей библиотеке нет папки «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ditt bibliotek har ingen mapp som heter ”%@”."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไลบรารีของคุณไม่มีโฟลเดอร์ชื่อ “%@”"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplığınızda “%@” adlı bir klasör yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У вашій бібліотеці немає папки «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کی لائبریری میں “%@” نام کا کوئی فولڈر نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thư viện của bạn không có thư mục nào tên là “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你的资料库中没有名为“%@”的文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你的書庫中沒有名為「%@」的檔案夾。"
           }
         }
       }
@@ -906273,6 +907209,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "沒有移除任何書籍。"
+          }
+        }
+      }
+    },
+    "tmouth.notImported" : {
+      "comment" : "Terminal line after an import that was stopped. %@: quoted file names.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يُستورد: %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আমদানি হয়নি: %@।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht importiert: %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not imported: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se importó: %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وارد نشد: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non importé : %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא יובא: %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आयात नहीं हुआ: %@।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak diimpor: %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non importato: %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み込まれなかったもの：%@。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "가져오지 않은 항목: %@."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niet geïmporteerd: %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie zaimportowano: %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não importado: %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не импортировано: %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inte importerat: %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่ได้นำเข้า: %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "İçe aktarılmadı: %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не імпортовано: %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "درآمد نہیں ہوا: %@۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chưa nhập: %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未导入：%@。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未輸入：%@。"
+          }
+        }
+      }
+    },
+    "tmouth.open" : {
+      "comment" : "Terminal help for open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "افتح كتابًا في TextMouth. يُضاف الملف أولًا إلى المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth-এ একটি বই খুলুন। ফাইল আগে লাইব্রেরিতে যোগ করা হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffne ein Buch in TextMouth. Eine Datei wird zuerst zur Bibliothek hinzugefügt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open a book in TextMouth. A file is added to the library first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre un libro en TextMouth. Si es un archivo, primero se agrega a la biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتابی را در TextMouth باز کنید. فایل ابتدا به کتابخانه اضافه می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvrez un livre dans TextMouth. Un fichier est d’abord ajouté à la bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פתיחת ספר ב-TextMouth. קובץ מתווסף תחילה לספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth में पुस्तक खोलें। फ़ाइल पहले लाइब्रेरी में जोड़ी जाती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buka buku di TextMouth. File ditambahkan dulu ke pustaka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apri un libro in TextMouth. Un file viene prima aggiunto alla libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth でブックを開きます。ファイルは先にライブラリに追加されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth에서 책을 엽니다. 파일은 먼저 보관함에 추가됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open een boek in TextMouth. Een bestand wordt eerst aan de bibliotheek toegevoegd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otwórz książkę w TextMouth. Plik jest najpierw dodawany do biblioteki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abra um livro no TextMouth. Um arquivo é adicionado primeiro à biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Откройте книгу в TextMouth. Файл сначала добавляется в библиотеку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppna en bok i TextMouth. En fil läggs först till i biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิดหนังสือใน TextMouth ไฟล์จะถูกเพิ่มลงในไลบรารีก่อน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth’ta bir kitap açın. Dosya önce kitaplığa eklenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкрийте книгу в TextMouth. Файл спершу додається до бібліотеки."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth میں کتاب کھولیں۔ فائل پہلے لائبریری میں شامل کی جاتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở sách trong TextMouth. Tệp được thêm vào thư viện trước."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在 TextMouth 中打开图书。文件会先添加到资料库。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在 TextMouth 中打開書籍。檔案會先加入書庫。"
           }
         }
       }
@@ -906897,6 +908145,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "讀取檔案或列出其中的標題。"
+          }
+        }
+      }
+    },
+    "tmouth.sameBook" : {
+      "comment" : "Terminal help for import, and advice after a refusal. Keep --keep-both and --replace.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لكتاب موجود بالفعل في المكتبة، أضف --keep-both أو --replace."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরিতে আগে থেকেই আছে এমন বইয়ের জন্য --keep-both বা --replace যোগ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ergänze bei einem Buch, das bereits in der Bibliothek ist, --keep-both oder --replace."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For a book that is in the library already, add --keep-both or --replace."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para un libro que ya está en la biblioteca, agrega --keep-both o --replace."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای کتابی که از قبل در کتابخانه است، --keep-both یا --replace را اضافه کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour un livre qui est déjà dans la bibliothèque, ajoutez --keep-both ou --replace."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לספר שכבר נמצא בספרייה, יש להוסיף --keep-both או --replace."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी में पहले से मौजूद पुस्तक के लिए --keep-both या --replace जोड़ें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk buku yang sudah ada di pustaka, tambahkan --keep-both atau --replace."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per un libro che è già nella libreria, aggiungi --keep-both o --replace."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "すでにライブラリにあるブックには --keep-both か --replace を付けてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이미 보관함에 있는 책에는 --keep-both 또는 --replace를 추가하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voeg voor een boek dat al in de bibliotheek staat --keep-both of --replace toe."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dla książki, która jest już w bibliotece, dodaj --keep-both lub --replace."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para um livro que já está na biblioteca, adicione --keep-both ou --replace."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для книги, которая уже есть в библиотеке, добавьте --keep-both или --replace."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lägg till --keep-both eller --replace för en bok som redan finns i biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำหรับหนังสือที่อยู่ในไลบรารีแล้ว ให้เพิ่ม --keep-both หรือ --replace"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zaten kitaplıkta olan bir kitap için --keep-both veya --replace ekleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для книги, яка вже є в бібліотеці, додайте --keep-both або --replace."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری میں پہلے سے موجود کتاب کے لیے --keep-both یا --replace شامل کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Với sách đã có trong thư viện, hãy thêm --keep-both hoặc --replace."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "对于资料库中已有的图书，请加上 --keep-both 或 --replace。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "對於書庫中已有的書籍，請加上 --keep-both 或 --replace。"
           }
         }
       }
@@ -907677,6 +909081,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "正在等待 TextMouth。"
+          }
+        }
+      }
+    },
+    "tmouth.waitsForAnswer" : {
+      "comment" : "Import overlay while Terminal asks a question about the import. Ends with three full stops.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "في انتظار إجابة في الوحدة الطرفية…"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "টার্মিনালে উত্তরের জন্য অপেক্ষা করা হচ্ছে..."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Warten auf eine Antwort in Terminal…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for an answer in Terminal..."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esperando una respuesta en Terminal…"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در انتظار پاسخ در ترمینال..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En attente d’une réponse dans Terminal…"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ממתין לתשובה ביישום ״המסוף״..."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टर्मिनल में जवाब की प्रतीक्षा है..."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menunggu jawaban di Terminal..."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In attesa di una risposta in Terminale…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ターミナルでの回答を待っています…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "터미널에서 답변을 기다리는 중..."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wachten op een antwoord in Terminal…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oczekiwanie na odpowiedź w Terminalu..."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aguardando uma resposta no Terminal…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ожидание ответа в Терминале..."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Väntar på ett svar i Terminal..."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังรอคำตอบในเทอร์มินัล..."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Terminal’de bir yanıt bekleniyor..."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Очікування відповіді в Терміналі..."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ٹرمینل میں جواب کا انتظار ہے..."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang chờ câu trả lời trong Terminal..."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在等待“终端”中的回答…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在等待「終端機」中的回答…"
           }
         }
       }
