@@ -412,8 +412,8 @@ struct LibraryAddFromURLSupport: ViewModifier {
     func body(content: Content) -> some View {
         takingAddresses(content)
             .onReceive(NotificationCenter.default.publisher(for: .addFromURL)) { notification in
-                // A sheet already open stays as it is.
-                guard takesCommand(notification), model == nil else { return }
+                guard takesCommand(notification) else { return }
+                // A sheet already open stays as it is, whoever asks.
                 if notification.userInfo?[AddLink.isLinkKey] != nil { takeWaitingLink() } else { open() }
             }
             // At a launch for a link the router chooses the window before its
@@ -427,10 +427,12 @@ struct LibraryAddFromURLSupport: ViewModifier {
     /// Opens the sheet for the link from another program that waits for a
     /// Library window (FR73, `AddLink.takeWaiting()`), if one does: with its
     /// address filled in, or empty and saying why it has none. Never over
-    /// another sheet of this window, which may hold unsaved text.
+    /// another sheet of this window, which may hold unsaved text, its own
+    /// Add from URL among them: the link is then dropped, and not kept for
+    /// a window that comes up later.
     private func takeWaitingLink() {
-        guard model == nil, let link = AddLink.takeWaiting() else { return }
-        guard !windowHasSheet else {
+        guard let link = AddLink.takeWaiting() else { return }
+        guard model == nil, !windowHasSheet else {
             return DiagnosticLog.event(.import, "\(AddLink.ignoredLogTag): a sheet is open in the Library window")
         }
         open(with: link.address, refusal: link.address == nil ? AddLink.refusal : nil)
