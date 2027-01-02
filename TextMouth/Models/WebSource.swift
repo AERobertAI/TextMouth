@@ -316,9 +316,11 @@ extension Book {
     /// Whether Reload from Web is offered for this book (FR69): the one
     /// rule of Book Settings' button, the Library row's command, the
     /// Book menu's, the iPhone's Book Actions, and the command's key. A book
-    /// added from a web address that is no feed's item.
+    /// added from a web address that is no feed's item. A temporary book has it
+    /// where the reload happens in the open reader: any other is an import into
+    /// the library, where that book isn't (FR131).
     var offersWebReload: Bool {
-        webSource != nil && !isFeedItem && !isProtectedForDisplay
+        webSource != nil && !isFeedItem && !isProtectedForDisplay && (belongsToSharedLibrary || reloadsInPlace)
     }
 
     /// Whether a reload replaces this book's file in place while a reader

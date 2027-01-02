@@ -387,6 +387,8 @@ extension LibraryViewModel {
         let reread = await OffMainWork.run {
             Self.rereadText(of: current, as: choice, access: access, isOpenInReader: isOpenInReader)
         }
+        // A temporary book that was deleted meanwhile (FR131) has no use for it, and nobody hears of it.
+        guard !home.isGivenUp else { return .failure("") }
         switch reread {
         case let .refused(reason, lasts, hasNoColumnNames):
             if wasEditing, let editor {

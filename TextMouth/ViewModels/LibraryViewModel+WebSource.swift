@@ -522,6 +522,14 @@ extension LibraryViewModel {
         if !isFirstLoad, book.reloadsInPlace, isBookOpenNow(book.id), !FileImportService.isCompressedFile(download.file) {
             return await reloadInPlace(book, with: download, recording: source, host: host, origin: origin)
         }
+        // What is left needs an import into the library, which a temporary book isn't in.
+        guard book.belongsToSharedLibrary else {
+            WebFetcher.discard(download)
+            return keepCopy(
+                of: book, because: TemporaryBookWording.reloadNeedsLibrary,
+                logging: "a temporary book's new copy can't take its file's place", host: host, origin: origin // l10n: no (debug log text)
+            )
+        }
         let web = WebImportOrigin(
             source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page,
             // A book this device has yet to fetch holds no copy to protect or compare: it

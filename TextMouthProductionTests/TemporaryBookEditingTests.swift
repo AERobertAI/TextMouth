@@ -2,6 +2,7 @@ import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthFeeds
 @testable import TextMouthParsers
 
 /// The commands that change a book's own files, for a temporary book (FR131): each works on the book in the library that has
@@ -318,6 +319,50 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         XCTAssertEqual(OggTestFixtures.names(in: book.tmbDirectory).filter { $0.contains("Elegy") }, ["Elegy.m4a"])
         let notes = book.home.localFolder(MachineLocalPaths.conversionJournals)
         XCTAssertEqual(OggTestFixtures.names(in: notes), [], "the note of an unfinished conversion stayed")
+    }
+
+    // MARK: - Reload from Web
+
+    /// A temporary book from a web address takes a changed page into its own package while its reader has it open, and
+    /// counts as changed from then on. A copy that only an import could unpack changes nothing, and the words say that the
+    /// book has to be in the library for it. A book that is never reloaded in its reader has no such command.
+    @MainActor
+    func testAPageIsReloadedInTheBooksOwnPackage() async throws {
+        let server = FeedStubServer()
+        defer { server.stop() }
+        let network = FeedNetwork.stubbed(protocolClasses: [FeedStubProtocol.self])
+        let page = WebTestPages.article()
+        let changed = page.replacingOccurrences(of: "</article>", with: "<p>A late sailing was added on Sunday evening.</p></article>")
+        server.serve(
+            "/harbour", StubResponse(headers: ["Content-Type": "text/html; charset=utf-8"], body: Data(changed.utf8)),
+            StubResponse(
+                headers: ["Content-Type": "application/gzip", "Content-Disposition": "attachment; filename=\"story.txt.gz\""],
+                body: Data(try TarSamples.bytes("story.txt.gz"))
+            )
+        )
+        let opened = try open(write(page, to: "Harbour.html"))
+        let (id, own, sessions) = (opened.id, opened.library, opened.sessions)
+        own.updateBook(id: id) { $0.webSource = WebSource(address: server.url("/harbour")) }
+        own.openBookIDs = [id]
+        let title = try opened.book().title
+        try await leavingTheLibraryAlone {
+            XCTAssertTrue(try opened.book().offersWebReload)
+            XCTAssertFalse(sessions.isChanged(id))
+            let reloaded = await own.reloadFromWeb(bookID: id, network: network)
+            XCTAssertEqual(reloaded, .updated(WebSourceWording.updated(bookTitle: title)))
+            XCTAssertTrue(sessions.isChanged(id))
+
+            let refused = await own.reloadFromWeb(bookID: id, network: network)
+            XCTAssertEqual(refused, .kept(WebSourceWording.notReloaded(bookTitle: title, reason: TemporaryBookWording.reloadNeedsLibrary)))
+        }
+        let book = try opened.book()
+        XCTAssertEqual(try String(contentsOf: book.bookFileURL, encoding: .utf8), changed)
+        XCTAssertTrue(try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8).contains("A late sailing"))
+        XCTAssertEqual(book.md5Hash, try FileImportService.md5Hash(of: book.bookFileURL))
+        XCTAssertEqual(try book.asStored().webSource, book.webSource)
+
+        own.updateBook(id: id) { $0.webSource?.archiveMember = ["Harbour.html"] }
+        XCTAssertFalse(try opened.book().offersWebReload)
     }
 
     // MARK: - Closing while something works on the book

@@ -299,6 +299,9 @@ final class WebReloadModel: ObservableObject {
 /// Phase 4's "run the page's scripts" switch belongs between the Reload
 /// pop-up and Reload from Web.
 ///
+/// A temporary book (FR131) has no Reload pop-up, since TextMouth reloads only
+/// the library's books by itself, and has Reload from Web where its menus do.
+///
 /// The rows own their models, and tell their sheet through `isBusy` while a
 /// re-read or a reload runs, so the sheet can stay open until it ends.
 struct BookWebRows: View {
@@ -389,33 +392,12 @@ struct BookWebRows: View {
                 .textSelection(.enabled)
         }
         .accessibilityElement(children: .combine)
-        // How often the book reloads by itself: one pop-up of the user's six choices (FR69, question 13 of
-        // November 29). An interval none of them is shows as the nearest, and stays stored until one is picked.
-        ChoicePicker(
-            WebSourceWording.reloadScheduleLabel,
-            selection: Binding(
-                get: { WebReloadChoice.shown(forStoredHours: source.reloadHours) },
-                set: { reload.setReloadChoice($0) }
-            ),
-            values: WebReloadChoice.allCases, named: WebSourceWording.reloadChoiceName
-        )
-        .pickerStyle(.menu)
-        // The label is spoken from the control itself: a pop-up button takes no label from the picker's title.
-        .accessibilityLabel(WebSourceWording.reloadScheduleLabel)
-        .accessibilityHint(WebSourceWording.reloadScheduleHint)
-        .disabled(reload.isWorking)
-        // Keep one button in the same position for keyboard and VoiceOver.
-        let stopsDownload = reload.canCancel
-        Button(stopsDownload ? WebSourceWording.cancelDownload : WebSourceWording.reloadButton) {
-            if stopsDownload {
-                reload.cancelDownload()
-            } else {
-                Task { await reload.reload() }
-            }
+        if book.belongsToSharedLibrary {
+            reloadSchedule(source)
         }
-        .accessibilityHint(stopsDownload ? ReaderViewWording.cancelDownloadHint : WebSourceWording.reloadHint)
-        .disabled(!stopsDownload && (reload.isWorking || reading.isWorking))
-        .modifier(WebReloadQuestionAlert(reload: reload))
+        if book.belongsToSharedLibrary || book.offersWebReload {
+            reloadButton
+        }
         if reload.isWorking {
             SheetWorkIndicator(label: WebSourceWording.working)
         }
@@ -431,6 +413,40 @@ struct BookWebRows: View {
             // Why an earlier reload kept the copy, until one succeeds.
             OperationFailureNotice(message: problem)
         }
+    }
+
+    /// How often the book reloads by itself: one pop-up of the user's six choices (FR69, question 13 of
+    /// November 29). An interval none of them is shows as the nearest, and stays stored until one is picked.
+    private func reloadSchedule(_ source: WebSource) -> some View {
+        ChoicePicker(
+            WebSourceWording.reloadScheduleLabel,
+            selection: Binding(
+                get: { WebReloadChoice.shown(forStoredHours: source.reloadHours) },
+                set: { reload.setReloadChoice($0) }
+            ),
+            values: WebReloadChoice.allCases, named: WebSourceWording.reloadChoiceName
+        )
+        .pickerStyle(.menu)
+        // The label is spoken from the control itself: a pop-up button takes no label from the picker's title.
+        .accessibilityLabel(WebSourceWording.reloadScheduleLabel)
+        .accessibilityHint(WebSourceWording.reloadScheduleHint)
+        .disabled(reload.isWorking)
+    }
+
+    /// Reload from Web, which stops the download while one runs: one button
+    /// in the same position for keyboard and VoiceOver.
+    private var reloadButton: some View {
+        let stopsDownload = reload.canCancel
+        return Button(stopsDownload ? WebSourceWording.cancelDownload : WebSourceWording.reloadButton) {
+            if stopsDownload {
+                reload.cancelDownload()
+            } else {
+                Task { await reload.reload() }
+            }
+        }
+        .accessibilityHint(stopsDownload ? ReaderViewWording.cancelDownloadHint : WebSourceWording.reloadHint)
+        .disabled(!stopsDownload && (reload.isWorking || reading.isWorking))
+        .modifier(WebReloadQuestionAlert(reload: reload))
     }
 }
 

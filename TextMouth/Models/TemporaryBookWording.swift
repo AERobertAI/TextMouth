@@ -42,6 +42,15 @@ enum TemporaryBookWording {
         }
     }
 
+    // MARK: - Reload from Web
+
+    /// Why Reload from Web left a temporary book as it was: its new copy comes compressed, which only an import into the
+    /// library unpacks.
+    static var reloadNeedsLibrary: String {
+        // Translators: Reason after "… stays as it was.", when a book that is open without being in the library can't be reloaded from its web address.
+        InterfaceText.line("temporaryBook.reloadNeedsLibrary", "Save the book to the library first, then reload it there.")
+    }
+
     // MARK: - Save to Library
 
     /// What VoiceOver says when a save takes a while (`LibraryViewModel.saveTemporaryBook(_:sessions:)`).
