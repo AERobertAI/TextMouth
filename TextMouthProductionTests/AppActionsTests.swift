@@ -84,10 +84,12 @@ final class AppActionsTests: XCTestCase {
     }
 
     /// An app whose Play is refused as the iPhone's is during a call: the
-    /// sentence goes to whoever collects it.
+    /// sentence goes to whoever collects it. It has a library, which an
+    /// action with no book open waits for before it plays the one last read.
     private func installAnAppThatRefusesToPlay(reader: ReaderViewModel? = nil) {
+        let shelf = LibraryViewModel(initializeServices: false)
         AppActions.install(AppActions.App(
-            readerInReach: { reader }, playFromAnywhere: { true },
+            readerInReach: { reader }, library: { shelf }, playFromAnywhere: { true },
             collectingPlayRefusals: { play in
                 play()
                 return [PhoneAudioWording.cannotPlayNow]
@@ -97,10 +99,15 @@ final class AppActionsTests: XCTestCase {
 
     /// The iPhone plays no book during a call or into a recording, and Play
     /// tells VoiceOver why. The action says it instead.
+    /// With no book open, where the one last read would open, and with one.
     func testContinueListeningRefusesInPlaysWordsWhatPlayRefuses() async throws {
         installAnAppThatRefusesToPlay()
-        let words = await refusal { _ = try await ContinueListeningIntent().perform() }
-        XCTAssertEqual(words, "Can't play: a call or another app is using the audio.")
+        let withNoBookOpen = await refusal { _ = try await ContinueListeningIntent().perform() }
+        XCTAssertEqual(withNoBookOpen, "Can't play: a call or another app is using the audio.")
+
+        installAnAppThatRefusesToPlay(reader: openBook())
+        let withABookOpen = await refusal { _ = try await ContinueListeningIntent().perform() }
+        XCTAssertEqual(withABookOpen, "Can't play: a call or another app is using the audio.")
     }
 
     /// The timer is set all the same, as by the app's own sheet, and the
