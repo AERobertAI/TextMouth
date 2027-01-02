@@ -100,9 +100,6 @@ final class PhoneSettingsScreens: PhoneScreenWalk {
             try self.goBack(to: "Shortcuts")
             try self.goBack(to: "Settings")
         })
-        try read("Reading Statistics", showing: "Listening Time", partly: true, opening: {
-            try pressInSettings("Reading Statistics", until: app.navigationBars["Reading Statistics"], in: app)
-        }, closing: { try self.goBack(to: "Settings") })
         try read("Import Subscriptions", showing: "Import Subscriptions", leavingBy: "Cancel") {
             try pressInSettings("Import OPML…", until: app.navigationBars["Import Subscriptions"], in: app)
         }
@@ -116,6 +113,9 @@ final class PhoneSettingsScreens: PhoneScreenWalk {
             try found(button(beginning: "Unopened", in: app), "view Unopened").tap()
             try tap("Edit…")
         }
+        try read("Reading Statistics", showing: "Listening Time", partly: true, opening: {
+            try pressInSettings("Reading Statistics", until: app.navigationBars["Reading Statistics"], in: app)
+        }, closing: { try self.goBack(to: "Settings") })
     }
 
     /// Opens the list of the Library's views.
@@ -131,10 +131,12 @@ final class PhoneChoiceScreens: PhoneScreenWalk {
     }
 
     override func walk() throws {
+        // In the order of the page, so that each row is near the one before.
+        try readChoices(leavingBy: "Cancel", of: ["Voice language", "Select voice"])
         try readChoices(leavingBy: "Done", of: ["Navigation unit for text books", "Navigation unit for audiobooks"])
         try readChoices(leavingBy: "Cancel", of: [
-            "Voice language", "Select voice", "Rewind on resume unit", "End of book behavior", "Book content height", "Braille code",
-            "Braille file characters", "Transcription language", "Original audio", "Interface Language",
+            "Rewind on resume unit", "End of book behavior", "Book content height", "Braille code", "Braille file characters",
+            "Transcription language", "Original audio", "Interface Language",
         ])
     }
 
