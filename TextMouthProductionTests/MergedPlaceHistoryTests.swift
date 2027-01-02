@@ -115,7 +115,7 @@ final class MergedPlaceHistoryTests: XCTestCase {
     func testAnIndexWhoseSaveFailedIsWrittenByTheNextSave() throws {
         let book = try makeBook()
         book.isBroken = true
-        try book.take(.saveIndex)
+        book.saveIndex()
         LibraryPersistenceService.flushPendingSave()
         XCTAssertNil(try book.recordedIndex(), "the save should have failed")
         XCTAssertTrue(PersistenceFailureCenter.shared.hasUnsavedChanges)
@@ -132,11 +132,11 @@ final class MergedPlaceHistoryTests: XCTestCase {
     func testTryingAgainLeavesANewerIndex() throws {
         let book = try makeBook()
         book.isBroken = true
-        try book.take(.saveIndex)
+        book.saveIndex()
         LibraryPersistenceService.flushPendingSave()
         let failed = book.index
         book.isBroken = false
-        try book.take(.index)
+        book.analyze()
         XCTAssertNotEqual(book.index, failed, "the newer index should have been saved")
 
         book.retry()
@@ -148,7 +148,7 @@ final class MergedPlaceHistoryTests: XCTestCase {
     func testAnIndexWhoseSaveFailedStaysAwayFromAnotherFile() throws {
         let book = try makeBook()
         book.isBroken = true
-        try book.take(.saveIndex)
+        book.saveIndex()
         LibraryPersistenceService.flushPendingSave()
         book.isBroken = false
         var synced = book.row
@@ -263,6 +263,21 @@ private final class ListenedBook {
         return (title, BookContentIndex.build(fromChapters: [Chapter(title: title, text: "A place among words.")], format: .txt))
     }
 
+    /// Saves another index with the row, as an edit of the audio or a conversion does: from then on the record must come to
+    /// hold it.
+    func saveIndex() {
+        let next = nextIndex()
+        LibraryPersistenceService.saveBookInfo(for: row, contentIndex: next.index)
+        index = next.title
+    }
+
+    /// Saves another index as a new reading of the file does, at once, which is refused while the package can't be written.
+    func analyze() {
+        let next = nextIndex()
+        let saved = try? LibraryPersistenceService.saveContentAnalysis(for: row, index: next.index, cacheFormatVersion: nil)
+        if saved != nil { index = next.title }
+    }
+
     /// Puts the book at `offset`, as the listener or a merge does, and queues the save.
     func choose(_ offset: Int, savedAt second: Int, isMerged: Bool) {
         chosen = offset
@@ -310,15 +325,9 @@ private final class ListenedBook {
         case .retry:
             retry()
         case .index:
-            // Refused, as the app's own is, while the package can't be written.
-            let next = nextIndex()
-            let saved = try? LibraryPersistenceService.saveContentAnalysis(for: row, index: next.index, cacheFormatVersion: nil)
-            if saved != nil { index = next.title }
+            analyze()
         case .saveIndex:
-            // As an edit of the audio or a conversion saves it: with the row, and again until it is written.
-            let next = nextIndex()
-            LibraryPersistenceService.saveBookInfo(for: row, contentIndex: next.index)
-            index = next.title
+            saveIndex()
         case .open:
             open()
         case .relaunch:
