@@ -100,7 +100,7 @@ settings:
 # to the version people see by AppVersion (Scripts/set-version.sh --hotfix).
 settingGroups:
   appVersion:
-    MARKETING_VERSION: "0.6.21"
+    MARKETING_VERSION: "0.6.22"
     TEXTMOUTH_VERSION_SUFFIX: ""
     CURRENT_PROJECT_VERSION: "1"
   # How TextMouth's own braille code in TextMouthBraille/ compiles, in the
@@ -1627,6 +1627,7 @@ targets:
       - TextMouthModuleTests/ArchiveEntryNameTests.swift
       - TextMouthProductionTests/ArchiveListingTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
+      - TextMouthProductionTests/AudioEditTwoDevicesTests.swift
       - TextMouthProductionTests/AudioExportCoverTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
       - TextMouthProductionTests/AudioPitchTapTests.swift
@@ -1769,6 +1770,7 @@ targets:
       - TextMouthProductionTests/ProtectedPackageImportTests.swift
       - TextMouthProductionTests/SealedBookTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
+      - TextMouthProductionTests/FolderOptionsSyncTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
       - TextMouthProductionTests/FormatSampleFiles.swift

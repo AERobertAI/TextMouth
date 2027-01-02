@@ -113,6 +113,7 @@ A lint stops with exit 2 when one of its folders isn't in the tree.
   `section-sheet` finds sheets and alerts on a `Section` or `ForEach` where each row would present one.
   `sheet-escape` finds new Mac sheets without Escape.
   `label-on-group` finds a label on a whole row or group of the Mac, which can end TextMouth (B500).
+  `lazy-controls` finds a lazy stack or grid, whose views VoiceOver can't find until they are scrolled to (B516).
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
   `make check` also runs `make l10n-check`, beside its builds.
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).

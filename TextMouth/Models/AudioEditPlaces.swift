@@ -147,6 +147,14 @@ enum AudioEditPlaces {
         let passage: TranscriptPassageMark?
     }
 
+    /// What an older place without a mark needs to name its sound (B503).
+    /// For one file, the chapter starts before this save. For several,
+    /// the checksum of the whole folder before one of its tracks changed.
+    enum Source: Codable, Hashable, Sendable {
+        case chapters(starts: [Int])
+        case tracks(hash: String)
+    }
+
     /// One successful save. The edit list alone cannot reconstruct a route
     /// after an undo discarded a branch, or tell how long a filter made a clip.
     struct Change: Codable, Hashable, Sendable {
@@ -154,6 +162,7 @@ enum AudioEditPlaces {
         let to: File
         let route: AudioEditorTimeMap.Route
         var sections: Sections? = nil
+        var source: Source? = nil
     }
 
     /// The occurrences of the edited file in the book, and just the
@@ -301,6 +310,11 @@ enum AudioEditPlaces {
         private let chapters: [String: Int]
         private let renders: [String: String]
         private var following: [File: Change]
+        /// A folder checksum can name a state of several tracks. Keep their
+        /// order of replacement until the editor has moved unmarked places.
+        private var trackChanges: [Change]
+        /// The book's file that the newest save replaced.
+        private let replaced: String?
 
         /// Only an unbroken path ending at a file we have can move a place.
         init(book: String, index: BookContentIndex, changes: [Change] = [], renders: [String: String] = [:]) {
@@ -308,6 +322,8 @@ enum AudioEditPlaces {
             self.index = index
             self.renders = renders
             chapters = TrackPlaces.chapters(in: index)
+            replaced = changes.last?.from.book
+            trackChanges = index.audioLayout == .multiFile ? changes : []
             following = Dictionary(changes.map { ($0.from, $0) }, uniquingKeysWith: { _, latest in latest })
         }
 
@@ -336,11 +352,44 @@ enum AudioEditPlaces {
             Edition(book: book, index: index, renders: renders)
         }
 
+        /// Find the chapter's start in the file the row knew. A save on
+        /// another device may have renumbered every chapter since (B503).
+        /// An undo can also have brought the very same file back.
+        func earlierMark(at place: Place, in hash: String, global: Int?) -> Mark? {
+            guard index.audioLayout == .singleFile, let replaced, replaced != hash else { return nil }
+            if hash == book { return mark(at: place) }
+            let file = File(book: hash)
+            if place.chapter == 0 { return Mark(file: file, at: place) }
+            if case .chapters(let starts) = following[file]?.source, starts.indices.contains(place.chapter) {
+                return Mark(file: file, at: place, start: starts[place.chapter])
+            }
+            // Before chapter starts were kept a position could still name
+            // its time on the whole file.
+            guard let global, place.offset >= 0, global >= place.offset else { return nil }
+            return Mark(file: file, at: place, start: global - place.offset)
+        }
+
+        /// For each track edited since the row's checksum, the file the
+        /// row knew, by its name today. A change of extension follows the
+        /// same track. Earlier histories can still name the import.
+        func earlierTracks(in hash: String) -> [String: File] {
+            guard !trackChanges.isEmpty else { return [:] }
+            let start = trackChanges.lastIndex { $0.source == .tracks(hash: hash) }
+            guard let start = start ?? (hash == book ? trackChanges.startIndex : nil) else { return [:] }
+            var files = [String: File]()
+            for change in trackChanges[start...] {
+                guard let before = change.from.track, let after = change.to.track else { continue }
+                files[after] = files.removeValue(forKey: before) ?? change.from
+            }
+            return files
+        }
+
         /// Once the reader has moved the saved places it needs only the
         /// layout to name new ones. Don't keep an editor's whole history.
         var forSaving: Edition {
             var copy = self
             copy.following = [:]
+            copy.trackChanges = []
             return copy
         }
 
@@ -470,7 +519,7 @@ enum AudioEditPlaces {
     /// longer where it was has followed the sound already, here or on another
     /// device, or the listener has set it since, on the new sound.
     struct Move: Codable, Hashable, Sendable {
-        /// The old name in the library, while the render still knows it.
+        /// The name of the file that the save replaces, while the render still knows it.
         let bookHash: String?
         /// How the save moves the sound.
         let route: AudioEditorTimeMap.Route
@@ -480,10 +529,13 @@ enum AudioEditPlaces {
         let position: Place?
         /// The exact clip-level route once the new layout has been measured.
         var sections: Sections? = nil
+        /// Where an unmarked place comes from, even on a different device.
+        var source: Source? = nil
 
-        /// The move of the places of `book`, as they are now, along `route`.
-        init(of book: Book, along route: AudioEditorTimeMap.Route) {
-            bookHash = book.md5Hash
+        /// The move of the places of `book`, as they are now, along `route`, by a save over the file named `replaced`: the
+        /// one the row names, unless another device has saved since (`AudioEditHistoryStore.move(of:along:in:)`).
+        init(of book: Book, along route: AudioEditorTimeMap.Route, over replaced: String? = nil) {
+            bookHash = replaced ?? book.md5Hash
             self.route = route
             bookmarks = book.bookmarks.dictionaryKeepingFirst { ($0.id.uuidString, $0.place) }
             position = book.readingPosition?.place
@@ -499,7 +551,8 @@ enum AudioEditPlaces {
     /// wins over a copy of itself that didn't move, as in another Mac's
     /// library index, and never over later listening. With `noted`, the note
     /// of a save that was stopped, only the places still where it found them
-    /// move (`Move`).
+    /// move (`Move`). `rowHash` names the file that the book's row knew before
+    /// this save, which an unmarked place is in.
     static func follow(
         _ route: AudioEditorTimeMap.Route,
         bookmarks: [Bookmark],
@@ -508,22 +561,32 @@ enum AudioEditPlaces {
         from previous: BookContentIndex,
         to current: BookContentIndex,
         noted: Move? = nil,
-        edition: Edition? = nil
+        edition: Edition? = nil,
+        rowHash: String? = nil
     ) -> (bookmarks: [Bookmark], position: ReadingPosition?) {
         // The editor can open before the reader after a download. A mark
         // names its own starting file, which may precede several saves.
-        // Leave it intact if a step is missing. Only an unmarked place
-        // is presumed to belong to the layout immediately before this save.
+        // Leave it intact if a step is missing. An unmarked place is in the
+        // file its row knew, even when another device has saved since (B503).
+        let earlierTracks = rowHash.flatMap { edition?.earlierTracks(in: $0) } ?? [:]
         func destination(
-            of place: Place, marked saved: Mark?, passage: inout TranscriptPassageMark?
+            of place: Place, marked saved: Mark?, global: Int? = nil, passage: inout TranscriptPassageMark?
         ) -> (at: Place, mark: Mark?)? {
             if let saved, saved.at == place {
                 guard let now = edition?.moved(saved, passage: &passage) else { return nil }
                 return (now.at, now)
             }
-            if current.audioLayout == .segmented, let old = noted?.bookHash {
+            if current.audioLayout == .segmented, let old = rowHash ?? noted?.bookHash {
                 guard let now = edition?.moved(Mark(file: .init(book: old), at: place), passage: &passage) else { return nil }
                 return (now.at, now)
+            }
+            if let rowHash, let edition {
+                if let old = edition.earlierMark(at: place, in: rowHash, global: global),
+                   let now = edition.moved(old) { return (now.at, now) }
+                if let track, previous.chapters.indices.contains(place.chapter),
+                   let name = previous.chapters[place.chapter].audioFilePath,
+                   let old = earlierTracks[name == track.before ? track.after : name],
+                   let now = edition.moved(Mark(file: old, at: place)) { return (now.at, now) }
             }
             guard let moved = move(place, along: route, track: track, from: previous, to: current) else { return nil }
             return (moved, edition?.mark(at: moved))
@@ -546,7 +609,7 @@ enum AudioEditPlaces {
             let place = position.place
             var passage = position.passage
             guard noted.map({ $0.position == place }) ?? true,
-                  let moved = destination(of: place, marked: position.audioPlace, passage: &passage) else {
+                  let moved = destination(of: place, marked: position.audioPlace, global: position.globalCharacterOffset, passage: &passage) else {
                 return position
             }
             var copy = position.followingSound(to: moved.at, in: current, mark: moved.mark)

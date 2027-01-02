@@ -4,7 +4,7 @@ import XCTest
 /// Mac as the system opens one. It only fills in Add from URL in a Library window: the listener presses Add. Which links
 /// give an address is `AddLinkTests`'; the iPhone's run is `AddLinkUITests`'.
 @MainActor
-final class AddLinkMacUITests: TextMouthMacUITestCase {
+final class AddLinkMacUITests: MacUITestCase {
     /// A link that hands over a page's address, and the address.
     private static let address = "https://news.example/daily?part=2"
     private static let link = "textmouth://add?url=https%3A%2F%2Fnews.example%2Fdaily%3Fpart%3D2"

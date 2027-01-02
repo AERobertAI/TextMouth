@@ -2,16 +2,16 @@
 id: FMT41
 title: MIDI files
 kind: format
-status: open
+status: wontfix
 priority: P2
 platform: mac
 assignee:
 created: 2026-10-17
-updated: 2026-11-16
+updated: 2027-01-02
 found-by: the research of 2026-10-17
 branch:
 merged:
-reason:
+reason: Not worth its work, by the triage of January 1, 2027; see the comment.
 related:
 docs:
 labels:
@@ -26,3 +26,11 @@ labels:
 ### 2026-11-16, issuelib, 1 line
 
 Moved from TODO-2026-09-04.md, line 5874 of the version this import read, where it was an open item; the description is its text as it was.
+
+### 2027-01-02, orchestrator, at dc97f93ab5 (main), 1 line
+
+Not worth building: a MIDI file holds no speech, nobody has asked for it, and it needs about 300 lines and a way to render its sound that was never tried.
+
+### 2027-01-02, orchestrator, 1 line
+
+Closed as wontfix: Not worth its work, by the triage of January 1, 2027; see the comment.

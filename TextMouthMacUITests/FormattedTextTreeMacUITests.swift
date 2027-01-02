@@ -1,14 +1,10 @@
 import XCTest
 
 /// The accessibility tree of the Mac's Formatted Text, read through `XCUIElement` (FU42): WebKit's process answers a
-/// UI test runner, which the hosted tests' host may not be, so only a UI-testing bundle can read it on GitHub.
-///
-/// It is no part of TextMouth.xcodeproj: `Scripts/agents/runner_mac_ui.py` generates its project
-/// (`Scripts/agents/mac-ui/MacUITests.yml`), builds the Mac app, and runs it on a GitHub runner for a request that
-/// names `mac_ui_classes`. It opens a book in that app, so it skips unless the script's variables are set, and
-/// never runs on the user's Mac. It turns nothing on: VoiceOver is not used.
+/// UI test runner, which the hosted tests' host may not be, so only a UI-testing bundle can read it on GitHub. With it,
+/// what else shows only from another process: windows at a launch, the menu bar, and Settings.
 @MainActor
-final class FormattedTextTreeMacUITests: TextMouthMacUITestCase {
+final class FormattedTextTreeMacUITests: MacUITestCase {
     /// How long a launch by a file has to show a window: five of them must fit into the time one test may take.
     static let launchPatience: TimeInterval = 30
 
@@ -64,10 +60,8 @@ final class FormattedTextTreeMacUITests: TextMouthMacUITestCase {
         XCTAssertTrue(read.wait(for: .notRunning, timeout: Self.patience), "TextMouth didn't end")
 
         let app = try launch()
-        let library = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Library'")).firstMatch
-        XCTAssertTrue(library.waitForExistence(timeout: Self.patience), "No Library:\n\(app.debugDescription)")
-        let reader = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Book: '")).firstMatch
-        XCTAssertFalse(reader.waitForExistence(timeout: 3), "The reader came back")
+        XCTAssertTrue(library(of: app).waitForExistence(timeout: Self.patience), "No Library:\n\(app.debugDescription)")
+        XCTAssertFalse(reader(of: app).waitForExistence(timeout: 3), "The reader came back")
     }
 
     /// The Library and a book's window open where and as large as they were left (B385). SwiftUI forgets that for windows that

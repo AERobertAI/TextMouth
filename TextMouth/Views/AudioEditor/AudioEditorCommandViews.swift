@@ -36,10 +36,9 @@ struct AudioEditorCommandList: Identifiable, Sendable {
     var id: ShortcutAction? { actions.first }
 }
 
-/// A group of the editor's command buttons under a heading (FR04), laid out
-/// in as many columns as the window's width allows. VoiceOver meets the
-/// heading, then the buttons in order, so its heading navigation moves
-/// from group to group.
+/// A group of the editor's command buttons under a heading (FR04), in rows
+/// that wrap at the window's width. VoiceOver meets the heading, then the
+/// buttons in order, so its heading navigation moves from group to group.
 struct AudioEditorCommandGroup: View {
     /// The group's heading.
     let heading: String
@@ -51,7 +50,8 @@ struct AudioEditorCommandGroup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(heading).sectionHeading()
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), alignment: .leading)], alignment: .leading, spacing: 6) {
+            // No lazy grid: that makes only the buttons that show, and VoiceOver can't find the rest (B516).
+            WrappingRow(spacing: 8, lineSpacing: 6) {
                 ForEach(actions) { action in
                     AudioEditorCommandButton(
                         title: model.title(for: action),
@@ -59,6 +59,8 @@ struct AudioEditorCommandGroup: View {
                         isEnabled: model.canPerform(action),
                         perform: { model.perform(action) }
                     )
+                    // As wide as most titles need, so the buttons line up in columns; a longer one takes more.
+                    .frame(minWidth: 190, alignment: .leading)
                 }
             }
         }

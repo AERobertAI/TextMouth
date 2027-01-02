@@ -12,7 +12,7 @@ import XCTest
 /// app's metadata and runs them inside the app. The iPhone's are `AppActionsUITests`'.
 @available(macOS 27.0, *)
 @MainActor
-final class AppActionsMacUITests: TextMouthMacUITestCase {
+final class AppActionsMacUITests: MacUITestCase {
     /// What the system knows of the app: its actions, and the books they ask for.
     private let known = IntentDefinitions(bundleIdentifier: "com.textmouth.TextMouth")
     /// The app's actions.

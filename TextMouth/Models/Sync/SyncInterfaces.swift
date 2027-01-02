@@ -27,6 +27,9 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
         (lhs.wall, lhs.counter, lhs.device) < (rhs.wall, rhs.counter, rhs.device)
     }
 
+    /// Whether this is no date: of what a device already held when it first recorded it (`SyncMerge.joiningStamp`).
+    var isUndated: Bool { wall == 0 }
+
     /// The first stamp after this one, made by `device`: for an entry that is to win over the one stamped with
     /// this, and over nothing that was made later. The next millisecond takes over from a spent counter (never in
     /// practice).
@@ -148,10 +151,13 @@ struct SyncSourceValue: Codable, Equatable, Sendable {
     var archiveMember: [String]?
 }
 
-/// The fields of a folder that sync. The last two are its own voice, speed,
-/// and pitch (FR23, `SyncPlaybackValues`): a change of theirs never brings a
-/// removed folder back, as one of its name or parent does (`SyncFolderPlan`).
-enum SyncFolderField: String, Codable, Sendable { case presence, name, parent, speechPlayback, audioPlayback }
+/// The fields of a folder that sync. Those from the fourth on are what it has of its own: its voice, speed, and pitch
+/// (FR23, `SyncPlaybackValues`), and its listening options, each named as `ListeningOptions` saves it (FU140,
+/// `SyncFolderOptions`). A change of theirs never brings a removed folder back, as one of its name or parent does
+/// (`SyncFolderPlan`).
+enum SyncFolderField: String, Codable, Sendable {
+    case presence, name, parent, speechPlayback, audioPlayback, continuation, skipsFinished, nextBookWindow
+}
 
 /// The fields of a feed (a subscription) that sync (FR56): only what a person
 /// decides, never what a refresh reads from the feed, so a refresh writes no

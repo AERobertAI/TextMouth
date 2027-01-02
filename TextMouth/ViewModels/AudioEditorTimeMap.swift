@@ -166,6 +166,12 @@ extension AudioEditorTimeMap {
             self.before = before
             self.after = after
         }
+
+        /// Whether `other` moves each time as this one does: the same edit of
+        /// audio just as long, as when it was undone and made again.
+        func movesAlike(_ other: Crossing) -> Bool {
+            edit == other.edit && before == other.before && after == other.after
+        }
     }
 
     /// The way from one state of the edited audio to another, edit by edit
@@ -210,12 +216,14 @@ extension AudioEditorTimeMap {
 
         /// Extends the route by an edit its end has just undone: its newest
         /// edit, which takes back the crossing that made it, or, when the
-        /// end has made none, one more of the start's edits undone. Returns
+        /// end has made none, one more of the start's edits undone. Its
+        /// newest edit can be the same one made again: a save that leaves the
+        /// very file it replaced notes no step (B503). Returns
         /// false, changing nothing, when the edit is neither, so the route
         /// no longer describes the audio and its owner must drop it.
         mutating func undo(_ crossing: Crossing) -> Bool {
             if let last = made.last {
-                guard last.entryID == crossing.entryID else { return false }
+                guard last.entryID == crossing.entryID || last.movesAlike(crossing) else { return false }
                 made.removeLast()
             } else {
                 undone.append(crossing)

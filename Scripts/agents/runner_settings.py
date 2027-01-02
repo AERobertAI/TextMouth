@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 # The settings written, as (domain, key, type flag for `defaults write`, value, what it is).
 SETTINGS = (
     ("NSGlobalDomain", "AppleKeyboardUIMode", "-int", "2", "Keyboard navigation on (all controls)"),
+    # An interface test starts TextMouth again after a crash (ScreenWalk), and that dialog would stand over it.
+    ("com.apple.CrashReporter", "DialogType", "-string", "none", "no dialog about a program that crashed"),
 )
 # How long one `defaults` call may take, in seconds.
 CALL_SECONDS = 30

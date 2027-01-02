@@ -602,7 +602,7 @@ extension AudioEditHistoryStore {
             from = .init(book: old)
             to = .init(book: bookHash)
         }
-        return from == to ? nil : .init(from: from, to: to, route: move.route, sections: move.sections)
+        return from == to ? nil : .init(from: from, to: to, route: move.route, sections: move.sections, source: move.source)
     }
 
     /// Keep the exact route before clearing the stopped-save note. The lock
@@ -626,6 +626,14 @@ extension AudioEditHistoryStore {
         case .inCloud: throw AudioEditError.historyInCloud
         case .unreadable(let why): throw AudioEditError.historyUnusable(why)
         }
+    }
+
+    /// The move of the places of `book`, whose files are in `package`, along `route`, by a save over the file in place. That
+    /// is the one the row names, or the one that the saves since have led to, as after a save on another device that this
+    /// device's row doesn't know of yet (B503).
+    static func move(of book: Book, along route: AudioEditorTimeMap.Route, in package: URL) -> AudioEditPlaces.Move {
+        let newest = ((try? routes(in: package)) ?? []).reduce(book.md5Hash) { $1.from.book == $0 ? $1.to.book : $0 }
+        return AudioEditPlaces.Move(of: book, along: route, over: newest)
     }
 
     /// Name times carried into a new import, including a narration made
