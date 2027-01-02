@@ -158,7 +158,7 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
     // MARK: - The next start
 
     /// A changed book that was open when TextMouth ended without a word comes back at the next start as it was, changed
-    /// and with its bookmark. After two such starts in a row it is left alone on the disk, until an end that was clean.
+    /// and with its bookmark. After two such starts in a row the Mac leaves it alone on the disk, until an end that was clean.
     /// An unchanged book, and a folder whose record can't be read, never come back, and the second one stays.
     @MainActor
     func testAChangedBookComesBackAfterAnEndWithoutAWord() throws {
@@ -192,7 +192,8 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
             XCTAssertEqual(next.library(ofBook: changed.id)?.bookByID(changed.id)?.bookmarks.map(\.label), ["the mail"])
         }
         TemporaryBook.waitForRemovals()
-        XCTAssertEqual(found(in: folder).count, 0, "it was opened again twice, and TextMouth ended twice")
+        // Only the Mac counts its starts: the iPhone opens none by itself, and asks about the book every time.
+        XCTAssertEqual(found(in: folder).count, ThisDevice.isPhone ? 1 : 0, "it was opened again twice, and TextMouth ended twice")
         XCTAssertEqual(found(in: untouched).count, 0, "nobody changed it")
         XCTAssertTrue(isThere(changed.mark), "a book left alone is still the listener's")
 
