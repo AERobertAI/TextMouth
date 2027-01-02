@@ -76,11 +76,11 @@ final class ImportTalkTests: XCTestCase {
         ]
         for (question, reply) in exchanges {
             progress += "again"
-            async let answer = ask(question)
+            let answer = Task { await ask(question) }
             let asked = try await hear(ImportNews.self, on: command)
             XCTAssertEqual(asked, .question(question))
             for reply in [reply, .decline] { try command.send(AppChannel.encode(reply)) }
-            let given = await answer
+            let given = await answer.value
             XCTAssertEqual(given, reply)
             // What the command sent before this has been dealt with.
             try command.send(AppChannel.encode(ImportReply.howFar))
@@ -102,10 +102,10 @@ final class ImportTalkTests: XCTestCase {
         ]
         for end in ends {
             let command = try await begin()
-            async let answer = ask(.password("Locked."))
+            let answer = Task { await ask(.password("Locked.")) }
             _ = try await hear(ImportNews.self, on: command)
             try end(command)
-            let given = await answer
+            let given = await answer.value
             XCTAssertNil(given)
             XCTAssertEqual(talks.last?.cancellation.isCancelled, true)
         }

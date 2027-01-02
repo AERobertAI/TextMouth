@@ -211,7 +211,7 @@ final class AppChannelListener {
     typealias Answer = @MainActor (AppRequest, AppConnection) -> AppAnswer?
 
     /// How many commands are served at once. Another is told to ask again.
-    static let mostAtOnce = 16
+    nonisolated static let mostAtOnce = 16
 
     /// The app's own, from its first Library window until it quits.
     private static var shared: AppChannelListener?
