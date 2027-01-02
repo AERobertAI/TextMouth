@@ -137,7 +137,7 @@ struct LibrarySearchCloud: Sendable {
             switch error {
             case SyncProblem.offline: return .offline
             case let url as URLError where url.code == .notConnectedToInternet: return .offline
-            case SyncProblem.outOfSpace: return .full
+            case SyncProblem.outOfSpace, SyncProblem.deviceFull: return .full
             case SyncProblem.notDownloaded: return .stalled
             case SyncProblem.folderBusy: return .busy
             case SyncProblem.folderMissing: return .missingFolder

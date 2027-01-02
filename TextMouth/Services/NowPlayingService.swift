@@ -317,8 +317,9 @@ final class NowPlayingService {
         /// Invalidates any backend graph prepared for the former output route.
         let onAudioRouteInvalidated: () -> Void
         let onAudioRouteChangePause: () -> Void
-        /// The output has gone: withdraws each Play that waits where
-        /// `isCurrentlyPlaying` doesn't count it (B508).
+        /// The output has gone, or a microphone is about to record: withdraws
+        /// each Play that waits where `isCurrentlyPlaying` doesn't count it
+        /// (B508, B513).
         let onOutputLost: () -> Void
         let onTogglePlayPause: () -> Void
         let onSkipForward: () -> Void
@@ -753,15 +754,21 @@ final class NowPlayingService {
     /// is paused already is left alone, as pausing it again would play the
     /// pause sound for nothing. Nothing resumes them afterwards: that is the
     /// listener's to do.
+    ///
+    /// Every Play that waits is withdrawn too, also when no book plays: the
+    /// next book of a finished one, still loading, began into the take
+    /// (B513). None counts as a book paused, as nothing was heard of it yet.
     @discardableResult
     func pauseEveryPlayingReader() -> Int {
         // Taken before any handler runs, so a handler that closes a reader
         // cannot change the owners while they are gone through.
-        let playing = handlersByOwner.filter { $0.value.isCurrentlyPlaying() }
-        guard !playing.isEmpty else { return 0 }
+        let readers = handlersByOwner
+        let playing = readers.filter { $0.value.isCurrentlyPlaying() }
         // A Play accepted before this and still queued must not restart a
         // book after it.
         noteExternalRoutingChange()
+        readers.values.forEach { $0.onOutputLost() }
+        guard !playing.isEmpty else { return 0 }
         for (ownerID, handlers) in playing {
             handlers.onPause()
             if !handlers.isCurrentlyPlaying() {

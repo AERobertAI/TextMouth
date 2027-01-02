@@ -372,6 +372,31 @@ final class MediaOverlayImportTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: folder).count, failures.count, "part of an audiobook stayed behind")
     }
 
+    /// A reload keeps the audiobook when the new copy's narration can't be
+    /// used whole, and says why: its sound file holds no sound, or could be
+    /// decoded only in part. The text made in its place was thrown away, and
+    /// the address blamed for giving another kind of file.
+    func testAReloadTellsWhyANarrationCannotReplaceTheAudiobook() throws {
+        let address = try XCTUnwrap(URL(string: "https://example.org/narrated.epub"))
+        let web = WebImportOrigin(source: WebSource(address: address), isReload: true)
+        let tool = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3))
+        for (voice, sound, reason) in [
+            (NarratedEPUBFixture.voice, Data("not a sound".utf8), "voice.wav"),
+            ("audio/voice.wma", try Data(contentsOf: formatSampleURL("wma/tones-wma1.wma")), "Part of “voice.wma” could not be decoded"),
+        ] {
+            var fixture = narratedBook(Document("one", "<p id=\"a\">To the end.</p>", pars: [Par("one.xhtml#a", 0, 1, audio: voice)]))
+            fixture.audio = [voice: sound]
+            let epub = try fixture.write(in: self)
+
+            XCTAssertThrowsError(try FFmpegAudioConverter.$tool.withValue(tool) {
+                try FileImportService.importFileWithReport(from: epub, checksum: nil, toFolder: folderPath, web: web)
+            }, voice) { error in
+                XCTAssertTrue(error.localizedDescription.contains(reason), error.localizedDescription)
+            }
+        }
+        XCTAssertEqual(namesOfFiles(in: folder), [], "a refused copy stayed behind")
+    }
+
     /// A narration that fails once a damaged sound file of it is converted
     /// leaves the book its text, whose package holds the EPUB whole, that
     /// file included. So the EPUB may go as after any narration that fails,

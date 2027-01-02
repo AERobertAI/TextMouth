@@ -1476,6 +1476,49 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(files.loadDevice()?.deviceID, device)
     }
 
+    /// A write refused during a sync is told as what it is: a full disk here, another trouble with the files here, or the
+    /// folder, when that went away meanwhile. It was always the folder's, which the listener then looked for (B504). The
+    /// next Sync Now sends what waited.
+    func testAWriteRefusedDuringASyncNamesItsOwnCause() async throws {
+        let book = SyncTestFixtures.book()
+        let (world, drive) = try await makeDriveWorld(books: [book])
+        // Each sync writes here what it sent.
+        let own = try ownFiles(of: world).root.path
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: own) }
+        let mac = SyncWording.thisDevice(isPhone: false)
+        /// Refuses the next writes as each cause does; the system's own errors, as the Mac's access throws them on.
+        let causes: [(problem: SyncProblem, says: String, refuse: () throws -> Void)] = [
+            (.deviceFull, ImportFailure.outOfSpaceDescription, {
+                drive.failCopies(after: 0, with: CocoaError(.fileWriteOutOfSpace))
+            }),
+            (.cannotOpen, SyncWording.cannotOpen(device: mac), {
+                try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: own)
+            }),
+            (.folderMissing, SyncWording.statusFolderMissing(device: mac), {
+                drive.failCopies(after: 0, with: CocoaError(.fileNoSuchFile))
+                drive.atNextRead(of: SyncNames.storeFile) { drive.setFolderLost(true) }
+            }),
+        ]
+        for (index, cause) in causes.enumerated() {
+            world.host.library.edit(book.id) { $0.readingPosition = ReadingPosition(characterOffset: 100 + index) }
+            world.center.libraryDidChange()
+            try cause.refuse()
+            world.center.syncNow()
+            await world.center.waitUntilIdle()
+            XCTAssertEqual(world.center.status.problem, cause.problem)
+            XCTAssertEqual(world.spoken.lines.last, cause.says)
+
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: own)
+            drive.failCopies(after: nil)
+            drive.setFolderLost(false)
+            world.center.syncNow()
+            await world.center.waitUntilIdle()
+            XCTAssertNil(world.center.status.problem, "after \(cause.problem)")
+            XCTAssertEqual(world.center.status.pendingChanges, 0, "after \(cause.problem)")
+            await world.center.waitUntilBackupEnds()
+        }
+    }
+
     /// A Keep on All Devices that couldn't be saved is taken back in the rows, the listener hears that it wasn't saved, and
     /// choosing it again works (B416).
     func testAKeepThatCouldNotBeSavedIsTakenBackAndSaid() async throws {

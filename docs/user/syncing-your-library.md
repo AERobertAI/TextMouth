@@ -183,6 +183,7 @@ The status line says the first of these that is true, in this order:
    Your library on this Mac is as it was."
 5. "iCloud Drive is full, so 3 changes and 138 books aren't uploaded.
    Your library on this Mac is as it was."
+   When this Mac itself is full, it is "There isn't enough free space on the disk."
 6. "A later TextMouth made this sync folder.
    Update TextMouth to use it."
 7. A mass removal held back (see below).

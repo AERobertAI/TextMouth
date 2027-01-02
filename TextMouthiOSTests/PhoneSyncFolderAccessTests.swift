@@ -265,7 +265,7 @@ final class PhoneSyncFolderAccessTests: XCTestCase {
         func problem(_ error: Error) -> SyncProblem? {
             PhoneSyncFolderAccess.problem(for: error, missing: .notDownloaded(device: "d")) as? SyncProblem
         }
-        XCTAssertEqual(problem(CocoaError(.fileWriteOutOfSpace)), .outOfSpace)
+        XCTAssertEqual(problem(CocoaError(.fileWriteOutOfSpace)), .deviceFull)
         XCTAssertEqual(problem(CocoaError(.fileReadNoSuchFile)), .notDownloaded(device: "d"))
         XCTAssertEqual(problem(CocoaError(.fileReadNoPermission)), .folderMissing)
         XCTAssertEqual(problem(CocoaError(.fileWriteNoPermission)), .folderMissing)

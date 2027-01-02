@@ -434,7 +434,8 @@ final class DAISYMalformedXMLTests: XCTestCase {
 
     /// A DAISY 2.02 book whose text file is simply absent still falls back to
     /// its NCC headings at extraction and import, and a book missing one SMIL
-    /// file still reads the intact one (B71).
+    /// file still reads the intact one (B71). The import names the missing
+    /// file and keeps the original; a whole book says nothing (B514).
     func testDAISY202BookWithMissingTextOrSMILFileStillFallsBackAndImports() throws {
         var withoutText = Self.daisy202Package()
         withoutText["text.html"] = nil
@@ -460,6 +461,10 @@ final class DAISYMalformedXMLTests: XCTestCase {
         let imported = try FileImportService.importFileWithReport(from: missingTextZip, toFolder: folderPath)
         let loaded = try BookContentAnalysisService.load(book: imported.book).content
         XCTAssertEqual(loaded.chapters.flatMap(\.headings).map(\.text), ["Leadline Readings", "Breakwater Survey"])
+        XCTAssertTrue(imported.keepsOriginal)
+        XCTAssertEqual(
+            imported.report.message, PackageDamage.message(file: "text.html", reason: PackageDamage.missingFile, container: .daisyBook)
+        )
 
         var withoutFirstSMIL = Self.daisy202Package()
         withoutFirstSMIL["part1.smil"] = nil
@@ -469,6 +474,58 @@ final class DAISYMalformedXMLTests: XCTestCase {
         let partialSpoken = try Self.spokenText(of: partialMarkdown)
         XCTAssertTrue(partialSpoken.contains("The second sounding struck gravel near the breakwater."), partialMarkdown)
         XCTAssertFalse(partialSpoken.contains("The first sounding came up at nine fathoms."), partialMarkdown)
+        let partial = try FileImportService.importFileWithReport(from: missingSMILZip, toFolder: folderPath)
+        XCTAssertTrue(partial.keepsOriginal)
+        XCTAssertEqual(
+            partial.report.message, PackageDamage.message(file: "part1.smil", reason: PackageDamage.missingFile, container: .daisyBook)
+        )
+    }
+
+    /// Each file that a DAISY 2.02 book lacks is told once, however many
+    /// headings, pages and references lead to it: the SMIL files first. An
+    /// empty text file is told as one, and a whole book tells nothing (B514).
+    func testEachFileADAISY202BookLacksIsToldOnce() throws {
+        // A third heading and a page, both of the first SMIL file.
+        let ncc = Self.ncc.replacingOccurrences(
+            of: "</body>",
+            with: "<h1 id=\"h3\"><a href=\"part1.smil#p1\">Once More</a></h1>\n"
+                + "<span class=\"page-normal\" id=\"pg1\"><a href=\"part1.smil#p1\">1</a></span>\n</body>"
+        )
+        XCTAssertNotEqual(ncc, Self.ncc, "the fixture's end is not where this test looks")
+        let whole = Self.daisy202Package().merging(["ncc.html": ncc]) { $1 }
+        let missing = PackageDamage.missingFile
+        /// Checks what the book says with `changed` in place of its files, a nil one left out.
+        func check(_ changed: [String: String?], tells expected: [String], line: UInt = #line) throws {
+            var files = whole
+            for (name, text) in changed { files[name] = text }
+            let zip = try makeTemporaryDAISYZip(entries: files)
+            defer { try? FileManager.default.removeItem(at: zip) }
+            var told: [String] = []
+            _ = try DAISYParser.extractMarkdown(from: zip) { problem in
+                guard case let .malformedXML(file, reason) = problem else { return XCTFail("\(problem)", line: line) }
+                told.append("\(file): \(reason)")
+            }
+            XCTAssertEqual(told, expected, line: line)
+        }
+        try check([:], tells: [])
+        try check(["part1.smil": nil], tells: ["part1.smil: \(missing)"])
+        try check(["text.html": nil], tells: ["text.html: \(missing)"])
+        try check(["text.html": ""], tells: ["text.html: the file is empty"])
+        try check(["part2.smil": nil, "text.html": nil], tells: ["part2.smil: \(missing)", "text.html: \(missing)"])
+    }
+
+    /// A DAISY 3 book that lacks one of its DTBook files is refused, and the
+    /// refusal names the file (B514).
+    func testADAISY3BookLackingADTBookIsRefusedByItsName() throws {
+        let item = #"<item id="lost" href="lost.xml" media-type="application/x-dtbook+xml"/></manifest>"#
+        let opf = Self.opf.replacingOccurrences(of: "</manifest>", with: item)
+            .replacingOccurrences(of: "</spine>", with: #"<itemref idref="lost"/></spine>"#)
+        XCTAssertTrue(opf.contains(item) && opf.contains(#"idref="lost""#), opf)
+        let zip = try makeTemporaryDAISYZip(entries: ["package.opf": opf, "book.xml": Self.dtbook])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        XCTAssertThrowsError(try DAISYParser.extractMarkdown(from: zip)) {
+            XCTAssertEqual($0.localizedDescription, "Missing DAISY content: File not found in archive: lost.xml")
+        }
     }
 
     /// In a book kept as loose files, a link that leads to a folder names a
@@ -498,15 +555,26 @@ final class DAISYMalformedXMLTests: XCTestCase {
         XCTAssertNil(try provider.readFileIfPresent(at: ""), "the book's own folder")
         XCTAssertNil(try provider.readFileIfPresent(at: "notes"), "a folder inside the book")
 
-        let spoken = try Self.spokenText(of: DAISYParser.extractMarkdown(from: folder))
+        let extracted = try DAISYParser.extract(from: folder, includesPages: true)
+        let spoken = try Self.spokenText(of: extracted.markdown)
         XCTAssertTrue(spoken.contains("The first sounding came up at nine fathoms."), spoken)
         XCTAssertTrue(spoken.contains("The second sounding struck gravel near the breakwater."), spoken)
+        XCTAssertTrue(extracted.report.isComplete, "no link names a file that is missing (B514): \(extracted.report.message)")
 
         // The heading with no link has no audio, so it makes no section.
         let audioDirectory = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: audioDirectory) }
         let manifest = try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audioDirectory)
         XCTAssertEqual(manifest.segments?.map(\.title), ["Leadline Readings", "Breakwater Survey"])
+        // No link names a file that is missing. One that does is told, and only its section is left out (B514).
+        for lost in [nil, "part1.smil"] {
+            if let lost { try FileManager.default.removeItem(at: folder.appendingPathComponent(lost)) }
+            let audio = try Self.makeTemporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: audio) }
+            let conversion = try DAISYAudioConverter.convert(from: provider, version: .daisy202, toDirectory: audio)
+            XCTAssertEqual(conversion.missingFiles, lost.map { [$0] } ?? [])
+            XCTAssertEqual(conversion.manifest.segments?.count, lost == nil ? 2 : 1)
+        }
     }
 
     /// A DAISY 2.02 book whose text or SMIL file declares 2^63 bytes (either

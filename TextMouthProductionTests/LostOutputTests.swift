@@ -6,9 +6,9 @@ import XCTest
 
 /// Headphones or a Bluetooth speaker that leave keep every book quiet that
 /// waits to play, on the iPhone and on the Mac (B508): only a Play pressed
-/// since is heard. A cancelled sleep timer takes back its own Play alone
-/// (B414). The readers are real; the voice, the outputs and the other book are
-/// stand-ins, so nothing sounds.
+/// since is heard. So does a recording that starts (B513). A cancelled sleep
+/// timer takes back its own Play alone (B414). The readers are real; the
+/// voice, the outputs and the other book are stand-ins, so nothing sounds.
 @MainActor
 final class LostOutputTests: XCTestCase {
     /// What the book is heard through, and the other book that is open.
@@ -67,32 +67,44 @@ final class LostOutputTests: XCTestCase {
 
     // MARK: - Plays That Wait Outside the Reader
 
-    /// The book a finished one goes on to still loads as the headphones leave.
-    /// It opens, and waits for Play.
+    /// What takes back each Play that waits outside the reader: the
+    /// headphones leave, or a recording starts, which no book may begin into.
+    private enum Quieting: CaseIterable { case headphonesLeave, recordingStarts }
+
+    /// The book a finished one goes on to still loads as the headphones leave,
+    /// or as a recording starts. It opens, and waits for Play.
     func testANextBookThatLoadsWaitsForPlay() throws {
         let requests = ReaderAutoplayRequests()
         let reader = try makeReader(requests: requests)
-        let next = UUID()
-        requests.request(for: next, from: reader.book.id)
-        outputs.headphonesLeave()
-        XCTAssertFalse(requests.hasRequest(for: next))
+        for cause in Quieting.allCases {
+            let next = UUID()
+            requests.request(for: next, from: reader.book.id)
+            outputs.quiet(by: cause)
+            XCTAssertFalse(requests.hasRequest(for: next), "\(cause)")
+            outputs.headphonesReturn()
+        }
     }
 
-    /// "Starting" was said, and the headphones left before the next book was
-    /// asked for. Nothing opens, and the finished book's Play goes on again.
+    /// "Starting" was said, and the headphones left, or a recording started,
+    /// before the next book was asked for. Nothing opens, and the finished
+    /// book's Play goes on again.
     func testANextBookNotYetAskedForIsNotStarted() throws {
         let reader = try makeReader()
-        var asked = 0
-        reader.handOverToNextBook(to: UUID(), titled: "Lock Keepers") { asked += 1 }
-        XCTAssertEqual(reader.nextBookHandOver?.isPendingAsk, true)
-        outputs.headphonesLeave()
-        XCTAssertEqual(reader.nextBookHandOver?.isUnderWay, false)
-        letTheMainQueueRun(for: reader.nextBookDelay + 0.1)
-        XCTAssertEqual(asked, 0)
+        for cause in Quieting.allCases {
+            var asked = 0
+            reader.handOverToNextBook(to: UUID(), titled: "Lock Keepers") { asked += 1 }
+            XCTAssertEqual(reader.nextBookHandOver?.isPendingAsk, true, "\(cause)")
+            outputs.quiet(by: cause)
+            XCTAssertEqual(reader.nextBookHandOver?.isUnderWay, false, "\(cause)")
+            letTheMainQueueRun(for: reader.nextBookDelay + 0.1)
+            XCTAssertEqual(asked, 0, "\(cause)")
+            outputs.headphonesReturn()
+        }
     }
 
-    /// The listener moved on to a book as the headphones left: it opens all
-    /// the same, and doesn't play. With them on, it plays.
+    /// The listener moved on to a book as the headphones left, or as a
+    /// recording started: it opens all the same, and doesn't play. Otherwise
+    /// it plays.
     func testABookMovedToOpensInSilence() throws {
         let center = NotificationCenter()
         let requests = ReaderAutoplayRequests()
@@ -104,16 +116,17 @@ final class LostOutputTests: XCTestCase {
             }
         }
         defer { watches.forEach(center.removeObserver) }
-        for (leave, expected) in [(false, Notification.Name.continueToNextBook), (true, .openBookWindow)] {
+        for cause in [nil] + Quieting.allCases.map(Optional.some) {
             asks = []
             let next = UUID()
             reader.announceMove(
                 to: next, titled: "Lock Keepers", start: BookMoveStart(wasPlaying: true), through: .folder
             )
-            if leave { outputs.headphonesLeave() }
+            if let cause { outputs.quiet(by: cause) }
             letTheMainQueueRun(for: reader.nextBookDelay + 0.1)
-            XCTAssertEqual(asks, [expected])
-            XCTAssertEqual(requests.hasRequest(for: next), !leave)
+            XCTAssertEqual(asks, [cause == nil ? .continueToNextBook : .openBookWindow], "\(String(describing: cause))")
+            XCTAssertEqual(requests.hasRequest(for: next), cause == nil, "\(String(describing: cause))")
+            outputs.headphonesReturn()
         }
     }
 
@@ -121,12 +134,14 @@ final class LostOutputTests: XCTestCase {
     /// but no longer starts it. One that was only to open still does.
     func testAnEpisodeStillDownloadingIsNotStarted() throws {
         let reader = try makeReader()
-        for plays in [true, false] {
-            reader.nextEpisodeWait = AnyCancellable {}
-            reader.episodeWaitPlays = plays
-            outputs.headphonesLeave()
-            XCTAssertEqual(reader.nextEpisodeWait == nil, plays)
-            outputs.headphonesReturn()
+        for cause in Quieting.allCases {
+            for plays in [true, false] {
+                reader.nextEpisodeWait = AnyCancellable {}
+                reader.episodeWaitPlays = plays
+                outputs.quiet(by: cause)
+                XCTAssertEqual(reader.nextEpisodeWait == nil, plays, "\(cause)")
+                outputs.headphonesReturn()
+            }
         }
     }
 
@@ -299,6 +314,15 @@ final class LostOutputTests: XCTestCase {
 
         /// The headphones are put on again.
         func headphonesReturn() { connect(true) }
+
+        /// What takes back every Play that waits happens, `cause`. No book
+        /// plays, so a recording has none to say that it paused.
+        func quiet(by cause: Quieting) {
+            switch cause {
+            case .headphonesLeave: headphonesLeave()
+            case .recordingStarts: XCTAssertEqual(media.pauseEveryPlayingReader(), 0)
+            }
+        }
 
         /// The other book's window or screen comes to the front, paused.
         func openAnotherBook() { media.focus(ownerID: anotherBook) }

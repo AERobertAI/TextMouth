@@ -387,6 +387,10 @@ extension ReaderViewModel {
     /// - a Play that waits outside this reader, by the count (`outputsLost`).
     ///
     /// A sleep timer stands still until a book plays, as over a pause.
+    ///
+    /// A microphone about to record asks for the same, since a book that began
+    /// then would be in the take (`NowPlayingService.pauseEveryPlayingReader()`,
+    /// B513).
     func withdrawPlaysForLostOutput() {
         outputsLost += 1
         autoplayRequests.discard { _ in true }

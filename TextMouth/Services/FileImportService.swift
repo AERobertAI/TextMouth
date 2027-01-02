@@ -2833,7 +2833,9 @@ enum FileImportService {
         if staged.format.stopsAtCancelWhileReadingText { try ImportCancellation.throwIfCancelled() }
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
-        let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
+        let transcriptNotice = pairing.flatMap {
+            TranscriptPairing.attach($0, to: staged, index: content.index, toleratingAlternates: refusingIncomplete)
+        }
         if transcriptNotice != nil { staged.webSource?.companionDigests = nil }
         // A partial Add has a warning. A web reload must keep
         // the existing book instead of silently dropping words or tracks.
@@ -4128,6 +4130,15 @@ enum FileImportService {
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()
+            // The recording goes without the sections of a SMIL file that the
+            // book lacks. Add says so, and a reload keeps the earlier copy (B514).
+            var recording = ExtractionReport()
+            for file in conversion.missingFiles {
+                let problem = DAISYParserError.malformedXML(file: file, reason: PackageDamage.missingFile)
+                DAISYParser.logIncompleteContent(problem)
+                recording.noteDocumentProblem(problem)
+            }
+            if web?.isReload == true { try recording.requireCompleteForReload() }
             try run.checkSources()
             let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
             let manifestURL = audioDirectory.appendingPathComponent(AudioManifest.fileName)
@@ -4174,6 +4185,7 @@ enum FileImportService {
                 imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
                 imported.archiveLeftovers = leftovers
             }
+            if !recording.isComplete { imported.report = recording }
             imported.chapterNaming = chapterNaming
             imported.isFromWeb = web != nil
             return imported

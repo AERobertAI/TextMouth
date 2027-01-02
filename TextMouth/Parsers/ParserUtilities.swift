@@ -32,6 +32,12 @@ extension StringProtocol {
     /// Only ASCII letters and digits, including in an extension or private subtag.
     package var isASCIIAlphanumerics: Bool { utf8.allSatisfy(Ascii.isLetterOrDigit) }
 
+    /// How many letters and digits of any script the text holds, by which
+    /// two readings of one book are weighed against each other.
+    package var letterAndDigitCount: Int {
+        unicodeScalars.reduce(0) { $0 + ($1.properties.isAlphabetic || $1.properties.numericType != nil ? 1 : 0) }
+    }
+
     /// Trim both ends and make each run of whitespace one ordinary space.
     @inlinable
     package var whitespaceCollapsed: String {
