@@ -374,7 +374,22 @@ class AppIntentsProbeTests(unittest.TestCase):
         self.assertIn("CODE_SIGN_STYLE=Manual", command)
         self.assertNotIn("CODE_SIGNING_ALLOWED=NO", command)
         self.assertIn("-only-testing:TextMouthiOSUITests/AppActionsUITests/testWhereAmIAnswersForTheOpenBook", command)
-        self.assertIn("signing to run locally is enough", output)
+        self.assertIn("signing to run locally is enough.", output)
+        self.assertEqual(command[command.index("-test-iterations") + 1], "10")
+        self.assertIn("-retry-tests-on-failure", command)
+
+    def test_a_pass_at_a_later_try_says_that_the_system_needed_time(self):
+        tries = ("Test Case '-[T testWhereAmI]' failed (42.4 seconds).\n" * 3 + "Test Case '-[T testWhereAmI]' passed (40.0 seconds).\n"
+                 + 'error: "com.textmouth.TextMouth.iOS is not present"\n** TEST SUCCEEDED **\n')
+        status, output, _ = self.run_probe(0, tries)
+        self.assertEqual((status, runner_program.parse_checks(output)), (0, (1, 0)))
+        self.assertIn("ran the action at try 4", output)
+
+    def test_an_app_the_system_never_comes_to_know_is_told_from_the_refusal(self):
+        tries = "Test Case '-[T testWhereAmI]' failed (42.4 seconds).\n" * 10 + 'error: "com.textmouth.TextMouth.iOS is not present"\n'
+        status, output, _ = self.run_probe(65, tries)
+        self.assertEqual((status, runner_program.parse_checks(output)), (1, (1, 1)))
+        self.assertIn("gets past the refusal, but in 10 tries", output)
 
     def test_the_systems_refusal_is_told_from_another_failure(self):
         refused = 'error: caught error: "Unable to run internal tests on a Customer build"\n** TEST FAILED **\n'
