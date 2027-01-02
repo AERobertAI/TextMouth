@@ -243,6 +243,21 @@ extension LibraryViewModel {
             waiting()
             return false
         }
+        do {
+            try listOnceSaved(book)
+        } catch {
+            completion(.failure(error))
+            return false
+        }
+        completion(.success(book))
+        followFolder(of: book)
+        return true
+    }
+
+    /// Lists `book`, whose package is in the library, once its row is in the index on the disk. It asks nothing, whatever
+    /// copies of the book the library has.
+    /// - Throws: Why the row could not be saved. The library is then as it was, and the package goes.
+    func listOnceSaved(_ book: Book) throws {
         // The launch's repair may have listed the package first, as in
         // `listImportedBook(_:)`: then it is the library's, saved or not.
         let wasListed = bookByID(book.id) != nil
@@ -252,17 +267,14 @@ extension LibraryViewModel {
             try commitOnceSaved(changed)
         } catch {
             if !wasListed { removePackage(ofUnsaved: book) }
-            completion(.failure(error))
-            return false
+            throw error
         }
-        completion(.success(book))
-        followFolder(of: book)
-        return true
     }
 
-    /// Removes the package of `book`, a typed book or a recording the index
-    /// did not take. Not to the Trash: the text or take is still there, and
-    /// each try on a full disk would leave one more copy. A package that
+    /// Removes the package of `book`, a typed book, a recording or a saved
+    /// temporary book the index did not take. Not to the Trash: the text,
+    /// the take or the temporary book is still there, and each try on a
+    /// full disk would leave one more copy. A package that
     /// can't be removed is logged; the next launch lists it, as it does an
     /// interrupted import's.
     private func removePackage(ofUnsaved book: Book) {
@@ -275,6 +287,21 @@ extension LibraryViewModel {
                     + ErrorLogDescription.logDescription(of: error)
             )
         }
+    }
+
+    /// Takes away the package that a save of the temporary book `book` left
+    /// in the library when TextMouth stopped before its row was written
+    /// (FR131). The launch's repair lists such a package, except one of a
+    /// file that the library has already, which would stay unseen and refuse
+    /// the next save its name. The temporary book holds all that is in it.
+    func removeUnfinishedSave(of book: Book) {
+        // Nothing goes while it isn't known what the library lists.
+        guard dataDirectoryUnavailability == nil, !LibraryPersistenceService.areIndexWritesSuspended else { return }
+        let folder = TextMouthPaths.libraryDir
+        let package = folder.appendingPathComponent(TextMouthPaths.ownTMBName(of: book, in: folder), isDirectory: true)
+        guard let left = try? FileImportService.orphanedBook(in: package, libraryDirectory: folder, access: .live)?.book,
+              left.id == book.id else { return }
+        removePackage(ofUnsaved: left)
     }
 
     /// Makes `changed` the library once its index is on disk

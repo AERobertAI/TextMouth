@@ -103,6 +103,16 @@ final class PhoneSession: ObservableObject {
     /// about first. Each stays on the disk until its answer (`answerTemporaryBookQuestion(about:_:)`).
     @Published private(set) var temporaryBookQuestions: [Book] = []
 
+    /// A temporary book that is to be saved although the library has `existing`, a copy of the same file (FR131). Its save
+    /// waits for the answer.
+    struct KeepBothQuestion {
+        let book: Book
+        let existing: Book
+        fileprivate let answer: CheckedContinuation<Bool, Never>
+    }
+    /// Those questions, the one to ask first (`answerKeepBothQuestion(keepsBoth:)`).
+    @Published private(set) var keepBothQuestions: [KeepBothQuestion] = []
+
     /// The library the books come from.
     let library: LibraryViewModel
     /// The open temporary books, each in a library of its own that the listener's never holds (FR131).
@@ -259,9 +269,19 @@ final class PhoneSession: ObservableObject {
             self.temporaryBookQuestions += ids.compactMap { self.row($0) }
         }
         // A temporary book saved to the library goes on as the library's book (FR131). Told on the main actor.
-        savedBooksSubscription = temporary.saves.sink { [weak self] book in
-            self?.turnToSavedBook(book.saved, from: book.temporary)
-        }
+        savedBooksSubscription = temporary.saves.sink { [weak self] id in self?.turnToSavedBook(id) }
+        // What a save asks and tells comes up over whichever screen shows.
+        temporary.dialogs = TemporaryBookSaveDialogs(
+            keepsBoth: { [weak self] book, existing in
+                await withCheckedContinuation { answer in
+                    guard let self else { return answer.resume(returning: false) }
+                    self.keepBothQuestions.append(KeepBothQuestion(book: book, existing: existing, answer: answer))
+                }
+            },
+            tellsFailure: { [weak library] book, reason in
+                library?.presentAlert(reason, title: TemporaryBookWording.notSaved(title: book.title))
+            }
+        )
     }
 
     // MARK: - The App-Wide Requests
@@ -538,25 +558,36 @@ final class PhoneSession: ObservableObject {
         case .cancel:
             if open(book) != nil { showReaderRequests.send(id) }
         case .save:
-            guard temporaryBooks.offersSave else { return temporaryBookQuestions.insert(book, at: index) }
-            Task { @MainActor [weak self, temporaryBooks] in
-                // Its reader has closed, so nothing is left to go on playing.
-                if await !temporaryBooks.save(id, goesOn: false) { self?.temporaryBookQuestions.insert(book, at: 0) }
-            }
+            saveClosedBook(book)
         }
     }
 
-    /// A temporary book that is open here was saved to the library as the book `savedID` (FR131). Its reader gives way to
-    /// one of the library's book, on screen or behind as it was, and a book that plays goes on playing. The new reader
-    /// is made first, as when a book goes on to the next one, so that TextMouth stays the Now Playing app.
-    private func turnToSavedBook(_ savedID: UUID, from temporary: UUID) {
-        guard let book = library.bookByID(savedID) else { return }
+    /// Saves the temporary book `book`, whose reader has closed, to the library. A save that fails says why, and then the
+    /// question about the book comes, first of those that wait.
+    private func saveClosedBook(_ book: Book) {
+        Task { [weak self, temporaryBooks] in
+            // Nothing is left to go on playing.
+            if await !temporaryBooks.save(book.id, goesOn: false) { self?.temporaryBookQuestions.insert(book, at: 0) }
+        }
+    }
+
+    /// Takes the answer to the first of `keepBothQuestions`: whether the book is saved beside the library's copy.
+    func answerKeepBothQuestion(keepsBoth: Bool) {
+        guard !keepBothQuestions.isEmpty else { return }
+        keepBothQuestions.removeFirst().answer.resume(returning: keepsBoth)
+    }
+
+    /// The temporary book `id`, which is open here, was saved to the library (FR131). Its reader gives way to one of the
+    /// library's book, on screen or behind as it was, and a book that plays goes on playing. The new reader is made first,
+    /// as when a book goes on to the next one, so that TextMouth stays the Now Playing app.
+    private func turnToSavedBook(_ id: UUID) {
+        guard let book = library.bookByID(id) else { return }
         guard let old = [listening, current].compactMap({ $0 })
-            .first(where: { $0.bookID == temporary && $0.reader.libraryViewModel !== library }) else { return }
+            .first(where: { $0.bookID == id && $0.reader.libraryViewModel !== library }) else { return }
         // What plays goes on playing: the new reader starts once it has loaded, as a book starts that another one went
         // on to. The temporary book asks as a book of no library, since a book that asks for itself is taken for its
         // sleep timer's.
-        if old.latest.isHeard { autoplayRequests.request(for: savedID, from: UUID()) }
+        if old.latest.isHeard { autoplayRequests.request(for: id, from: UUID()) }
         let opened = makeOpenReader(for: book)
         if old === listening { setListening(opened) } else { setCurrent(opened) }
         close(old)
@@ -745,8 +776,9 @@ final class PhoneSession: ObservableObject {
         // Neither leaves anything to put back in the listener's library.
         guard opened.reader.libraryViewModel === library else {
             // Whatever closed it, nothing that the listener changed goes without the question that the setting asks for.
+            // A book that is being saved has its answer.
             if let asked = temporaryBooks.readerClosedAskingAfterwards(ofBook: opened.bookID) {
-                temporaryBookQuestions.append(asked)
+                if temporaryBooks.isSaving(asked.id) { saveClosedBook(asked) } else { temporaryBookQuestions.append(asked) }
             }
             return
         }

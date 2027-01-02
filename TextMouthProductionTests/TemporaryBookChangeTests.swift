@@ -170,6 +170,9 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
         XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [first.id], "it changed after the answer")
         XCTAssertTrue(sessions.asksBeforeClosingWindow(of: second.id), "a window asks for itself")
         XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [first.id, second.id])
+        sessions.noteDeleteAtQuit([first.id, second.id])
+        sessions.forgetDeletesAtQuit()
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [first.id, second.id], "the quit was cancelled")
 
         sessions.noteDeleteAtQuit([second.id])
         sessions.endForTermination()

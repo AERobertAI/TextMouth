@@ -100,6 +100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Start hiding/showing context-specific menus based on active window type
         menuVisibilityManager.startObserving()
+        // What Save to Library asks and tells in a temporary book's window (FR131).
+        TemporaryBookSessions.shared.dialogs = .alerts
     }
 
     /// Records which build is running, as launch does: in the unified log,
@@ -191,6 +193,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// first (FR04): the app's controller, unless a test sets its own.
     var audioEditors = AudioEditorWindowController.shared
 
+    /// Asks about the open temporary books that a quit would delete
+    /// (FR131): the app's, unless a test sets one that shows nothing.
+    var temporaryBooks = TemporaryBookQuitReview()
+
     /// Whether TextMouth may quit now (TODO S09). The exact sequence:
     ///
     /// 0. While a library move copies (FR02), the move is stopped first, as
@@ -208,7 +214,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///    recording says so instead; this request is cancelled, and once
     ///    every editor is answered for, TextMouth asks to quit again, which
     ///    goes on past the editors (`AudioEditorWindowController.holdQuit`,
-    ///    FR04).
+    ///    FR04). Last, each open temporary book that the setting has a
+    ///    question for asks Save to Library, Delete, or Cancel in the same
+    ///    way (`TemporaryBookQuitReview.holdQuit`, FR131). A book answered
+    ///    with Delete goes only as TextMouth ends.
     /// 1. Here, everything pending is flushed as the termination path
     ///    flushes it, but nothing is ended: a Retry kept for an operation
     ///    holding the storage work that has just ended runs
@@ -292,7 +301,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Step 4, for a quit that is sure to go ahead.
         var wentAhead = false
-        terminationGuard.promptCancelled = { [weak self] in self?.quitFinisher.forgetFinished() }
+        terminationGuard.promptCancelled = { [weak self] in
+            self?.quitFinisher.forgetFinished()
+            self?.temporaryBooks.quitWasCancelled()
+        }
         let reply = terminationGuard.reply { [self] in
             wentAhead = true
             return quitFinisher.reply(
@@ -312,20 +324,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Step 0, the questions asked before anything is flushed or waited for:
-    /// a library move stopped, the Record window's take, and the audio
-    /// editors' unsaved edits. Returns whether one holds this request, which
-    /// is then to be cancelled; each asks to quit again once answered.
+    /// a library move stopped, the Record window's take, the audio editors'
+    /// unsaved edits, and the temporary books, about which the system's end
+    /// of the session asks nothing. Returns whether one holds this request,
+    /// which is then to be cancelled; each asks to quit again once answered.
     private func holdsBeforeTheGuard() -> Bool {
         DataDirectoryMoveProgress.stopForQuit(then: requestTermination)
             || recordingWindows.holdQuit(then: requestTermination)
             || audioEditors.holdQuit(then: requestTermination)
-            || temporaryBooksHoldQuit()
-    }
-
-    /// Asks about the open temporary books that a quit would delete (FR131), and says whether the quit is held: the
-    /// app's own question, unless a test sets one that shows nothing. The system's end of the session asks nothing.
-    var temporaryBooksHoldQuit: @MainActor () -> Bool = {
-        !QuitReason.currentRequestEndsTheSession && TemporaryBookCloseReview.holdQuit()
+            || (!QuitReason.currentRequestEndsTheSession && temporaryBooks.holdQuit(then: requestTermination))
     }
 
     func applicationWillTerminate(_ notification: Notification) {

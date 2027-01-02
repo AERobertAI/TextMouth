@@ -33,6 +33,28 @@ enum TemporaryBookWording {
         return InterfaceText.line("temporaryBook.closeMessage.unchanged", "It is not in the library.")
     }
 
+    // MARK: - Save to Library
+
+    /// What VoiceOver says when a save takes a while (`LibraryViewModel.saveTemporaryBook(_:sessions:)`).
+    static var saving: String {
+        // Translators: VoiceOver announcement while a temporary book is being added to the library, when that takes some seconds.
+        InterfaceText.line("temporaryBook.saving", "Saving to the library. This can take a moment.")
+    }
+
+    /// The title of the alert that says why a temporary book was not saved, with the book's title.
+    static func notSaved(title: String) -> String {
+        // Translators: Alert title when adding a temporary book to the library failed; the reason follows. %@: book title.
+        InterfaceText.line("temporaryBook.notSaved", "“\(title)” was not saved to the library.")
+    }
+
+    /// What the question says when the library has a copy of the same file, with the titles of both books. Its title is the
+    /// library's own question's, and so is the name of its button.
+    static func keepBothQuestion(title: String, existing: String) -> String {
+        let keepBoth = ImportDecisionChoiceWording.keepBoth.title
+        // Translators: Question when a temporary book is saved to the library. %1$@: its title. %2$@: title of the library's book from the same file. %3$@: Keep Both button.
+        return InterfaceText.line("temporaryBook.keepBothQuestion", "“\(title)” matches “\(existing)”, already in your library. Choose \(keepBoth) to save it as a separate book.")
+    }
+
     /// What VoiceOver says once a temporary book is a book of the library.
     static var saved: String {
         // Translators: VoiceOver announcement after a temporary book was added to the library.

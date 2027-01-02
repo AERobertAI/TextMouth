@@ -241,7 +241,8 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
     }
 
     /// Save to Library is offered once something can save, and whoever asks says whether the book stays open. Until
-    /// then a save does nothing, and no password of one's own is offered for a temporary book.
+    /// then a save does nothing, and so does one of a book that isn't open here. No password of one's own is offered for a
+    /// temporary book.
     @MainActor
     func testSaveToLibraryIsOfferedOnceSomethingSaves() async throws {
         let sessions = TemporaryBookSessions()
@@ -252,15 +253,16 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         XCTAssertFalse(unsaved)
 
         let asked = SaveRequests()
-        sessions.saver = { id, goesOn in
+        sessions.saver = { [unowned sessions] id in
+            let goesOn = sessions.goesOnAfterSave(id)
             asked.all.append("\(id) \(goesOn)")
             return goesOn
         }
         XCTAssertTrue(sessions.offersSave)
         let stays = await sessions.save(id, goesOn: true)
         let closes = await sessions.save(id, goesOn: false)
-        XCTAssertTrue(stays)
-        XCTAssertFalse(closes)
+        let elsewhere = await sessions.save(UUID(), goesOn: true)
+        XCTAssertEqual([stays, closes, elsewhere], [true, false, false])
         XCTAssertEqual(asked.all, ["\(id) true", "\(id) false"])
 
         XCTAssertNil(BookPasswordRequest(owner.imported.book))

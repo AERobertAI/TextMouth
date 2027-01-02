@@ -156,7 +156,7 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
 
         // Save to Library that fails: the question comes again, and the book is still there.
         let saves = SaveCount()
-        temporary.saver = { _, _ in
+        temporary.saver = { _ in
             saves.value += 1
             return false
         }
@@ -177,5 +177,115 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
         XCTAssertFalse(temporary.holds(id))
         TemporaryBook.waitForRemovals()
         XCTAssertFalse(isThere(folder))
+    }
+
+    // MARK: - Save to Library
+
+    /// Has the books of `temporary` saved to the library of `world`, whose alerts show at once. What a save brought there
+    /// goes when the test ends.
+    @MainActor
+    private func connect(_ temporary: TemporaryBookSessions, to world: IntegrationWorld) {
+        let library = world.library
+        library.listenerPlace = { .library }
+        library.isScreenCovered = { false }
+        temporary.saver = { [unowned temporary] id in await library.saveTemporaryBook(id, sessions: temporary) }
+        addTeardownBlock { @MainActor in
+            library.importOperationQueue.stepObserver = nil
+            for book in library.library.books where book.folderPath.isEmpty { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+    }
+
+    /// Save to Library in the question after Back, with a copy of the same file in the library: whether to keep both is
+    /// asked over whichever screen shows. Cancel there, and a save that fails, which says why, bring the question about the
+    /// book again. Once the library has the book, nothing is asked and no reader opens.
+    @MainActor
+    func testASaveAfterBackAsksAboutTheLibrarysCopyAndSaysWhyItFailed() async throws {
+        let world = try makeIntegrationWorld("TemporaryPhoneSave")
+        let temporary = TemporaryBookSessions()
+        let (session, _) = makeSession(in: world, temporary: temporary)
+        connect(temporary, to: world)
+        let source = try note()
+        let theirs = try FileImportService.importFile(from: source, toFolder: shelf)
+        world.library.library.books.append(theirs)
+        let id = try XCTUnwrap(temporary.begin(try TemporaryBook.make(from: source)))
+        let own = try XCTUnwrap(temporary.library(ofBook: id))
+        world.library.readerOpener(id)
+        await waitForReaderToLoadYielding(try XCTUnwrap(session.reader))
+        XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 3, label: "the tide"))
+        session.leaveReader()
+        /// Chooses Save to Library, and answers whether to keep both.
+        func save(keepingBoth keepsBoth: Bool) async {
+            XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [id])
+            session.answerTemporaryBookQuestion(about: id, .save)
+            let asked = await eventually { !session.keepBothQuestions.isEmpty }
+            XCTAssertTrue(asked, "nothing was said of the library's copy")
+            XCTAssertEqual(session.keepBothQuestions.first?.book.id, id)
+            XCTAssertEqual(session.keepBothQuestions.first?.existing.id, theirs.id)
+            XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [], "two questions about one book")
+            session.answerKeepBothQuestion(keepsBoth: keepsBoth)
+            XCTAssertTrue(session.keepBothQuestions.isEmpty)
+        }
+
+        await save(keepingBoth: false)
+        var isAskedAgain = await eventually { session.temporaryBookQuestions.map(\.id) == [id] }
+        XCTAssertTrue(isAskedAgain)
+        XCTAssertFalse(world.library.showError, "a Cancel is no failure")
+
+        world.library.importOperationQueue.stepObserver = { _, _ in throw CocoaError(.fileWriteOutOfSpace) }
+        await save(keepingBoth: true)
+        isAskedAgain = await eventually { session.temporaryBookQuestions.map(\.id) == [id] }
+        XCTAssertTrue(isAskedAgain)
+        XCTAssertTrue(world.library.showError)
+        XCTAssertEqual(world.library.errorTitle, TemporaryBookWording.notSaved(title: "Harbour Notes"))
+        XCTAssertTrue(world.library.errorMessage?.contains(ImportFailure.outOfSpaceDescription) == true, "\(world.library.errorMessage ?? "nothing")")
+        XCTAssertTrue(temporary.holds(id))
+        world.library.showError = false
+
+        world.library.importOperationQueue.stepObserver = nil
+        await save(keepingBoth: true)
+        let isSaved = await eventually(timeout: 30) { world.library.bookByID(id) != nil && !temporary.holds(id) }
+        XCTAssertTrue(isSaved)
+        XCTAssertEqual(world.library.bookByID(id)?.bookmarks.map(\.label), ["the tide"])
+        XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [])
+        XCTAssertNil(session.reader, "a book that was closed came back")
+        // An answer to nothing does nothing.
+        session.answerKeepBothQuestion(keepsBoth: true)
+    }
+
+    /// Back from a book that is being saved asks nothing, and the book stays closed once the library has it. If the save
+    /// fails, the question about the book comes after all.
+    @MainActor
+    func testABookThatIsClosedWhileItIsSavedStaysClosed() async throws {
+        for works in [true, false] {
+            let world = try makeIntegrationWorld("TemporaryPhoneClosed\(works)")
+            let temporary = TemporaryBookSessions()
+            let (session, _) = makeSession(in: world, temporary: temporary)
+            connect(temporary, to: world)
+            let id = try XCTUnwrap(temporary.begin(try TemporaryBook.make(from: note("\(works).txt"))))
+            world.library.readerOpener(id)
+            await waitForReaderToLoadYielding(try XCTUnwrap(session.reader))
+            let gate = DispatchSemaphore(value: 0)
+            world.library.importOperationQueue.stepObserver = { step, _ in
+                guard step == .copying else { return }
+                _ = gate.wait(timeout: .now() + 30)
+                if !works { throw CocoaError(.fileWriteOutOfSpace) }
+            }
+
+            let saving = Task { await temporary.save(id, goesOn: true) }
+            let underWay = await eventually { temporary.isSaving(id) }
+            XCTAssertTrue(underWay)
+            session.leaveReader()
+            XCTAssertNil(session.reader)
+            XCTAssertTrue(temporary.holds(id))
+            XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [], "a book that is being saved has its answer")
+            gate.signal()
+            let isSaved = await saving.value
+            XCTAssertEqual(isSaved, works)
+            let isAsked = await eventually(timeout: works ? 0.5 : 5) { !session.temporaryBookQuestions.isEmpty }
+            XCTAssertEqual(isAsked, !works)
+            XCTAssertNil(session.reader)
+            XCTAssertEqual(world.library.bookByID(id) != nil, works)
+            temporary.endAll()
+        }
     }
 }

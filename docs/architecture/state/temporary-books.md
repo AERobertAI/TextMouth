@@ -77,7 +77,7 @@ It also compares the item, the library and the private folder before and after a
 `TemporaryBookHomeTests` covers the owner's states.
 
 ## An open temporary book
-<!-- id: temporary-book-sessions; keys: FR131, TemporaryBookSessions, Changed mark, close question, Save to Library, leftovers, window guard; src: TextMouth/Services/TemporaryBookSessions.swift, TextMouth/Models/TemporaryBookWork.swift, TextMouth/Models/TemporaryBookWording.swift, TextMouth/Services/LibraryHome.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/Platform/macOS/Views/Reader/TemporaryBookCloseReview.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/PhoneTemporaryBookPresentations.swift, TextMouthProductionTests/TemporaryBookSessionTests.swift, TextMouthProductionTests/TemporaryBookChangeTests.swift, TextMouthProductionTests/TemporaryBookSaveTests.swift, TextMouthProductionTests/TemporaryBookPhoneTests.swift; status: incomplete; issues: FR131 -->
+<!-- id: temporary-book-sessions; keys: FR131, TemporaryBookSessions, TemporaryBookQuitReview, Changed mark, close question, quit, leftovers, window guard; src: TextMouth/Services/TemporaryBookSessions.swift, TextMouth/Models/TemporaryBookWork.swift, TextMouth/Models/TemporaryBookWording.swift, TextMouth/Services/LibraryHome.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/Platform/macOS/Views/Reader/TemporaryBookCloseReview.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/PhoneTemporaryBookPresentations.swift, TextMouthProductionTests/TemporaryBookSessionTests.swift, TextMouthProductionTests/TemporaryBookChangeTests.swift, TextMouthProductionTests/TemporaryBookPhoneTests.swift; status: incomplete; issues: FR131 -->
 
 `TemporaryBookSessions` holds each open temporary book by its ID, with its owner and its one-book library.
 `LibraryViewModel.openTemporaryBook(from:)` imports, registers and asks `readerOpener` for the reader.
@@ -96,22 +96,33 @@ A reader of such a book credits no listening, counts no finished book and is nev
 - **Closing** asks by `TemporaryBookClosing`, which config.json alone keeps as temporaryBookClosing: "Delete Silently", "Ask When Changed" (the default) or "Always Ask".
   No control of Settings changes it yet, and the user pages don't name it.
   On the Mac `TemporaryBookWindowGuard` stands in front of the window's delegate and answers `windowShouldClose`.
-  A quit asks about each such book before anything goes (`TemporaryBookCloseReview.holdQuit`), and Cancel keeps them all.
+  A quit asks the same about each such book (`TemporaryBookQuitReview.holdQuit(then:)`).
+  A book saved there stays open, one answered with Delete goes as the app ends, and Cancel or a failed save keeps TextMouth open with every book.
   When the system ends the session, a book with an unanswered question stays on the disk.
   On the iPhone a paused book closes with Back and a playing one goes on.
   A book with a question then waits in `PhoneSession.temporaryBookQuestions`, and Cancel opens it again.
-- **Save to Library** is `LibraryViewModel.saveTemporaryBook(_:)`.
-  The library's own import of a package copies the private one with the same ID, and `addAuthoredBook` writes the index before the row shows.
-  `finishSaved(_:as:)` then tells `saves`: a Mac window makes a new reader on the library's book in place, and the iPhone's session puts one where the old reader was.
-  The private copy loses its mark and goes when its last reader has closed.
-  A failure at any step leaves the book temporary and the library without it.
 - **A start** clears the folders of earlier runs (`LibraryHome.removeLeftovers`), except changed books, links and what this run made.
   Then the changed books come back: `TemporaryBook.reopen(at:)` checks each folder as a new home and its package as an import's, and `takeBack(_:)` registers it as changed.
   The Mac opens a reader for each, and the iPhone asks about each, where Cancel opens the book.
   The Mac counts its starts in the folder's file named Reopening, and after two without a clean end the book stays on the disk unopened.
   A folder that is no book stays as it is, and a process that hosts tests opens none by itself.
-- `TemporaryBookSessions.shared.saver` is set by the library that started.
-  Save to Library is then a button at the end of the Mac reader's toolbar, the first command of the iPhone's Book Actions, and a button of the question.
+
+## Saving a temporary book to the library
+<!-- id: temporary-book-save; keys: FR131, Save to Library, TemporaryBookSaveDialogs, Keep Both, listOnceSaved, finishSaved, saver, cut-off save; src: TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/TemporaryBookSessions.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Platform/macOS/Views/Reader/TemporaryBookCloseReview.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/PhoneTemporaryBookPresentations.swift, TextMouthProductionTests/TemporaryBookSaveTests.swift; issues: FR131 -->
+
+`LibraryViewModel.saveTemporaryBook(_:)` makes the book the library's, and `TemporaryBookSessions.save(_:goesOn:)` calls it once for a book.
+A second call, as from a window that closes or a quit, waits for the save under way, and the book has its mark until that ends.
+If the library has a copy of the same file, `TemporaryBookSaveDialogs` asks first whether to keep both, over the book's window or the iPhone's screen.
+The library's own import of a package copies the private one with the same ID, and never takes back a package that the library kept.
+`listOnceSaved(_:)` writes the index before the row shows.
+`finishSaved(_:)` then tells `saves`: a Mac window that stays makes a new reader on the library's book in place, and the iPhone's session puts one where the old reader was.
+The private copy loses its mark and goes when its last reader has closed.
+A failure at any step leaves the book temporary and the library without it, and the same dialogs say why.
+
+- **A save that was cut off** leaves the book in one place.
+  If the library has it at the next start, what was done meanwhile goes into the library's row, and the private copy goes (`bringBackTemporaryBooks(_:)`).
+  If not, a copy without a row is removed (`removeUnfinishedSave(of:)`), and the temporary book comes back.
+- **It is offered** once the library that started has set `TemporaryBookSessions.shared.saver`: as a button at the end of the Mac reader's toolbar, the first command of the iPhone's Book Actions, and a button of the question.
   From the toolbar and the menu the book stays open, and one that plays goes on playing: the reader that gives way leaves a request to play for the one that takes over.
   From the question the book closes.
 
@@ -130,5 +141,5 @@ A locked temporary book is never remembered in the Keychain, and it leaves the p
 
 `TemporaryBookSessionTests` covers the registry, the reader's statistics, passwords and the gates, and `TemporaryBookPhoneTests` the iPhone's session.
 `TemporaryBookChangeTests` covers changes, a quit's answers, leftovers, coming back, and random lives against a model, on the iPhone too.
-`TemporaryBookSaveTests` saves with failures at random steps against a model, and `TemporaryBookWindowGuardTests` tries the Mac's guard without a question on screen.
+`TemporaryBookSaveTests` saves with failures and ends at random points against a model, and `TemporaryBookWindowGuardTests` tries the Mac's guard and the quit with a test's answers in place of the alert.
 On the iPhone `TemporaryBookUITests` opens a book through the launch variable `TEXTMOUTH_UI_TEMPORARY_BOOK`, which a test's sandbox alone reads (`PhoneLaunchRequest.temporaryBook`): the tests' way in while a listener has none.

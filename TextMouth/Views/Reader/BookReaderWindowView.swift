@@ -40,8 +40,9 @@ struct ReaderWindowContent: View {
     /// (`WindowSleepTimerHolder`), so a tick of the timer does not run this
     /// body.
     @StateObject private var sleepTimerHolder = WindowSleepTimerHolder()
-    /// Counts the temporary books saved to the library since the window opened (FR131). Each one runs the body again,
-    /// which then finds the window's book in the listener's library, if it was this one.
+    /// Counts the temporary books saved to the library since the window opened (FR131), except those whose save closes
+    /// them. Each one runs the body again, which then finds the window's book in the listener's library, if it was
+    /// this one.
     @State private var savedBooks = 0
 
     var body: some View {
@@ -69,7 +70,9 @@ struct ReaderWindowContent: View {
             // A temporary book that was saved to the library keeps its ID, and still needs a new reader, on the library.
             .id(ReaderWindowBook(id: shownBookID, isTemporary: temporary != nil))
             .environmentObject(library)
-            .onReceive(TemporaryBookSessions.shared.saves) { _ in savedBooks += 1 }
+            .onReceive(TemporaryBookSessions.shared.saves) { id in
+                if TemporaryBookSessions.shared.goesOnAfterSave(id) { savedBooks += 1 }
+            }
         }
     }
 }
