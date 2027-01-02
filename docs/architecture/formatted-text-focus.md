@@ -67,7 +67,6 @@ VoiceOver read the right place there in 136 of 136 ways in, and in 40 of 135 wit
 - A page that takes WebKit seconds, as the first one after a cold start or one whose process has ended, comes too late for that: VoiceOver went on passing over the place that had been empty (B389).
   So while VoiceOver runs, the plain text stands in for the page until that is in (`PhoneTextModeWatcher.plainTextStandsIn(for:)`), and the empty page is hidden from VoiceOver.
   A listener who is on the plain text by then reads on there.
-  UIKit is asked at that moment (`VoiceOverLanding.isOnElement`): between two elements VoiceOver is on nothing that the app can read, which otherwise counts as in the text.
   The page takes its place at VoiceOver's next landing outside the text, or at a command that moves VoiceOver into the page (`pageTakesPlace()`).
   On GitHub's simulators VoiceOver passed over the text in 8 of 8 first openings without this, and in none of 20 with it.
   The Mac's VoiceOver finds a page that comes in late, so the Mac has no stand-in.
