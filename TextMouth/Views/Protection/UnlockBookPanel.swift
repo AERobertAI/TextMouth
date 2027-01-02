@@ -57,6 +57,9 @@ struct UnlockBookPanel: View {
     /// Whether the panel offers to remove the password from the book: not
     /// when books are being added.
     var offersRemoval = true
+    /// Whether the panel offers to remember the password: not for a temporary book (FR131), which leaves nothing
+    /// behind, in the Keychain either.
+    var offersRemembering = true
     /// Import Locked: leave the books locked and carry on. Nil in a reader,
     /// and after the books are in, when the closing button says it.
     var importLocked: (() -> Void)?
@@ -108,7 +111,9 @@ struct UnlockBookPanel: View {
             }
 
             Group {
-                PasswordToggles(showsPassword: $showsPassword, remembers: $remembers, identifier: "unlock")
+                PasswordToggles(
+                    showsPassword: $showsPassword, remembers: $remembers, identifier: "unlock", offersRemembering: offersRemembering
+                )
                 if offersRemoval {
                     Toggle(ProtectionWording.removePassword, isOn: $removes)
                         .accessibilityHint(ProtectionWording.removePasswordHint)
@@ -198,7 +203,7 @@ struct UnlockBookPanel: View {
     private func submit() {
         // Nothing is sent for an empty field, and nothing while an attempt is under way.
         guard !state.isWorking, !typed.isEmpty else { return }
-        onUnlock(UnlockChoice(password: Secret(typed), remember: remembers, removePassword: removes))
+        onUnlock(UnlockChoice(password: Secret(typed), remember: offersRemembering && remembers, removePassword: removes))
     }
 }
 
@@ -245,15 +250,19 @@ struct PasswordToggles: View {
     @Binding var showsPassword: Bool
     @Binding var remembers: Bool
     let identifier: String
+    /// Whether Remember is there at all: not where nothing would be remembered.
+    var offersRemembering = true
 
     /// The switches follow the fields they affect.
     var body: some View {
         Toggle(ProtectionWording.showPassword, isOn: $showsPassword)
             .accessibilityHint(ProtectionWording.showPasswordHint)
             .accessibilityIdentifier("\(identifier).show")
-        Toggle(ProtectionWording.remember, isOn: $remembers)
-            .accessibilityHint(ProtectionWording.rememberHint)
-            .accessibilityIdentifier("\(identifier).remember")
+        if offersRemembering {
+            Toggle(ProtectionWording.remember, isOn: $remembers)
+                .accessibilityHint(ProtectionWording.rememberHint)
+                .accessibilityIdentifier("\(identifier).remember")
+        }
     }
 
     /// A column on the phone gives long translations room at large sizes.

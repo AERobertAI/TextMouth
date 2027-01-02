@@ -70,6 +70,9 @@ struct ReaderView: View {
                 // book (FR41).
                 UnlockBookPanel(
                     title: viewModel.book.title,
+                    // A temporary book's password is neither taken off nor remembered (FR131).
+                    offersRemoval: viewModel.book.belongsToSharedLibrary,
+                    offersRemembering: viewModel.book.belongsToSharedLibrary,
                     state: prompt,
                     onUnlock: { viewModel.submitUnlock($0) },
                     onCancel: { dismissWindow() }
