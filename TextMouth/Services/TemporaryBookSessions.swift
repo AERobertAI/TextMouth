@@ -34,14 +34,15 @@ final class TemporaryBookSessions {
         var work: TemporaryBookWork
         /// Follows the library's changes for as long as the book is open.
         var changes: AnyCancellable?
+        /// Whether the audio editor has the book in place of its reader (`audioEditorOpens(on:)`).
+        var isInAudioEditor = false
 
         /// Whether the listener changed something, or may have: a text that is open in an editor counts.
         var mayBeChanged: Bool { isChanged || library.isOpenForEditing(owner.imported.book.id) }
 
-        /// Whether work that the listener began goes on in the book and would end with it. A conversion for playing isn't
-        /// such work.
+        /// Whether work that the listener began goes on in the book and would end with it.
         var isAtWork: Bool {
-            library.bookByID(owner.imported.book.id).map { library.workInTheWay(of: $0, countingConversion: false) != nil } ?? false
+            library.bookByID(owner.imported.book.id).map { library.workInTheWay(of: $0, jobsOnly: true) != nil } ?? false
         }
 
         init(owner: TemporaryBook, library: LibraryViewModel) {
@@ -158,9 +159,10 @@ final class TemporaryBookSessions {
 
     /// A window of the open temporary book `id` is asked to close: whether the listener is asked first
     /// (`asksBeforeClosing(_:)`). A quit that was cancelled after its question is over by now, so its answer counts no more.
+    /// Nobody is asked when the audio editor takes the window's place, as the book stays.
     func asksBeforeClosingWindow(of id: UUID) -> Bool {
         deletesAtQuit.remove(id)
-        return asksBeforeClosing(id)
+        return sessions[id]?.isInAudioEditor == false && asksBeforeClosing(id)
     }
 
     /// Whether closing the open temporary book `id` asks the listener first, by the setting (`closing`) and by what was
@@ -186,7 +188,8 @@ final class TemporaryBookSessions {
     func hasEnded(_ id: UUID) -> Bool { ended.contains(id) }
 
     /// The reader of `id` has closed: once no reader has the book open, the book goes, with all that was done in it. Any
-    /// other ID does nothing, and so does a second call. A book that is being saved stays until the save has ended.
+    /// other ID does nothing, and so does a second call. A book that is being saved stays until the save has ended, and one
+    /// that the audio editor has until that closes.
     func readerClosed(ofBook id: UUID) {
         // The private copy of a book that was saved goes without a word: the library has the book. A reader that had it
         // open may hold files of it to the end.
@@ -194,7 +197,7 @@ final class TemporaryBookSessions {
             saved[id] = nil
             left.owner.end()
         }
-        guard let session = sessions[id], !isSaving(id), !session.library.isBookOpenNow(id) else { return }
+        guard let session = sessions[id], !session.isInAudioEditor, !isSaving(id), !session.library.isBookOpenNow(id) else { return }
         end(id)
     }
 
@@ -204,11 +207,26 @@ final class TemporaryBookSessions {
     /// (`end(_:)`), saves it, or opens it again.
     /// - Returns: The book to ask about, or nil when there is no question.
     func readerClosedAskingAfterwards(ofBook id: UUID) -> Book? {
-        guard let session = sessions[id], asksBeforeClosing(id) else {
+        guard let session = sessions[id], !session.isInAudioEditor, asksBeforeClosing(id) else {
             readerClosed(ofBook: id)
             return nil
         }
         return session.library.isBookOpenNow(id) ? nil : session.library.bookByID(id)
+    }
+
+    /// The audio editor is about to close the reader of the temporary book `id`, since a save replaces the file that the
+    /// reader plays. The book stays all the same, until `audioEditorClosed(on:)`. Any other ID does nothing.
+    func audioEditorOpens(on id: UUID) { sessions[id]?.isInAudioEditor = true }
+
+    /// The audio editor of the temporary book `id` has closed, or couldn't open after all. The book's reader opens again:
+    /// without one the listener couldn't reach the book any more.
+    /// - Returns: False for any other book, whose reader is the caller's to open.
+    @discardableResult
+    func audioEditorClosed(on id: UUID) -> Bool {
+        guard let session = sessions[id], session.isInAudioEditor else { return false }
+        session.isInAudioEditor = false
+        if !session.library.isBookOpenNow(id) { session.library.readerOpener(id) }
+        return true
     }
 
     // MARK: - Save to Library

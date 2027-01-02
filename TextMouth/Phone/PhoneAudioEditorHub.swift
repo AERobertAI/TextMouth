@@ -194,6 +194,9 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// Sets the system's media commands again once an editor has opened or
     /// closed (`mediaCommands`): the Now Playing coordinator's.
     var mediaCommandsChanged: @MainActor () -> Void = {}
+    /// The open temporary books, whose readers come back as the editor closes
+    /// (FR131).
+    var temporaryBooks = TemporaryBookSessions.shared
 
     // MARK: State
 
@@ -682,11 +685,12 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     }
 
     /// The editor's screen has gone from the display, as its presentation
-    /// reports: the Library is told which book's editor closed, once.
+    /// reports: the Library is told which book's editor closed, once. A
+    /// temporary book has no row there, and its reader opens again instead.
     func screenDismissed() {
         guard let bookID = bookJustClosed else { return }
         bookJustClosed = nil
-        closedBooks.send(bookID)
+        if !temporaryBooks.audioEditorClosed(on: bookID) { closedBooks.send(bookID) }
     }
 
     /// The app left the foreground: audio the editor plays is paused where

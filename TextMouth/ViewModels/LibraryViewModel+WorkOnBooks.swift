@@ -12,18 +12,18 @@ extension LibraryViewModel {
     /// for moments, and what becomes of them is up to who asks.
     /// - Parameters:
     ///   - namingBook: Whether the words name the book, which a dialog about that book does itself.
-    ///   - countingConversion: Whether a conversion of its audio counts. That one only serves the playing, and begins again
-    ///     when the book is next played.
-    func workInTheWay(of book: Book, namingBook: Bool = true, countingConversion: Bool = true) -> String? {
+    ///   - jobsOnly: Whether only a job counts that the listener began and that would end unfinished. An open audio editor
+    ///     keeps each edit as it is made, and a conversion of the audio only serves the playing and begins again with it.
+    func workInTheWay(of book: Book, namingBook: Bool = true, jobsOnly: Bool = false) -> String? {
         let id = book.id
         /// `reason`, after the title of the book when nothing else names it.
         func worded(_ reason: String) -> String { namingBook ? SentenceWording.labelled(book.title, reason) : reason }
-        if audioEditActivity.isBeingEdited(id) { return worded(RecentlyDeletedWording.busy) }
+        if !jobsOnly, audioEditActivity.isBeingEdited(id) { return worded(RecentlyDeletedWording.busy) }
         if let words = packageRemovalRefusal(book) ?? readingAgainRefusal(of: id) { return words }
         if PictureDescriptionJobs.shared.isRunning(id) { return worded(PictureWording.waitForDescriptions) }
         if reloadingWebBooks.contains(id) || TranscriptStore.rewriting.bookIDs.contains(id)
             || TranscriptAttachments.shared.bookIDs.contains(id) { return worded(RecentlyDeletedWording.busy) }
-        guard countingConversion else { return nil }
+        guard !jobsOnly else { return nil }
         if oggConversion.pendingBookIDs.contains(id) { return worded(ReaderOggWording.beingConverted) }
         return isPackageBeingWritten(id) || removalWaits(for: [id]) ? worded(RecentlyDeletedWording.busy) : nil
     }

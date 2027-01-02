@@ -55,10 +55,18 @@ final class TemporaryBookQuitReview {
     /// The questions, while they are asked and carried out. Tests wait for it.
     private(set) var review: Task<Void, Never>?
 
-    /// A review of `sessions`, the app's unless a test gives its own.
-    init(sessions: TemporaryBookSessions = .shared, ask: @escaping TemporaryBookAsker = TemporaryBookCloseReview.ask) {
+    /// A review of `sessions`. An audio editor of `editors` that still has a book was asked about before, and closes when
+    /// the book is to be saved, which nothing else may work on then. Each is the app's unless a test gives its own.
+    init(
+        sessions: TemporaryBookSessions = .shared, editors: AudioEditorWindowController = .shared,
+        ask: @escaping TemporaryBookAsker = TemporaryBookCloseReview.ask
+    ) {
         self.sessions = sessions
-        self.ask = ask
+        self.ask = { book, sessions, window in
+            let choice = await ask(book, sessions, window)
+            if choice == .save { editors.makeRoomForSave(of: book.id) }
+            return choice
+        }
     }
 
     /// Holds a request to quit while a book has a question, as the app delegate asks before TextMouth quits. Once every book

@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -181,6 +182,118 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         XCTAssertEqual(stored.md5Hash, book.md5Hash)
         XCTAssertEqual(stored.filePath, book.filePath)
         XCTAssertEqual(try XCTUnwrap(stored.audioDuration), seconds, accuracy: 0.01)
+    }
+
+    /// The audio editor of the temporary book `opened` over `session`, with no sound and no microphone.
+    @MainActor
+    private func makeEditor(of opened: Opened, over session: AudioEditSession) throws -> AudioEditorModel {
+        let book = try opened.book()
+        let fixture = AudioEditorTestBook(library: opened.library, book: book, package: book.tmbDirectory)
+        return try EditorHarness.make(session: session, of: fixture, for: self).model
+    }
+
+    /// The audio editor takes the place of the book's reader. The reader closes without a question, though the book was
+    /// changed, and the book stays. The reader comes back at once if the editor can't open, and else as the editor closes, on
+    /// the Mac and on the iPhone. An open editor alone is nothing that a quit would ask about. In the end the book goes with
+    /// its reader as ever.
+    @MainActor
+    func testTheBookStaysWhileTheAudioEditorHasIt() async throws {
+        let opened = try open(track("Evening Bells.wav", seconds: 1))
+        let (id, own, sessions) = (opened.id, opened.library, opened.sessions)
+        sessions.closing = { .askWhenChanged }
+        let returns = LockedValue(0)
+        own.readerOpener = { [weak own] in
+            returns.value += 1
+            own?.openBookIDs = [$0]
+        }
+        own.openBookIDs = [id]
+        /// Chooses Edit Audio… in the reader, which closes as each app's does.
+        func edit(_ script: LauncherScript) async throws -> AudioEditorLauncher.Outcome {
+            script.closesReaders = { closing in
+                XCTAssertFalse(sessions.asksBeforeClosingWindow(of: closing))
+                own.openBookIDs.remove(closing)
+                XCTAssertNil(sessions.readerClosedAskingAfterwards(ofBook: closing))
+                sessions.readerClosed(ofBook: closing)
+            }
+            return await AudioEditorLauncher.open(
+                try opened.book(), in: own, from: nil, controller: script.windows, services: script.services, temporaryBooks: sessions
+            )
+        }
+
+        let first = LauncherScript()
+        let isOpened = try await edit(first)
+        XCTAssertEqual(isOpened, .opened(track: nil))
+        XCTAssertTrue(sessions.holds(id))
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [])
+        let editors = AudioEditorWindowController()
+        editors.temporaryBooks = sessions
+        let window = NSWindow()
+        window.isReleasedWhenClosed = false
+        editors.attach(try makeEditor(of: opened, over: XCTUnwrap(first.presented.first?.session)), to: window)
+        XCTAssertEqual(returns.value, 0)
+        window.close()
+        XCTAssertEqual(returns.value, 1)
+
+        sessions.noteChanged(id)
+        let second = LauncherScript()
+        _ = try await edit(second)
+        let hub = PhoneAudioEditorHub()
+        hub.temporaryBooks = sessions
+        let closings = LockedValue(0)
+        let following = hub.closedBooks.sink { _ in closings.value += 1 }
+        defer { following.cancel() }
+        hub.present(try makeEditor(of: opened, over: XCTUnwrap(second.presented.first?.session)))
+        hub.requestClose()
+        XCTAssertEqual(returns.value, 1, "the reader opened under the editor's screen")
+        hub.screenDismissed()
+        XCTAssertEqual(returns.value, 2)
+        XCTAssertEqual(closings.value, 0, "the Library looked for a row of the book")
+
+        let declined = LauncherScript()
+        declined.historyIsUnusable = true
+        let isDeclined = try await edit(declined)
+        XCTAssertEqual(isDeclined, .cancelled)
+        XCTAssertEqual(returns.value, 3)
+
+        XCTAssertTrue(sessions.asksBeforeClosingWindow(of: id))
+        own.openBookIDs = []
+        sessions.readerClosed(ofBook: id)
+        XCTAssertFalse(sessions.holds(id))
+    }
+
+    /// A quit asks about a book that the audio editor still has, and the answer is Save to Library. The editor closes, since
+    /// it was asked about before, and the library gets the book with the edit that wasn't saved into its sound yet.
+    @MainActor
+    func testAQuitSavesABookThatTheAudioEditorHas() async throws {
+        let world = try makeIntegrationWorld("TemporaryEditorQuit")
+        let opened = try open(track("Evening Bells.wav", seconds: 1))
+        let (id, sessions) = (opened.id, opened.sessions)
+        let reasons = LockedValue<[String]>([])
+        sessions.closing = { .alwaysAsk }
+        sessions.saveBooks(to: world.library)
+        sessions.dialogs = TemporaryBookSaveDialogs(keepsBoth: { _, _ in false }, tellsFailure: { reasons.value.append($1) })
+        opened.library.readerOpener = { _ in }
+        sessions.audioEditorOpens(on: id)
+        let session = try await AudioEditSession.open(bookID: id, in: opened.library)
+        try await session.perform(.cut(AudioTimeRange(start: 0.25, end: 0.5)))
+        let editors = AudioEditorWindowController()
+        editors.temporaryBooks = sessions
+        let window = NSWindow()
+        window.isReleasedWhenClosed = false
+        editors.attach(try makeEditor(of: opened, over: session), to: window)
+
+        let quits = LockedValue(0)
+        let quit = TemporaryBookQuitReview(sessions: sessions, editors: editors) { _, _, _ in .save }
+        XCTAssertTrue(quit.holdQuit { quits.value += 1 })
+        await quit.review?.value
+        XCTAssertEqual(quits.value, 1, "\(reasons.value)")
+        XCTAssertFalse(editors.isOpen(id))
+        let row = try XCTUnwrap(world.library.bookByID(id))
+        addTeardownBlock { try? FileManager.default.removeItem(at: row.tmbDirectory) }
+        guard case .found(let history, _) = AudioEditHistoryStore.read(fromPackage: row.tmbDirectory, bookFile: row.fileInPackage) else {
+            return XCTFail("the library's book has no edit")
+        }
+        XCTAssertEqual(history.list(for: row.fileInPackage)?.entries.count, 1)
     }
 
     // MARK: - Audio that has to be converted

@@ -111,13 +111,16 @@ enum AudioEditorLauncher {
     }
 
     /// Opens the editor on `book`, in `library`, asked from `window`, through
-    /// `controller`'s windows and `services`, and returns how it ended.
+    /// `controller`'s windows and `services`, and returns how it ended. A
+    /// temporary book of `temporaryBooks` stays although its reader closes, and
+    /// has it back should nothing open (FR131).
     static func open(
         _ book: Book,
         in library: LibraryViewModel,
         from window: PlatformWindow?,
         controller: AudioEditorWindowing,
-        services: Services
+        services: Services,
+        temporaryBooks: TemporaryBookSessions = .shared
     ) async -> Outcome {
         guard canEdit(book) else {
             let reason = book.isFeedItem ? AudioEditorWording.feedEpisodeNotEditable : AudioEditorWording.notAnAudiobook
@@ -159,8 +162,11 @@ enum AudioEditorLauncher {
 
         // The book's reader closes first: a save replaces the file it plays.
         let closesReader = library.isBookOpenNow(book.id)
+        var isOpened = false
+        defer { if !isOpened { temporaryBooks.audioEditorClosed(on: book.id) } }
         if closesReader {
             services.announce(AudioEditorWording.closingReader(book: book.title), window)
+            temporaryBooks.audioEditorOpens(on: book.id)
             services.closeReader(book.id)
             let deadline = Date().addingTimeInterval(services.readerCloseTimeout)
             while library.isBookOpenNow(book.id), Date() < deadline {
@@ -182,6 +188,7 @@ enum AudioEditorLauncher {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(book.title) could not be opened for editing (\(Self.describe(error)))")
             return refuse(AudioEditorWording.openFailed(book: book.title, reason: error.localizedDescription), from: window, services: services, alert: true)
         }
+        isOpened = true
         services.present(book, track, session, closesReader)
         return .opened(track: track?.title)
     }

@@ -41,6 +41,10 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
     /// in (`AudioEditorEditMenu`): AppKit's, unless a test sets its own.
     var keyWindow: @MainActor () -> NSWindow? = { NSApp.keyWindow }
 
+    /// The open temporary books, whose readers come back as their editors close (FR131): the app's, unless a test sets
+    /// its own.
+    var temporaryBooks = TemporaryBookSessions.shared
+
     /// The open editors, by book.
     private var editors: [UUID: Editor] = [:]
     /// The books whose editors are being opened now, so a second Edit
@@ -183,7 +187,7 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
         entry.value.model.windowClosed()
         editors[entry.key] = nil
         NotificationCenter.default.post(name: .refreshContextMenus, object: nil)
-        if reopensReader {
+        if !temporaryBooks.audioEditorClosed(on: entry.key), reopensReader {
             NotificationCenter.default.post(name: .openBookWindow, object: entry.key)
         }
     }
@@ -307,6 +311,13 @@ final class AudioEditorWindowController: NSObject, NSWindowDelegate {
     private static func raise(_ window: NSWindow) {
         guard window.isVisible || window.isMiniaturized else { return }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Closes the editor of the temporary book `bookID`, if it is open and not at work, as TextMouth quits and the book is
+    /// to be saved to the library (FR131). Edits that the listener chose not to save stay in the book for later.
+    func makeRoomForSave(of bookID: UUID) {
+        guard let editor = editors[bookID], !editor.isAtWork else { return }
+        editor.window.closeWithSheets()
     }
 
     // MARK: Removing the Book
