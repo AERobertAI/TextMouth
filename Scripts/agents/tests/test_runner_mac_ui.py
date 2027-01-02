@@ -118,6 +118,19 @@ class CommandTests(unittest.TestCase):
         settings = (ROOT / "project.yml").read_text(encoding="utf-8")
         self.assertIn("          LM_SKIP_METADATA_EXTRACTION: YES\n", settings)
 
+    def test_the_actions_class_is_compiled_in_only_when_it_is_asked_for(self):
+        """Its framework keeps the whole bundle from loading on a Mac with an older macOS than Xcode's own."""
+        project = Path("/scratch/TextMouthMacUITests.xcodeproj")
+        setting = "SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) TEXTMOUTH_ACTIONS_TESTS"
+        self.assertNotIn(setting, runner_mac_ui.test_command(project, Path("/scratch/derived"), [CLASS]))
+        self.assertIn(setting, runner_mac_ui.test_command(project, Path("/scratch/derived"), [CLASS, "AppActionsMacUITests"]))
+        source = (ROOT / "TextMouthMacUITests/AppActionsMacUITests.swift").read_text(encoding="utf-8")
+        code = [line for line in source.splitlines() if line.strip() and not line.startswith("//")]
+        self.assertEqual((code[0], code[-1]), ("#if TEXTMOUTH_ACTIONS_TESTS", "#endif"))
+        others = [path.name for path in sorted((ROOT / "TextMouthMacUITests").glob("*.swift"))
+                  if "AppIntentsTesting" in path.read_text(encoding="utf-8") and path.name != "AppActionsMacUITests.swift"]
+        self.assertEqual(others, [], "another file of the bundle imports AppIntentsTesting")
+
     def test_an_xcodebuild_argument_goes_to_the_tests_alone(self):
         _, output, ran = self.run_main({"GITHUB_ACTIONS": "true"}, extra=["--xcodebuild-arg=-test-iterations", "--xcodebuild-arg=4"])
         self.assertEqual(["-test-iterations" in command for command, _ in ran], [False, False, True], output)

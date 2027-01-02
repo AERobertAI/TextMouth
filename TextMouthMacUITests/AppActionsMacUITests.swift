@@ -1,3 +1,9 @@
+// Apple's AppIntentsTesting asks the Mac it runs on for parts of macOS that only the system of its own Xcode has: on
+// January 2, 2027, GitHub's Macs ran macOS 27.0.1 under Xcode 27.2, and the whole bundle of the Mac's interface tests
+// failed to load there for this one import, so that no test of it ran (part actions-mac-b1). These tests are therefore
+// compiled only when the runner is asked for this class, which sets TEXTMOUTH_ACTIONS_TESTS
+// (Scripts/agents/runner_mac_ui.py); in every other run the file is empty and the bundle loads.
+#if TEXTMOUTH_ACTIONS_TESTS
 import AppIntents
 import AppIntentsTesting
 import XCTest
@@ -77,3 +83,4 @@ final class AppActionsMacUITests: TextMouthMacUITestCase {
         XCTAssertFalse(cameForward, "TextMouth came to the front for an answer")
     }
 }
+#endif
