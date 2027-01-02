@@ -108,7 +108,7 @@ package enum EquationSource {
                 let tag = element.tagName().lowercased()
                 if silencedTags.contains(tag), !flow.isHidden(element) {
                     let words = (try? element.text()) ?? ""
-                    letters += letterCount(words)
+                    letters += words.letterAndDigitCount
                     isFound = isFound || !words.isEmpty || (try? element.select("img").first()) != nil
                 } else if !flow.excludes(element, tag: tag) {
                     waiting += element.children().array()
@@ -123,14 +123,9 @@ package enum EquationSource {
     /// pictures, the addresses of its links and its markers. The signs of
     /// the text itself stand behind a backslash and go first.
     package static func letters(ofStoredText markdown: String) -> Int {
-        letterCount([#"\\."#, #"(?:!\[[^\]\n]*)?\]\((?:<[^>\n]*>)?[^)\n]*\)|<!--.*?-->"#].reduce(markdown) {
+        [#"\\."#, #"(?:!\[[^\]\n]*)?\]\((?:<[^>\n]*>)?[^)\n]*\)|<!--.*?-->"#].reduce(markdown) {
             $0.replacingOccurrences(of: $1, with: "", options: .regularExpression)
-        })
-    }
-
-    /// The letters and digits of `text`, which count alike in any script.
-    private static func letterCount(_ text: String) -> Int {
-        text.unicodeScalars.lazy.filter(CharacterSet.alphanumerics.contains).count
+        }.letterAndDigitCount
     }
 
     // MARK: - Formulas
