@@ -316,7 +316,10 @@ final class KF8RealBookTests: XCTestCase {
 
     func testTheMetadataOfAKF8BookReadsWithoutItsText() throws {
         let metadata = try MOBIParser.readMetadata(url: formatSampleURL("azw3/quay-almanac.azw3"))
-        XCTAssertEqual(metadata, MOBIBook.Metadata(title: "Quay Almanac", author: "Casimir Oyelaran", language: "en"))
+        // The date is the one on which calibre wrote the file.
+        XCTAssertEqual(metadata, MOBIBook.Metadata(
+            title: "Quay Almanac", author: "Casimir Oyelaran", language: "en", publicationDate: "2026-11-07T00:10:27.614674+00:00"
+        ))
         let hybrid = try MOBIParser.readMetadata(url: formatSampleURL("mobi/quay-almanac-hybrid.mobi"))
         XCTAssertEqual(hybrid.title, "Quay Almanac")
     }
