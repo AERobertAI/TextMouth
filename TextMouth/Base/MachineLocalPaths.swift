@@ -30,8 +30,11 @@ package enum MachineLocalPaths {
         root.appendingPathComponent("Temporary Books", isDirectory: true)
     }
 
-    /// The spelling used by imports and the one used by the protection cache.
-    private static let temporaryPrefixes = Set([temporaryBooks.path + "/", temporaryBooks.standardizedFileURL.path + "/"])
+    /// The spelling used by imports and the one used by the protection
+    /// cache, each with and without the system's /private.
+    private static let temporaryPrefixes = Set(
+        [temporaryBooks, temporaryBooks.standardizedFileURL].flatMap(DiagnosticLog.dataDirectoryPrefixes(of:))
+    )
 
     /// A last check for callers with just a source path, including a row
     /// reconstructed from a package without passing its home.

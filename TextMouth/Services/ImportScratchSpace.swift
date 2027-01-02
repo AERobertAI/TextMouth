@@ -145,10 +145,12 @@ enum ImportScratchSpace {
     /// How a log line names the item at `url`: by its path inside this
     /// Mac's TextMouth folder, such as "Archive Extraction/extract-…", which
     /// says which folder it was in without naming the user's home; and
-    /// anywhere else as `DiagnosticLog.loggablePath(_:)` names it.
+    /// anywhere else, and in a temporary book's folder, as
+    /// `DiagnosticLog.loggablePath(_:)` names it.
     static func loggablePath(_ url: URL) -> String {
         let path = url.standardizedFileURL.path
-        for prefix in DiagnosticLog.dataDirectoryPrefixes(of: MachineLocalPaths.root) where path.hasPrefix(prefix) {
+        for prefix in DiagnosticLog.dataDirectoryPrefixes(of: MachineLocalPaths.root)
+        where path.hasPrefix(prefix) && !MachineLocalPaths.isTemporarySource(path) {
             return String(path.dropFirst(prefix.count))
         }
         return DiagnosticLog.loggablePath(path)

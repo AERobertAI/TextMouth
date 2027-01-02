@@ -302,6 +302,19 @@ final class DiagnosticLogTests: XCTestCase {
         XCTAssertEqual(loggable("Library/Fiction"), "Library/Fiction")
     }
 
+    /// The name of a temporary book's file would tell what was read (FR131), whichever way the system spells its folder.
+    func testLoggablePathNamesNoFileOfATemporaryBook() {
+        let file = MachineLocalPaths.temporaryBooks.appendingPathComponent("A1/Book.tmb/Field Notes.epub")
+        for prefix in DiagnosticLog.dataDirectoryPrefixes(of: MachineLocalPaths.temporaryBooks) {
+            let path = prefix + "A1/Book.tmb/Field Notes.epub"
+            XCTAssertTrue(MachineLocalPaths.isTemporarySource(path), path)
+            XCTAssertEqual(DiagnosticLog.loggablePath(path), DiagnosticLog.temporaryBookFile)
+        }
+        XCTAssertEqual(ImportScratchSpace.loggablePath(file), DiagnosticLog.temporaryBookFile)
+        let other = MachineLocalPaths.workingCopies.appendingPathComponent("Field Notes.epub")
+        XCTAssertEqual(ImportScratchSpace.loggablePath(other), "Working Copies/Field Notes.epub")
+    }
+
     /// The prefixes cut from lines always end in a slash, come longest
     /// first, and never include the root directory itself.
     func testDataDirectoryPrefixes() {

@@ -34,8 +34,10 @@ extension Optional where Wrapped == UUID {
 ///   paths in it (`Library/Fiction/Dune-…tmb/content.md`), and
 ///   `loggablePath(_:)` names anything outside the data directory by its name
 ///   alone.
-/// - **Book titles only in `event` lines.** A trace line names a book by the
-///   first eight characters of its ID.
+/// - **Book titles only in `event` lines,** as `Book.diagnosticTitle` gives
+///   them. A trace line names a book by the first eight characters of its ID.
+/// - **Nothing that tells which temporary book was read** (FR131): neither
+///   its title nor the name of a file of its own (`Book.opaqueLogTag`).
 /// - **English in every language**, so one search finds a line in everyone's
 ///   log: counts and numbers are written plainly
 ///   (`CountWording.englishSeconds(_:)`), never as the interface writes them.
@@ -195,7 +197,7 @@ package enum DiagnosticLog {
     /// data directory, or only its name when it lies anywhere else. A relative
     /// path is already loggable and is returned as it is. Before the app
     /// installs its sink no data directory is known, so an absolute path is
-    /// named by its name alone.
+    /// named by its name alone. A file of a temporary book isn't named at all.
     package static func loggablePath(_ path: String) -> String {
         loggablePath(path, dataDirectory: Gate.shared.dataDirectory ?? noDataDirectory)
     }
@@ -212,9 +214,13 @@ package enum DiagnosticLog {
         for prefix in dataDirectoryPrefixes(of: dataDirectory) where path.hasPrefix(prefix) {
             return String(path.dropFirst(prefix.count))
         }
+        guard !MachineLocalPaths.isTemporarySource(path) else { return temporaryBookFile }
         guard path.hasPrefix("/") else { return path }
         return (path as NSString).lastPathComponent
     }
+
+    /// What a line calls any file of a temporary book (FR131).
+    package static let temporaryBookFile = "a temporary book's file" // l10n: no (debug log)
 
     /// `message` as a log line may hold it: on one line, every line break
     /// made a space so each entry stays one line, and with the data
