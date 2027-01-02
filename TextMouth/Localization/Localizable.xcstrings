@@ -8269,6 +8269,162 @@
         }
       }
     },
+    "audioEditError.editedElsewhere" : {
+      "comment" : "Audio edit error: another device edited the same audio, so the command just given was not carried out.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حُرِّر هذا الصوت في مكان آخر في هذه الأثناء، لذا لم يُنفَّذ أي شيء. أصبحت تلك التعديلات موجودة الآن في المحرر. تحقق من موضعك، ثم حاول مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এর মধ্যে এই অডিও অন্য কোথাও সম্পাদনা করা হয়েছে, তাই কিছুই করা হয়নি। এডিটরে এখন সেই সম্পাদনাগুলো আছে। আপনি কোথায় আছেন দেখে নিন, তারপর আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses Audio wurde inzwischen anderswo bearbeitet, daher wurde nichts getan. Der Editor enthält diese Bearbeitungen jetzt. Prüfe, wo du bist, und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This audio was edited elsewhere in the meantime, so nothing was done. The editor now has those edits. Check where you are, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mientras tanto, este audio se editó en otro lugar, así que no se hizo nada. El editor ya tiene esas ediciones. Comprueba dónde estás y vuelve a intentarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در این فاصله این صدا در جای دیگری ویرایش شده است، بنابراین کاری انجام نشد. اکنون آن ویرایش‌ها در ویرایشگر هستند. ببینید کجا هستید، سپس دوباره امتحان کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Entre-temps, cet audio a été modifié ailleurs, donc rien n’a été fait. L’éditeur contient maintenant ces modifications. Vérifiez où vous êtes, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השמע הזה נערך בינתיים במקום אחר, ולכן לא בוצע דבר. העריכות האלה נמצאות כעת בעורך. בדוק היכן אתה נמצא ואז נסה שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस बीच यह ऑडियो कहीं और संपादित किया गया, इसलिए कुछ नहीं किया गया। एडिटर में अब वे संपादन हैं। देखें कि आप कहाँ हैं, फिर दोबारा कोशिश करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sementara itu, audio ini telah diedit di tempat lain, jadi tidak ada yang dilakukan. Editor kini memuat editan tersebut. Periksa posisi Anda, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nel frattempo questo audio è stato modificato altrove, quindi non è stato fatto nulla. Ora l’editor contiene quelle modifiche. Controlla dove ti trovi, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "その間にこのオーディオが別の場所で編集されたため、何も行われませんでした。その編集内容はエディタに反映されています。現在の位置を確認してから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "그 사이에 이 오디오가 다른 곳에서 편집되어 아무 작업도 하지 않았습니다. 이제 편집기에 그 편집이 반영되어 있습니다. 현재 위치를 확인한 다음 다시 시도하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze audio is intussen ergens anders bewerkt, dus er is niets gedaan. De editor heeft die bewerkingen nu. Kijk waar je bent en probeer het dan opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "W międzyczasie ten dźwięk edytowano gdzie indziej, więc nic nie zrobiono. Edytor ma już te edycje. Sprawdź, gdzie jesteś, a potem spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enquanto isso, este áudio foi editado em outro lugar, então nada foi feito. O editor agora tem essas edições. Confira onde você está e tente de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Тем временем это аудио изменили в другом месте, поэтому ничего не сделано. Теперь эти правки есть и в редакторе. Проверьте, где вы находитесь, и повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det här ljudet har under tiden redigerats någon annanstans, så ingenting gjordes. Redigeraren har nu de redigeringarna. Kontrollera var du är och försök sedan igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ระหว่างนั้นเสียงนี้ถูกแก้ไขจากที่อื่น จึงยังไม่ได้ทำอะไร ตอนนี้ตัวแก้ไขมีการแก้ไขเหล่านั้นแล้ว ตรวจดูตำแหน่งของคุณ แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu ses bu arada başka bir yerde düzenlendi, bu yüzden hiçbir şey yapılmadı. Düzenleyicide artık o düzenlemeler var. Nerede olduğunuza bakın, sonra yeniden deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Тим часом це аудіо відредагували в іншому місці, тож нічого не зроблено. Тепер ці правки є і в редакторі. Перевірте, де ви перебуваєте, і спробуйте ще раз."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس دوران اس آڈیو میں کہیں اور ترمیم کی گئی، اس لیے کچھ نہیں کیا گیا۔ ایڈیٹر میں اب وہ ترامیم موجود ہیں۔ دیکھ لیں کہ آپ کہاں ہیں، پھر دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trong lúc đó, âm thanh này đã được chỉnh sửa ở nơi khác nên chưa có gì được thực hiện. Trình sửa hiện đã có các chỉnh sửa đó. Hãy kiểm tra vị trí của bạn rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此音频在此期间已在别处被编辑，因此未执行任何操作。编辑器现已包含那些编辑内容。请确认当前位置，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此音訊在此期間已在別處編輯過，因此未執行任何動作。編輯器現在已包含那些編輯內容。請確認目前位置，然後再試一次。"
+          }
+        }
+      }
+    },
     "audioEditError.fileOutsidePackage" : {
       "comment" : "Audio edit error: saved history points outside book package.",
       "extractionState" : "manual",

@@ -347,6 +347,7 @@ extension AudioEditorModel {
         defer { isWorking = false }
         stopPlayingForEdit()
         let count = session.list.cursor, markersDeleted = markers.count
+        let known = session.timeline
         do {
             let preview = try await session.revertToOriginal(deleting: markers)
             markers = []
@@ -355,7 +356,7 @@ extension AudioEditorModel {
             measureLevels()
             announce(AudioEditorWording.reverted(count, markers: markersDeleted))
         } catch {
-            announceFailure(error)
+            await refuse(error, since: known)
         }
     }
 
