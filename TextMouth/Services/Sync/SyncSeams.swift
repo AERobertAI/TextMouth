@@ -85,6 +85,16 @@ enum SyncProblem: Error, Equatable, Sendable {
     /// A coordinated read or write of a file in the folder did not begin within its limit: the system's file
     /// coordination, iCloud Drive, or another app held the file. Never a download not come (B54).
     case folderBusy
+    /// TextMouth's own files of the sync, on this device, can't be read or made (B419).
+    case cannotOpen
+    /// This device's disk has no room for what the sync writes (B504): never iCloud Drive's room, which is `.outOfSpace`.
+    case deviceFull
+
+    /// What `error`, of a read or write on this device that names no problem itself, means: a full disk, or files that
+    /// can't be opened.
+    init(onThisDevice error: any Error) {
+        self = ErrorLogDescription.isOutOfSpace(error) ? .deviceFull : .cannotOpen
+    }
 }
 
 /// What started a sync.
@@ -102,7 +112,7 @@ struct SyncStatus: Equatable, Sendable {
     /// How many books the setting "Books you open or keep" would take off this device but kept, because their copies in
     /// iCloud Drive are not confirmed yet (FR45); never a count of what was removed.
     var removalsWaiting = 0
-    /// How many books "All books" would download but cannot, for want of room on this device (FR45).
+    /// How many books "All books", or keeping them, would download but cannot, for want of room on this device (FR45).
     var booksShortOfRoom = 0
     /// How many books of this device keep their old files, for want of room for the ones another device made (FU109).
     var updatesShortOfRoom = 0

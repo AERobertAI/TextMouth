@@ -169,7 +169,8 @@ final class TranscriptionJobCenter: ObservableObject {
     /// What transcribes the books.
     private let service: TranscriptionService
     /// What saves a transcript into its book, off the main thread.
-    private let install: @Sendable (Transcript, Book) throws -> TranscriptInstallation
+    typealias Install = @Sendable (Transcript, Book, TranscriptStore.Revision) throws -> TranscriptInstallation
+    private let install: Install
     /// Which books the library rows call transcribed.
     private let transcribedBooks: TranscribedBooks
     /// Settles and ends the Edit Text session of a book, whose edits of the
@@ -203,16 +204,14 @@ final class TranscriptionJobCenter: ObservableObject {
     /// unless a test passes others.
     init(
         service: TranscriptionService = .shared,
-        install: @escaping @Sendable (Transcript, Book) throws -> TranscriptInstallation = {
-            try TranscriptStore.install($0, for: $1)
-        },
+        install: Install? = nil,
         transcribedBooks: TranscribedBooks = .shared,
         pauseTextEdit: @escaping @MainActor (Book) async -> Bool = { await BookTextEditor.shared.pauseEditing(of: $0) },
         resumeTextEdit: @escaping @MainActor (Book) async -> Void = { await BookTextEditor.shared.resumeEditing(of: $0) },
         progressGap: Duration = TranscriptionJobCenter.progressInterval
     ) {
         self.service = service
-        self.install = install
+        self.install = install ?? { try TranscriptStore.install($0, for: $1, reviewed: $2) }
         self.transcribedBooks = transcribedBooks
         self.pauseTextEdit = pauseTextEdit
         self.resumeTextEdit = resumeTextEdit
@@ -222,11 +221,15 @@ final class TranscriptionJobCenter: ObservableObject {
     /// Starts transcribing `book` in `language`, a locale identifier the
     /// Transcribe Audio sheet resolved, saving the transcript into the book
     /// as `library` holds it once the audio is transcribed, and announcing
-    /// from `window`.
+    /// from `window`. Without a reviewed revision it may only add a first
+    /// transcript, even if another arrives while recognition runs.
     /// - Returns: Whether it started: false while another transcription is
     ///   under way, which the sheet says before Transcribe is offered.
     @discardableResult
-    func start(_ book: Book, language: String, library: LibraryViewModel, window: PlatformWindow?) -> Bool {
+    func start(
+        _ book: Book, language: String, library: LibraryViewModel, window: PlatformWindow?,
+        reviewed: TranscriptStore.Revision = .missing
+    ) -> Bool {
         guard current == nil else { return false }
         let job = TranscriptionJob(id: UUID(), bookID: book.id, bookTitle: book.title, startedAt: Date())
         current = job
@@ -271,17 +274,20 @@ final class TranscriptionJobCenter: ObservableObject {
                 await StorageBoundary.shared.waitForRelease(after: StorageBoundary.shared.releases)
                 guard let current = library?.bookByID(book.id) else { throw TranscriptionError.bookRemoved }
                 guard !Task.isCancelled else { throw TranscriptionError.cancelled }
-                // The new transcript replaces the one the user may be
-                // editing, as the sheet said it would: an edit saved but not
-                // yet checked is taken first, then the session ends, and the
-                // install replaces the text (one it could not take is kept
-                // beside content.md as it is replaced). If the install fails,
-                // the session begins again, so the user's later saves are
-                // still taken.
+                // Settle pending edits before the install compares the
+                // transcript with the one the sheet described. A new edit
+                // keeps its place and the editing session resumes on failure.
                 let wasEditing = await self?.pauseTextEdit(current) ?? false
                 let installation: TranscriptInstallation
                 do {
-                    installation = try await OffMainWork.runThrowing { try install(transcript, current) }
+                    // A cancel can arrive while the editor settles or while
+                    // the save waits on the dispatch queue. That queue has
+                    // no current Swift task, so check the job's own handle.
+                    let running = self?.task
+                    installation = try await OffMainWork.runThrowing {
+                        guard running?.isCancelled == false else { throw TranscriptionError.cancelled }
+                        return try install(transcript, current, reviewed)
+                    }
                 } catch {
                     if wasEditing { await self?.resumeTextEdit(current) }
                     throw error

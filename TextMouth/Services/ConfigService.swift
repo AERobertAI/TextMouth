@@ -103,6 +103,9 @@ final class ConfigService: ObservableObject {
     /// Whether the waiting save may make a missing config.json: true when
     /// any save merged into it may (`scheduleSave(creatingAwaitedFile:)`).
     private var scheduledSaveMayCreateFile = true
+    /// Whether the latest save failed, so an edit of the file found after it
+    /// is the later change (`applyExternalEdit(_:)`, B434).
+    private var lastSaveFailed = false
 
     /// Hears when the data directory is available again.
     private var availabilitySubscription: AnyCancellable?
@@ -1110,6 +1113,7 @@ final class ConfigService: ObservableObject {
             try fileOperations.write(data, fileURL)
         } catch {
             log("could not save \(fileURL.path): \(error)")
+            lastSaveFailed = true
             // The settings in use are not on disk: the user is told, not only
             // the log (TODO S09). A retry saves the settings as they are then,
             // the same ones unless a later change has saved them itself; it
@@ -1137,6 +1141,7 @@ final class ConfigService: ObservableObject {
     private func recordAgreement(_ data: Data) {
         lastHandledContents = data
         lastSyncedConfig = config
+        lastSaveFailed = false
         PersistenceFailureCenter.shared.recordSuccess(.configuration)
     }
 
@@ -1285,9 +1290,12 @@ final class ConfigService: ObservableObject {
     /// is, for whoever edited it to correct; the debug log says why, once,
     /// since the same bytes are not examined twice.
     ///
-    /// Changes made here whose save is still waiting (PERF17) stand: the
-    /// edit is merged with them, as a save merges an edit it finds, rather
-    /// than replacing them, and the waiting save then writes both.
+    /// Changes made here that the file doesn't hold yet stand: their save is
+    /// still waiting (PERF17), failed (B434), or waits for the file to arrive
+    /// from the cloud. The edit is merged with them, as a save merges an edit
+    /// it finds, rather than replacing them, and the next save writes both.
+    /// Only after a failed save does the edit win a setting that both
+    /// changed, being the later change.
     private func applyExternalEdit(_ contents: Data) {
         lastHandledContents = contents
         let edited: AppConfig
@@ -1297,9 +1305,10 @@ final class ConfigService: ObservableObject {
             logUnreadableFile(error)
             return
         }
-        let applied = hasScheduledSave
-            ? Self.merging(ours: config, theirs: edited, base: lastSyncedConfig ?? config)
-            : edited
+        let base = lastSyncedConfig ?? config
+        let applied = config == base
+            ? edited
+            : Self.merging(ours: config, theirs: edited, base: base, editIsLater: lastSaveFailed)
         lastSyncedConfig = edited
         adopt(applied)
         // A value the file could not hold as written was repaired. Writing
@@ -1366,19 +1375,22 @@ final class ConfigService: ObservableObject {
     /// process changed keeps its value, and every other field takes the
     /// edit's. When both changed a field, this process's value wins, being
     /// the later change: the edit was already on disk when this process saved.
+    /// With `editIsLater`, the edit's wins.
     /// A field holding an object, such as the shortcuts of every action, is
     /// merged entry by entry the same way, so this process's change to one
     /// action's shortcuts and the edit's change to another's both stand.
     ///
     /// Fields are compared as config.json holds them, so the merge follows
     /// `AppConfig`'s coding keys and needs no list of fields of its own.
-    nonisolated static func merging(ours: AppConfig, theirs: AppConfig, base: AppConfig) -> AppConfig {
+    nonisolated static func merging(
+        ours: AppConfig, theirs: AppConfig, base: AppConfig, editIsLater: Bool = false
+    ) -> AppConfig {
         guard let oursFields = try? jsonFields(of: ours),
               let baseFields = try? jsonFields(of: base),
               let theirsFields = try? jsonFields(of: theirs) else {
             return ours
         }
-        let mergedFields = mergedJSONObject(ours: oursFields, theirs: theirsFields, base: baseFields)
+        let mergedFields = mergedJSONObject(ours: oursFields, theirs: theirsFields, base: baseFields, editIsLater: editIsLater)
         guard let data = try? JSONSerialization.data(withJSONObject: mergedFields),
               let merged = try? decode(data) else {
             return ours
@@ -1387,21 +1399,25 @@ final class ConfigService: ObservableObject {
     }
 
     /// One JSON object merged: `theirs`, with each entry this process changed
-    /// from `base` taking this process's value. An entry that is an object on
+    /// from `base` taking this process's value, unless the edit changed it
+    /// too and is the later one (`editIsLater`). An entry that is an object on
     /// all three sides is merged the same way, one level further in; any
     /// other changed entry is taken whole.
     private nonisolated static func mergedJSONObject(
         ours: [String: Any],
         theirs: [String: Any],
-        base: [String: Any]
+        base: [String: Any],
+        editIsLater: Bool
     ) -> [String: Any] {
         var merged = theirs
         for (key, value) in ours where !sameJSONValue(value, base[key]) {
             if let oursObject = value as? [String: Any],
                let theirsObject = theirs[key] as? [String: Any],
                let baseObject = base[key] as? [String: Any] {
-                merged[key] = mergedJSONObject(ours: oursObject, theirs: theirsObject, base: baseObject)
-            } else {
+                merged[key] = mergedJSONObject(
+                    ours: oursObject, theirs: theirsObject, base: baseObject, editIsLater: editIsLater
+                )
+            } else if !editIsLater || sameJSONValue(theirs[key], base[key]) {
                 merged[key] = value
             }
         }

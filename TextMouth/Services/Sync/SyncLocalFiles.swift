@@ -29,13 +29,16 @@ struct SyncDeviceState: Codable, Equatable, Sendable {
     var recordedRuleLists: [String]?
 }
 
-/// Each other device's last `seq` this device has merged (`cursors.json`).
+/// Each other device's last `seq` this device has merged: in `registers.json`, and in `cursors.json` for TextMouth 0.6.21 and
+/// earlier.
 struct SyncCursors: Codable, Equatable, Sendable {
     /// Device ID to the last `seq` merged from it.
     var merged: [String: Int] = [:]
     /// The devices whose files were read with what belongs to an episode (FR56). TextMouth 0.6.19 and earlier left those
     /// entries out, and wrote no such list (`SyncReader.readAgain`).
     var withEpisodes: Set<String>?
+    /// Whether `registers.json` was saved with these. A file there without any is then older, and they don't count (B485).
+    var areInRegisters: Bool?
 }
 
 /// The files a device keeps for itself in `Sync/<store id>/` of its data
@@ -196,8 +199,8 @@ struct SyncLocalFiles: Sendable {
     /// Saves the device's state.
     func saveDevice(_ state: SyncDeviceState) throws { try write(state, to: deviceURL) }
 
-    /// The clock, or a new one for `device`.
-    func loadClock(device: String) -> SyncClock { read(SyncClock.self, at: clockURL) ?? SyncClock(device: device) }
+    /// The clock of `device`. An older file put back can be of the ID this device had before: only its time counts.
+    func loadClock(device: String) -> SyncClock { SyncClock(device: device, after: read(SyncClock.self, at: clockURL)) }
     /// Saves the clock.
     func saveClock(_ clock: SyncClock) throws { try write(clock, to: clockURL) }
 
@@ -249,6 +252,31 @@ struct SyncLocalFiles: Sendable {
     /// device joined. Nil while sync is off, and before the first record.
     static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
         ofJoinedStore(in: dataDirectory, preferences: preferences)?.recordedArrangement()
+    }
+
+    /// Forgets that record in every store this device ever joined, where library.json has to be made again without what it
+    /// held while sync is off (FU132). With sync on the record gives it back. Off, it may be long out of date, but once a
+    /// store is joined again it is what the library is measured against: an emptied Reading List and folders with new IDs
+    /// would go to every device as the listener's changes. Without it this device joins as a new one, which takes nothing
+    /// from the others, and has the list and the feeds' folders from them.
+    static func forgetLibraryWhileOff(in dataDirectory: URL, preferences: UserDefaults) {
+        guard ofJoinedStore(in: dataDirectory, preferences: preferences) == nil else { return }
+        let stores = dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true)
+        for store in (try? FileManager.default.contentsOfDirectory(at: stores, includingPropertiesForKeys: nil)) ?? [] {
+            do {
+                try SyncLocalFiles(root: store).forgetLibrary()
+            } catch {
+                DiagnosticLog.event(.storage, "SYNC_RUN: the record of a lost library is still in \(store.lastPathComponent): \(error)") // l10n: no (debug log, English)
+            }
+        }
+    }
+
+    /// Takes the library out of the baseline, which then holds only which versions of the books' contents are here.
+    func forgetLibrary() throws {
+        var baseline = loadBaseline()
+        guard baseline.hasLibraryRecord else { return }
+        baseline.keepOnlyContent()
+        try saveBaseline(baseline)
     }
 
     /// The number of the library.json beside which that record was saved (B120): every launch asks, so nothing else of the

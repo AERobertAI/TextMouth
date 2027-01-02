@@ -15,7 +15,8 @@ import XCTest
 @MainActor
 final class PhoneWholeWordsTests: XCTestCase {
     /// The width of the Settings column's text on the phone the audit runs on: its 402 points less the 16-point margins.
-    private let width: CGFloat = 370
+    /// A test of a narrower row sets its own.
+    private var width: CGFloat = 370
 
     /// The traits of the largest text size iOS offers.
     private let largest = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
@@ -83,6 +84,26 @@ final class PhoneWholeWordsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(captionHeight, instruction.height + 1)
         // The unpadded button can round to the nearest display pixel.
         XCTAssertGreaterThanOrEqual(buttonHeight + 0.5, action.height)
+    }
+
+    /// The Add button of a list in Edit Details, as the sheet makes it, and the label of its switch for the EPUB file, each
+    /// in the width its row left it in the audit's run. The audit calls these rows clipped (`Accepted.editDetailsLastRows`):
+    /// at the largest size they must be at least as tall as their wrapped words.
+    func testTheLastRowsOfEditDetailsHoldTheirWords() throws {
+        let button = BookDetailsWording.addName(BookDetailsWording.contributor)
+        let choice = EPUBMetadataSaveWording.writeBackToggleTitle
+        let rows: [(words: String, width: CGFloat, view: AnyView)] = [
+            // A list with no names draws its Add button alone.
+            (button, 330, AnyView(VStack { BookNameFields(contributors: .constant(nil), typed: []) })),
+            (choice, 254, AnyView(Text(choice).phoneWholeWords())),
+        ]
+        for row in rows {
+            width = row.width
+            let measure = needed(row.words, style: .body)
+            XCTAssertGreaterThan(measure.lines, 1, "\(row.words) is not wrapped at the largest size, which this test needs")
+            let frame = try height(of: row.view)
+            XCTAssertGreaterThanOrEqual(frame, measure.height, "\(row.words) is cut")
+        }
     }
 
     /// The modifier itself, which a switch's label takes: a label of several lines is a point taller than its words.

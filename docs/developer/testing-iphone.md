@@ -162,6 +162,17 @@ These keep the interface tests short (TL93).
   Where a test touches something next or waits again, it asks with `appears(within:)` and `disappears(within:)`, which look at once.
   What stood behind a sheet or an alert that is closing may not be back yet, and `disappears(within:)` would take it for gone: there a test uses XCUITest's own wait, best after a button of the screen underneath can be pressed again.
 
+### Book Actions during an automatic change of book
+<!-- id: iphone-book-actions-advance; keys: Q91, Book Actions, automatic advance, TEXTMOUTH_UI_BOOK_ACTIONS; src: TextMouthiOSUITests/ReaderUITests.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneSession.swift -->
+
+`ReaderUITests.testBookActionsDuringAutomaticAdvance` opens Book Actions in one of two imported books.
+Once a command can be pressed, the test signals the Debug app through `TEXTMOUTH_UI_BOOK_ACTIONS`, a folder the simulator shares with the test.
+The app posts `.continueToNextBook` without requesting playback and reports when the other book has loaded.
+Look for `Q91` in `ios-ui.log` or the attachment named "Q91 Book Actions".
+The test checks the chosen row at each press and identifies the book in Edit Text, Book Settings, Export and Protect with Password.
+Search in Book and Sleep Timer must return to the chosen book when closed.
+Search Library must open after the reader that supplied its menu has closed.
+
 ## Storage and timer controls
 <!-- id: phone-storage-timer-ui; keys: duplicate, presets, restart, focus; src: TextMouthiOSUITests/PhoneLibraryStorageUITests.swift, TextMouthiOSUITests/RestartGestureUITests.swift, TextMouthiOSUITests/FeedInfoUITests.swift -->
 

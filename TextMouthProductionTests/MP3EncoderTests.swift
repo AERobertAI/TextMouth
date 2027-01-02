@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+import TextMouthExport
 @testable import TextMouthParsers
 
 /// Writing MP3 with the LAME encoder built into TextMouth (FR04): LAME is
@@ -99,6 +100,24 @@ final class MP3EncoderTests: XCTestCase {
     }
 
     // MARK: - The Tag
+
+    /// Keep a full language code beside the three-letter ID3 code. A
+    /// book's publication date is not its recording year (TYER).
+    func testPublicationInID3() throws {
+        var book = ExportBookDetails(title: "Accounts", language: "en-GB")
+        book.publisher = "Études Press"
+        book.publicationDate = "1980-03"
+        book.named.bookDescription = "Maps & plans."
+        let tag = MP3Tag(publication: book)
+        let frames = Self.frames(in: Array(tag.encoded()), from: 10)
+        XCTAssertEqual(frames.first { $0.id == "TPUB" }?.content, Self.utf16Text("Études Press"))
+        XCTAssertEqual(frames.first { $0.id == "TLAN" }?.content, Self.utf16Text("eng"))
+        XCTAssertFalse(frames.contains { $0.id == "TYER" })
+        for (name, value) in [("PUBLISHDATE", "1980-03"), ("LANGUAGE_TAG", "en-GB"), ("DESCRIPTION", "Maps & plans.")] {
+            let expected = Self.utf16Text(name) + [0, 0] + Array(Self.utf16Text(value).dropFirst())
+            XCTAssertTrue(frames.contains { $0.id == "TXXX" && $0.content == expected }, name)
+        }
+    }
 
     /// The tag is ID3 version 2.3: its header with the size of what follows
     /// as a synchsafe number, then the title and author in UTF-16, the

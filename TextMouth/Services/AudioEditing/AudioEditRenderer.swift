@@ -1,5 +1,6 @@
 import AVFoundation
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 // MARK: - Formats
@@ -416,14 +417,18 @@ struct AudioRenderMetadata: Equatable, Sendable {
     fileprivate(set) var details: NamedDetails
     /// A new front cover, or nil to keep the base's common artwork (FR124).
     let cover: AudioExportCover?
+    /// The publication named by a book export. Ordinary audio edits keep the file's own tags.
+    let publication: ExportBookDetails?
 
     /// The tags of a book called `title`, by `author`, with the `details` the
     /// library knows of it; none for a render that keeps its base's.
-    init(title: String, author: String?, details: NamedDetails = NamedDetails(), cover: AudioExportCover? = nil) {
+    init(title: String, author: String?, details: NamedDetails = NamedDetails(), cover: AudioExportCover? = nil,
+         publication: ExportBookDetails? = nil) {
         self.title = title
         self.author = author
         self.details = details
         self.cover = cover
+        self.publication = publication
     }
 }
 
@@ -797,7 +802,8 @@ enum AudioEditRenderer {
         var replaced: Set<AVMetadataKey> = [.commonKeyTitle]
         if metadata.author != nil { replaced.insert(.commonKeyArtist) }
         if metadata.cover != nil { replaced.insert(.commonKeyArtwork) }
-        var items: [AVMetadataItem] = []
+        var items = metadata.publication?.mpeg4PublicationItems ?? []
+        replaced.formUnion(items.compactMap(\.commonKey))
         let asset = try AudioEditBase.checkedAsset(at: base, name: base.lastPathComponent, preciseTiming: false)
         let common = (try? await asset.load(.commonMetadata)) ?? []
         for item in common {

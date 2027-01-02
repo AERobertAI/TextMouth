@@ -517,17 +517,26 @@ package enum BraillePageAnalyzer {
         /// The offsets of Roman print numbers confirmed by their layout
         /// or neighbours. An unsigned numeral can also be a word.
         private var romanPrintNumbers = Set<Int>()
+        /// The cells each page's rows leave blank for the paper's left margin
+        /// (`leftMargins()`); empty for a file with no margin, as nearly all are.
+        private var margins: [Int] = []
 
         init(file: BrailleFilePages) {
             self.file = file
             self.cells = file.cells
+            if file.kind != .brl { margins = leftMargins() }
         }
 
         // MARK: Rows
 
-        /// The rows of page `page`, each with its trailing blank cells dropped.
+        /// The rows of page `page`, each with the page's left margin and its
+        /// trailing blank cells dropped.
         func rows(ofPage page: Int) -> [Span] {
-            file.rows(ofPage: page).map { Span(trimmedTrailingBlanks(of: file.cellRange(ofRow: $0))) }
+            let margin = margins.isEmpty ? 0 : margins[page]
+            return file.rows(ofPage: page).map {
+                let row = trimmedTrailingBlanks(of: file.cellRange(ofRow: $0))
+                return Span(min(row.lowerBound + margin, row.upperBound)..<row.upperBound)
+            }
         }
 
         /// `range` with its trailing blank cells left out.
@@ -544,6 +553,64 @@ package enum BraillePageAnalyzer {
             var lead = span.range.lowerBound
             while lead < span.range.upperBound, cells[lead] == blank { lead += 1 }
             return Row(indent: lead - span.range.lowerBound, content: Span(lead..<span.range.upperBound), room: room)
+        }
+
+        // MARK: Left margin
+
+        /// The rows that begin furthest to the left on one side of the sheets.
+        private struct LeftEdge {
+            /// The cells before them.
+            var indent = Int.max
+            /// Those that go on from a full row, as a paragraph's do, the pages
+            /// with one, and the others: the lines of a list, a poem, or a title page.
+            var runovers = 0, pages = 0, others = 0
+
+            /// Notes the rows of a page, whose cells are in `cells`.
+            mutating func note(_ rows: [Row], in cells: [UInt8]) {
+                let end = rows.map(\.length).max() ?? 0
+                var hasRunover = false
+                for (row, above) in zip(rows, [nil] + rows) where !row.isBlank && row.indent <= indent {
+                    if row.indent < indent {
+                        self = LeftEdge(indent: row.indent)
+                        hasRunover = false
+                    }
+                    if let above, !above.isBlank, above.length + 1 + firstWord(of: row, in: cells).count > end {
+                        runovers += 1
+                        hasRunover = true
+                    } else {
+                        others += 1
+                    }
+                }
+                if hasRunover { pages += 1 }
+            }
+        }
+
+        /// The cells that are blank in every row of a page because the paper
+        /// has a margin there (FU146). No format says so, and with them no
+        /// paragraph runs over in cell 1, so that each row was one.
+        ///
+        /// The two sides of a sheet are judged apart, since on the back "the
+        /// outer and inner margins have switched places" (OBFL). A side's
+        /// margin is as wide as its leftmost rows are set in, if they are the
+        /// runovers of paragraphs. A side without those, as the back of a
+        /// title page, has the other's margin at most; and one or two pages
+        /// with them, beside a side without a margin, may be one long quotation.
+        private func leftMargins() -> [Int] {
+            let fronts = Set(file.sectionStarts)
+            var sides: [Int] = []
+            var edges = [LeftEdge(), LeftEdge()]
+            for page in 0..<file.pageCount {
+                let side = fronts.contains(page) ? 0 : 1 - (sides.last ?? 1)
+                sides.append(side)
+                edges[side].note(rows(ofPage: page).map { makeRow($0) }, in: cells)
+                // Nearly every file shows by its second page that it has none.
+                if edges[0].indent == 0, edges[1].indent == 0 { return [] }
+            }
+            let widest = zip(edges, edges.reversed()).map { edge, other in
+                // The row below a running head and its page number follows a full row, too: one on each page tells nothing.
+                edge.runovers > edge.others + edge.pages && (edge.pages > 2 || other.indent > 0) ? edge.indent : 0
+            }.max() ?? 0
+            return widest == 0 ? [] : sides.map { min(edges[$0].indent, widest) }
         }
 
         // MARK: Width
@@ -563,7 +630,7 @@ package enum BraillePageAnalyzer {
         /// The line width is held to `widthRange`:
         ///
         /// 1. a PEF's declared width (its volume's `cols`), when there is one
-        ///    and no other column of page numbers;
+        ///    and no left margin or other column of page numbers;
         /// 2. else the most common length among the pages' last rows that end
         ///    in a number word after at least 3 blank cells (a braille page
         ///    number, as the layout writes it at the right margin), the longer
@@ -621,7 +688,7 @@ package enum BraillePageAnalyzer {
             // leave a margin at the right: the numbers then say where the
             // lines end. A volume's width is the book's, whatever its own say.
             if let declared = file.lineWidth, widthRange.contains(declared),
-               file.kind != .pef || (column?.value ?? 0) < minNumbersOfColumn { return declared }
+               file.kind != .pef || margins.isEmpty && (column?.value ?? 0) < minNumbersOfColumn { return declared }
             if let column { return min(max(column.key, widthRange.lowerBound), widthRange.upperBound) }
             // Without a page number to measure, a short book's centered
             // heading would measure off center against its longest row, which

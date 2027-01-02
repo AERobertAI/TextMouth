@@ -17,6 +17,136 @@ final class PhoneImportCopyTests: XCTestCase {
 
     // MARK: - The Plan
 
+    /// Simulate a disk that distinguishes case even on the simulator's
+    /// usual Mac volume. Every spelling of an earlier format wins.
+    func testEveryCaptionExtensionCanKeepMixedCapitalsInAnArchive() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Tracks", isDirectory: true)
+        let pairing = TranscriptPairing.inFolder(folder, reportUnmatched: true)
+        for (ending, format) in [("Vtt", TimedTextFormat.webVTT), ("sRt", .subRip), ("TtmL", .ttml),
+                                 ("DfXp", .ttml), ("iTT", .ttml), ("LrC", .lrc)] {
+            let caption = "Talk.1." + ending
+            let found = pairing.foundFile(forTrack: "Disc 2/Talk.1.wav") { url in
+                let name = url.lastPathComponent
+                if name == caption || (format == .webVTT && name == "Talk.1.srt") { return name }
+                return nil
+            }
+            XCTAssertEqual(found?.name, "Disc 2/" + caption)
+            XCTAssertEqual(found?.format, format)
+        }
+    }
+
+    /// A disk can hold two names that a case-insensitive lookup would
+    /// take for one. The order the folder lists them in decides nothing.
+    func testAnArchivedCompanionNeedsOneMatchUnlessTheStemIsExact() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Books", isDirectory: true)
+        let cases: [(owner: String, others: [String], wanted: String?)] = [
+            ("Book.mobi", ["book.ApNx"], "book.ApNx"),
+            ("Straße.azw3", ["STRASSE.apnx"], "STRASSE.apnx"),
+            ("Book.mobi", ["book.apnx", "BOOK.azw3"], nil),
+            ("Book.mobi", ["book.apnx", "BOOK.apnx"], nil),
+            ("Book.mobi", ["book.apnx", "Book.ApNx", "BOOK.azw3"], "Book.ApNx"),
+            ("Track.wv", ["TRACK.wVc", "Track.mp3"], "TRACK.wVc"),
+            ("Track.wv", ["track.wvc", "track.wv"], nil),
+            ("Track.wv", ["track.wvc", "TRACK.WvC"], nil),
+            ("Track.wv", ["track.wvc", "Track.WvC"], "Track.WvC"),
+        ]
+        var random = SeededGenerator(state: 449)
+        for example in cases {
+            let audio = example.owner.hasSuffix(".wv")
+            let owners = audio ? OwnAudioFormat.wavPack.fileExtensions : BookFormat.mobi.fileExtensions
+            for _ in 0..<8 {
+                let names = ([example.owner] + example.others).shuffled(using: &random)
+                let found = CompanionFiles.file(
+                    beside: folder.appendingPathComponent(example.owner, isDirectory: false),
+                    withExtension: audio ? "wvc" : "apnx", ownerExtensions: owners, names: names
+                ) { names.contains($0.lastPathComponent) }
+                XCTAssertEqual(found?.lastPathComponent, example.wanted, "\(names)")
+            }
+        }
+    }
+
+    /// One loose pick can also name two different owners on the
+    /// iPhone. The exact spelling wins whichever one was chosen first.
+    /// Without it, leave the companion separate for the usual refusal.
+    func testTwoSpellingsOfTheSourceDoNotShareACompanion() {
+        for (ending, companion) in [("wv", "wvc"), ("mobi", "apnx"), ("mp3", "VtT"), ("wav", "sRt")] {
+            for owners in [["Cue", "CUE"], ["CUE", "Cue"]] {
+                let books = owners.map { $0 + "." + ending }
+                let both = books + owners.reversed().map { $0 + "." + companion }
+                XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: both), [0, 1, 1, 0], "\(both)")
+                for name in ["Cue", "CUE", "cue"] {
+                    let names = books + [name + "." + companion]
+                    let expected = owners.firstIndex(of: name) ?? books.count
+                    XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: names), [0, 1, expected], "\(names)")
+                }
+            }
+        }
+    }
+
+    /// An iPhone's disk can hold a companion in the book's own capitals and
+    /// another in different ones. The exact name goes with the book wherever
+    /// it stands in the selection, and the other stays by itself.
+    func testTheExactCompanionWinsInEveryOrderOfTheSelection() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Shelf", isDirectory: true)
+        for (owner, exact, other) in [
+            ("Book.azw3", "Book.apnx", "BOOK.apnx"), ("Book.azw3", "Book.sdr/Book.apnx", "BOOK.sdr/Book.apnx"),
+            ("Talk.mp3", "Talk.vtt", "TALK.vtt"), ("Talk.wav", "Talk.srt", "talk.SRT"), ("Cue.wv", "Cue.wvc", "cue.wvc"),
+        ] {
+            for names in [
+                [owner, exact, other], [owner, other, exact], [exact, owner, other],
+                [exact, other, owner], [other, owner, exact], [other, exact, owner],
+            ] {
+                let files = names.map { folder.appendingPathComponent($0, isDirectory: false) }
+                let folders = PhoneImportCopyPlan.folderSharing(forItemsNamed: files.map(\.lastPathComponent)) { files[safe: $0] }
+                XCTAssertEqual(folders, names.map { names.firstIndex(of: $0 == exact ? owner : $0) ?? -1 }, "\(names)")
+            }
+        }
+    }
+
+    /// Two recordings can each have captions in more than one format.
+    /// A third spelling can't choose one, even with a common parent.
+    func testLooseCaptionsUseTheExactRecordingOrStaySeparate() {
+        let names = ["Track.mp3", "TRACK.mp3", "TRACK.VtT", "Track.srt", "TRACK.Srt", "track.ItT"]
+        let parent = URL(fileURLWithPath: "/Users/reader/Notes", isDirectory: true)
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names) { index in
+            guard names.indices.contains(index) else { return nil }
+            return parent.appendingPathComponent(names[index], isDirectory: false)
+        }
+        XCTAssertEqual(places.map(\.folder), [0, 1, 1, 0, 1, 5])
+        XCTAssertEqual(places.map(\.name), ["Track.mp3", "TRACK.mp3", "TRACK.vtt", "Track.srt", "TRACK.srt", "track.ItT"])
+    }
+
+    /// A found correction never accounts for another folder's copy on
+    /// a disk that can hold both folders.
+    func testChosenCompanionsKeepDistinctParentFolders() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Audio", isDirectory: true)
+        let book = folder.appendingPathComponent("Disc/Track.wv", isDirectory: false)
+        let companion = folder.appendingPathComponent("Disc/track.wvc", isDirectory: false)
+        let other = folder.appendingPathComponent("disc/track.wvc", isDirectory: false)
+        let remaining = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+            [book, other, companion], isCompanion: { $0.pathExtension == "wvc" }, companionOf: { _ in companion }
+        )
+        XCTAssertEqual(remaining, [book, other])
+    }
+
+    /// A ZIP preserves the spellings the user chose. The page map
+    /// should reach both the book and the check for unclaimed files.
+    func testAnArchivedKindlePageMapCanDifferByCase() throws {
+        let pages = Data(KindlePageFileTests.pageFile(pageMap: "(1,a,17)", positions: [25]))
+        let archive = try makeTemporaryZip(prefix: "FoldedPages", entries: [
+            "Shelf/Book.mobi": Data(MOBIFixture().data()), "Shelf/book.ApNx": pages
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let result = try FileImportService.importZip(from: archive)
+        for book in result.books { addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) } }
+        XCTAssertEqual(result.failures.map(\.fileName), [])
+        XCTAssertFalse(result.lacksSound)
+        let book = try XCTUnwrap(result.books.first)
+        let kept = try XCTUnwrap(KindlePageFile.companion(of: book.bookFileURL))
+        XCTAssertEqual(try Data(contentsOf: kept), pages)
+        XCTAssertEqual(KindlePageFile.beside(book.bookFileURL)?.pages.map(\.label), ["17"])
+    }
+
     /// Each item's scratch folder is its own, under `tmp/PhoneImport`.
     func testScratchFoldersAreUnderPhoneImport() {
         let temporary = URL(fileURLWithPath: "/private/var/mobile/tmp", isDirectory: true)

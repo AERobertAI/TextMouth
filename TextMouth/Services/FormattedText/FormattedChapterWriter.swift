@@ -62,6 +62,10 @@ struct FormattedChapter: Equatable, Sendable {
     /// The destinations of numbered Markdown marks. The script sends the
     /// number alone, so an address in the book can never choose a chapter.
     var notes: [Int: MarkdownStructure.Note] = [:]
+    /// Where speech reads each picture that answers a press by itself, in a
+    /// book's own document (`FormattedTextAlignment.Result.pictures`). To the
+    /// script they are the blocks after the last one.
+    var pictureStarts: [Int] = []
 
     /// The map as the script takes it: each block's start and length, flat.
     var scriptMap: [Int] {

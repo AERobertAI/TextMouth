@@ -125,6 +125,58 @@ final class BookSettingsLayoutTests: XCTestCase {
         XCTAssertFalse(rows(.details, in: layout).contains(.inCloud))
     }
 
+    /// Full information offers the same publication details whether a
+    /// book was a recording, plain text, or a structured book.
+    func testEveryKindOfBookShowsItsPublication() {
+        for format in [BookFormat.audio, .txt, .epub, .braille] {
+            let row = book(format) {
+                $0.epubPublisher = "Quay Press"
+                $0.epubPublicationDate = "1981-05"
+                $0.epubLanguage = "nl"
+            }
+            let info: LibraryBookInfo = switch format {
+            case .audio: .audio(row.storedAudioMetadata, isCloudOnly: true)
+            case .epub: .epub(row.storedEPUBMetadata, isCloudOnly: true)
+            default: .simple
+            }
+            let facts = Layout(of: row, info: info).facts
+            XCTAssertEqual(facts.first { $0.label == "Publisher" }?.value, "Quay Press")
+            XCTAssertEqual(facts.first { $0.label == "Publication Date" }?.value, "1981-05")
+            XCTAssertEqual(facts.first { $0.label == "Language" }?.value, "nl")
+        }
+    }
+
+    /// Every entry is in full information. Keep commas in a subject and
+    /// keep the role beside the person it belongs to.
+    func testFullInformationDoesNotShortenTheNewDetails() {
+        var named = NamedDetails()
+        named.setContributors([
+            .init("B. Webb", role: "trl"), .init("S. Cole", role: "edt"), .init("J. Das", role: "ill"),
+            .init("calibre (5.36.0) [http://calibre-ebook.com]", role: "bkp"),
+            .init("calibre (9.18.0) [http://calibre-ebook.com]"),
+        ])
+        named.subjects = ["Maps, early", "Europe"]
+        named.bookDescription = "Part one.\n\nPart two."
+        let row = book(.txt) {
+            $0.details = BookDetails(named)
+            $0.epubPublisher = "Quay Press"
+            $0.epubPublicationDate = "1981"
+            $0.epubLanguage = "en"
+            $0.epubISBN = "9780306406157"
+        }
+        let layout = Layout(of: row, info: .simple)
+        XCTAssertEqual(names(.details, in: layout), [
+            "Title", "Author", "Translator", "Publisher", "Publication Date", "Description", "Language", "ISBN", "Subject", "Editor",
+            "Contributor",
+        ])
+        let facts = layout.facts
+        XCTAssertEqual(facts.first { $0.label == "Translator" }?.value, "B. Webb")
+        XCTAssertEqual(facts.first { $0.label == "Editor" }?.value, "S. Cole")
+        XCTAssertEqual(facts.first { $0.label == "Contributor" }?.value, "J. Das: ill")
+        XCTAssertEqual(facts.first { $0.label == "Description" }?.value, named.bookDescription)
+        XCTAssertEqual(facts.first { $0.label == "Subject" }?.value, "Maps, early and Europe")
+    }
+
     /// A row says how many names remain, but Book Settings gives the
     /// listener every name in order, including the comma in a surname.
     func testAllAuthorsInDetailsAndTwoInTheRow() throws {

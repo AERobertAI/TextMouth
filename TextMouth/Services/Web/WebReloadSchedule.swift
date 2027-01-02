@@ -173,11 +173,9 @@ final class WebReloadScheduler {
     }
 
     /// One turn of the loop: reloads each due book of `library`, one at a
-    /// time, as TextMouth's own work (`WebReloadOrigin.scheduled`). Stops at
-    /// the first book that is put off (offline, a network with data limits,
-    /// the library's own work, or the book taken up by the listener while it
-    /// was fetched): the rest would mostly be put off too, and all wait for
-    /// the next turn, a quarter of an hour on, with nothing recorded.
+    /// time, as TextMouth's own work (`WebReloadOrigin.scheduled`). Only a
+    /// network or library-wide wait, or cancelling the import queue, ends
+    /// the pass. A book that waits stays due for the next turn.
     /// - Returns: the books a reload was tried for, with what each came to.
     @discardableResult
     func reloadDueBooks(in library: LibraryViewModel) async -> [(bookID: UUID, outcome: WebReloadOutcome)] {
@@ -191,15 +189,19 @@ final class WebReloadScheduler {
             let now = environment.now()
             guard !Task.isCancelled, library.bookByID(book.id)?.webSource?.isDue(at: now) == true,
                   !library.isBookBusyForSync(book.id) else { continue }
-            let outcome = await library.reloadFromWeb(bookID: book.id, network: environment.network, now: now, origin: .scheduled)
+            var putOff = false
+            let outcome = await library.reloadFromWeb(
+                bookID: book.id, network: environment.network, now: now, origin: .scheduled,
+                putOffSchedule: { putOff = true }
+            )
             tried.append((book.id, outcome))
             switch outcome {
             case .cancelled:
                 // A stop is no failed attempt against the book's address.
                 continue
             case .kept(let said) where said.isEmpty:
-                // Put off, by the network or by the library: nothing recorded, and no other book is asked this turn.
-                return tried
+                // A wait carries no failure and sets no retry time.
+                if putOff { return tried }
             case .kept:
                 // A failing address waits a whole interval, through relaunches too (`WebSource.lastFailed`).
                 library.updateBook(id: book.id) { $0.webSource?.lastFailed = now }

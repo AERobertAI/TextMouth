@@ -272,8 +272,8 @@ extension FileImportService {
 
     /// What the import tells of the converted tracks whose sound the decoder
     /// refused in part (`FFmpegImportWording.partlyDecodedNotice`), named by
-    /// their sources, those that keep silence in its place first; nil when
-    /// none was.
+    /// their sources, those that keep silence in its place first, and of the
+    /// chapters they left out (B480); nil when nothing is missing.
     static func partlyDecodedNotice(of conversions: [ImportAudioConverter.Conversion]) -> String? {
         /// The sentence about the tracks that keep silence in the refused
         /// sound's place, or about those that do not.
@@ -281,7 +281,11 @@ extension FileImportService {
             let tracks = conversions.filter { $0.partlyDecoded && $0.keepsSilence == keptAsSilence }
             return FFmpegImportWording.partlyDecodedNotice(tracks.map { $0.source.lastPathComponent }, keptAsSilence: keptAsSilence)
         }
-        return joinedNotices(sentence(keptAsSilence: true), sentence(keptAsSilence: false))
+        let chapters = conversions.reduce(0) { $0 + $1.chaptersLeftOut }
+        return joinedNotices(
+            sentence(keptAsSilence: true), sentence(keptAsSilence: false),
+            chapters > 0 ? AudioEditorWording.chaptersLeftOut(chapters) : nil
+        )
     }
 
     /// Leaves out of the book whose staged folder of tracks is `folder` the
@@ -367,8 +371,9 @@ extension FileImportService {
 
     /// Takes the sources of `conversions` out of the way in an import's
     /// staged package, as the function below does, and notes in `run` when
-    /// that leaves the file imported from as the only copy of some sound: a
-    /// source decoded only in part that the package does not keep (B165).
+    /// that leaves the file imported from as the only copy of some sound or
+    /// chapters: an incomplete conversion's source that the package does not
+    /// keep (B165, B480).
     private static func disposeOfSources(
         of conversions: [ImportAudioConverter.Conversion],
         from base: URL,
@@ -377,7 +382,7 @@ extension FileImportService {
         run: inout ImportRun
     ) throws {
         try disposeOfSources(of: conversions, from: base, inPackage: staging.directory, keepingOriginals: keepingOriginals)
-        if !keepingOriginals, conversions.contains(where: \.partlyDecoded) { run.lacksSound = true }
+        if !keepingOriginals, conversions.contains(where: \.isIncomplete) { run.lacksSound = true }
     }
 
     /// Takes the sources of `conversions`, files in `package` (an import's

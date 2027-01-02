@@ -63,10 +63,14 @@ package final class FictionBookContentReader: PackageSAXParser {
 
     /// The text of the description's element being read.
     private var value = ""
-    /// The parts of the name of the author being read, by element.
-    private var authorParts: [String: String] = [:]
+    /// Authors and translators use the same elements for a name.
+    private var nameParts: [String: String] = [:]
     /// The names of the authors read so far.
     private var authors: [String] = []
+    private var translators: [String] = []
+    private var subjects: [String] = []
+    /// The annotation can have styled words inside each paragraph.
+    private var paragraphs: [String] = []
 
     /// A stretch of the text, cut where a chapter may begin.
     private struct Piece {
@@ -229,12 +233,18 @@ package final class FictionBookContentReader: PackageSAXParser {
 
     // MARK: The description
 
+    /// Only the edition's own annotation describes the book we import.
+    private var inAnnotation: Bool {
+        path.count >= 4 && path[2] == "title-info" && path[3] == "annotation"
+    }
+
     /// An element of the description starts.
     private func startInDescription(_ name: String, attributes: [String: String]) {
+        if inAnnotation, path.count > 4 { return }
         value = ""
         // The library keeps one series, the first that has a name (FR110). One
         // inside another is a part of it, and comes after it.
-        guard name == "sequence", path[2] == "title-info", metadata.details.isEmpty else { return }
+        guard name == "sequence", path[2] == "title-info", metadata.details.series.isEmpty else { return }
         metadata.details = NamedDetails(series: attributes["name"].map(Self.tidy), number: attributes["number"].map(Self.tidy))
     }
 
@@ -243,24 +253,36 @@ package final class FictionBookContentReader: PackageSAXParser {
     /// file's own author (`document-info`) name another book and another
     /// person.
     private func endInDescription() {
+        // Close paragraphs, never the emphasis or links within them.
+        // Keeping plain text here leaves the blurb out of the book text.
+        if inAnnotation {
+            if let tag = path.last, ["p", "v", "subtitle", "text-author", "annotation"].contains(tag) {
+                let paragraph = Self.tidy(value)
+                if !paragraph.isEmpty { paragraphs.append(paragraph) }
+                value = ""
+            }
+            return
+        }
         let text = Self.tidy(value)
         value = ""
         switch path.dropFirst(2) {
         case ["title-info", "book-title"]:
             metadata.title = text
-        case ["title-info", "author", "first-name"], ["title-info", "author", "middle-name"],
-             ["title-info", "author", "last-name"], ["title-info", "author", "nickname"]:
-            authorParts[path[path.count - 1]] = text
-        case ["title-info", "author"]:
-            let parts = ["first-name", "middle-name", "last-name"].compactMap { authorParts[$0] }.filter { !$0.isEmpty }
-            let name = parts.isEmpty ? authorParts["nickname"] ?? "" : parts.joined(separator: " ")
-            if !name.isEmpty { authors.append(name) }
-            authorParts = [:]
+        case ["title-info", "genre"], ["title-info", "keywords"]:
+            subjects.append(text)
+        case ["title-info", "author"], ["title-info", "translator"]:
+            let parts = ["first-name", "middle-name", "last-name"].compactMap { nameParts[$0] }.filter { !$0.isEmpty }
+            let name = parts.isEmpty ? nameParts["nickname"] ?? "" : parts.joined(separator: " ")
+            if path.last == "translator" { translators.append(name) } else { authors.append(name) }
+            nameParts = [:]
         case ["title-info"]:
             // Direct reading keeps its original credit line. The library
             // takes the names from the elements before commas are added.
             let names = metadata.details.setAuthors(authors)
             metadata.author = names.joined(separator: ", ")
+            metadata.details.translators = NamedDetails.list(translators)
+            metadata.details.subjects = NamedDetails.list(subjects)
+            if !paragraphs.isEmpty { metadata.details.bookDescription = paragraphs.joined(separator: "\n\n") }
         case ["title-info", "lang"]:
             metadata.language = text
         case ["publish-info", "publisher"]:
@@ -272,7 +294,10 @@ package final class FictionBookContentReader: PackageSAXParser {
         case ["document-info", "id"]:
             metadata.identifier = text
         default:
-            break
+            if path.count == 5, path[2] == "title-info", ["author", "translator"].contains(path[3]),
+               let part = path.last, ["first-name", "middle-name", "last-name", "nickname"].contains(part) {
+                nameParts[part] = text
+            }
         }
     }
 

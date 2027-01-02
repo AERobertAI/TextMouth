@@ -348,4 +348,19 @@ final class BritishBrailleTests: XCTestCase {
         XCTAssertEqual(BritishBraille.inEBAE(Array("no cells".unicodeScalars)), Array("no cells".unicodeScalars))
         XCTAssertEqual(BritishBraille.inEBAE([]), [])
     }
+
+    // MARK: - Signs After a Word
+
+    /// British braille has EBAE's letters in the cells of the marks, and they are marks before a note's sign (FU146). Its
+    /// ellipsis has the spaces that print has: a word right before or after one read as letters, "sd. . .t is".
+    func testANotesSignOrAnEllipsisAfterAWord() throws {
+        try assertReads([
+            (",WE CAME HOME199 &", "We came home,* and"), ("! 5D40,7#BI7' ,!N", "the end.\"[29] Then"),
+            (",WE SAW T,7#BI7' !N", "We saw that[29] then"), ("( E7S2#E &", "of eggs;5 and"),
+            (",HE SD'''T IS", "He said. . .that is"), ("8,S'''0& !N", "\"So. . .\"and then"),
+            (",HE SD'''8,WELL0", "He said. . .\"Well\""),
+            // A letter said twice, and "ea" and "ble".
+            (";,E'''ELEV5", "E. . .eleven"), ("MALL1#IZE", "malleableize"),
+        ])
+    }
 }

@@ -23,7 +23,7 @@ VoiceOver says "Password set." when the change is saved.
 If you hear "The password is set, but the Keychain couldn’t save it." use the new password next time.
 
 ### When the password fields don't appear
-<!-- id: book-password-unavailable; keys: password, audiobook, cloud, editing, scan, download, Describe Pictures; status: incomplete; issues: FR41; src: TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Models/ProtectionWording.swift, TextMouth/Models/PictureWording.swift -->
+<!-- id: book-password-unavailable; keys: password, audiobook, cloud, editing, scan, download, Describe Pictures; src: TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/Models/ProtectionWording.swift, TextMouth/Models/PictureWording.swift -->
 
 Download the whole book first and finish any edit, export or scan.
 If [Describe Pictures](describing-pictures.md#running-describe-pictures) is still running, wait for it to finish, then choose Protect with Password… again.

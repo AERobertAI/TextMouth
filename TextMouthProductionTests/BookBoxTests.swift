@@ -326,6 +326,31 @@ final class BookBoxTests: XCTestCase {
         }
     }
 
+    /// Each value that a row kept because it couldn't be read gives way to the one set since, which is there at the next
+    /// start. The checksum an edited recording was imported with did not, so its file was no duplicate any more (B450).
+    func testANewValueTakesTheUnreadableOnesPlace() throws {
+        let base = ContentAnalysisMergeTests.bookWithEveryFieldSet(seed: 1)
+        let other = ContentAnalysisMergeTests.bookWithEveryFieldSet(seed: 2)
+        /// The row of `book` as the library's file holds it.
+        func saved(_ book: Book) throws -> [String: JSONValue] {
+            try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(book))
+        }
+        var replaced: Set<String> = []
+        for (name, apply) in Self.fieldEdits {
+            var row = try saved(base), readable = base
+            row[name] = .array([.object(["later": .integer(1)])])
+            // Some fields fail the row, such as its title, and some are only repaired, such as its counts.
+            guard var read = try? JSONDecoder().decode(Book.self, from: JSONEncoder().encode(row)), read.unreadableFields[name] != nil else {
+                continue
+            }
+            replaced.insert(name)
+            apply(&read, other)
+            apply(&readable, other)
+            XCTAssertEqual(try saved(read)[name], try saved(readable)[name], name)
+        }
+        XCTAssertTrue(replaced.isSuperset(of: ["audioImportHash", "localWPM", "details"]), "\(replaced.sorted())")
+    }
+
     /// Copying the box keeps every field: write one unrelated field of a
     /// copy that shares its box, and every other field, the eight an
     /// analysis owns among them, is what the original holds.

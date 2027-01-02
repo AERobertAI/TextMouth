@@ -14,6 +14,7 @@ package struct DAISY202NCCResult {
     package var language: String = ""
     /// Every `ncc:narrator`, in document order (FR114).
     package var narrators: [String] = []
+    var publication = DublinCoreDetails()
     package var headings: [NCCHeading] = []
     /// The book's printed pages, in document order (PG08).
     package var pages: [NCCPage] = []
@@ -189,6 +190,7 @@ package struct DAISY202NCCParser {
     private static func recordMetadata(from meta: Element, into result: inout DAISY202NCCResult) {
         let name = ((try? meta.attr("name")) ?? "").lowercased()
         let content = normalizedWhitespace((try? meta.attr("content")) ?? "")
+        result.publication.record(name, content, role: (try? meta.attr("role")) ?? "")
         switch name {
         case "dc:title" where result.title.isEmpty:
             result.title = content

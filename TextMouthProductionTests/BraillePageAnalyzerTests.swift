@@ -1469,6 +1469,50 @@ final class BraillePageAnalyzerTests: XCTestCase {
         }
     }
 
+    /// The structure of `sections`, each a list of pages, in a PEF whose rows have `front` blank cells before them on the front
+    /// of a sheet and `back` on its back.
+    private func read(_ sections: [[[String]]], front: Int = 0, back: Int = 0) throws -> BrailleStructure {
+        let body = sections.map { pages in
+            "<section>" + pages.enumerated().map { number, rows in
+                let margin = String(repeating: "\u{2800}", count: number.isMultiple(of: 2) ? front : back)
+                return "<page>" + rows.map { "<row>\(margin)\($0)</row>" }.joined() + "</page>"
+            }.joined() + "</section>"
+        }.joined()
+        let text = "<pef version=\"2008-1\" xmlns=\"http://www.daisy.org/ns/2008/pef\"><body>"
+            + "<volume cols=\"\(40 + front + back)\" rows=\"25\" rowgap=\"0\" duplex=\"true\">\(body)</volume></body></pef>"
+        return BraillePageAnalyzer.structure(of: try BrailleFileReader.pages(fromPEF: Data(text.utf8)))
+    }
+
+    /// A book reads the same whatever margin its paper has: with blank cells before every row, each row was a paragraph (FU146).
+    /// The two sides of a sheet may have different margins, and each section of a PEF begins on the front of one.
+    func testABlankLeftMarginIsNoPartOfTheText() throws {
+        let pages = Array(try sampleBRFPages("brf/pride-and-prejudice-ch1-grade1.brf").prefix(2))
+        let plain = try read([pages])
+        XCTAssertEqual(plain.blocks.count, 14)
+        for (front, back) in [(3, 3), (5, 2), (1, 4)] {
+            XCTAssertEqual(try read([pages], front: front, back: back), plain, "\(front), \(back)")
+        }
+        XCTAssertEqual(try read(pages.map { [$0] }, front: 4), plain, "Two sections of a page each: both are fronts")
+        let long = pages + pages + pages
+        for (front, back) in [(4, 0), (0, 4)] {
+            XCTAssertEqual(try read([long], front: front, back: back), try read([long]), "\(front), \(back)")
+        }
+    }
+
+    /// What a book itself sets in is no margin of its paper: the lines of verse that fills it, or one long quotation on the
+    /// back of a sheet.
+    func testWhatIsSetInIsNoMargin() throws {
+        let lines = [",! TIDE WAS \\", "& E/Y BOAT LAY /ILL", "UPON ! YELL[ S&", "A BELL RANG TWICE BEY ! HILL"]
+        let verse = Array(repeating: lines.map { row(2, $0) } + [""] + lines.map { row(2, $0) }, count: 4)
+        XCTAssertEqual(try read([verse]).blocks, Array(repeating: lines.map(paragraph), count: 8).flatMap { $0 })
+
+        let pages = try sampleBRFPages("brf/pride-and-prejudice-ch1-grade1.brf")
+        let first = try XCTUnwrap(pages.first), second = try XCTUnwrap(pages.dropFirst().first)
+        let quoting = try read([[first, setIn(setInText, first: 4, margin: 4), second]])
+        XCTAssertTrue(quoting.blocks.contains(paragraph(setInText)), "\(quoting.blocks)")
+        XCTAssertEqual(quoting.blocks.prefix(6), try read([pages]).blocks.prefix(6))
+    }
+
     /// A width outside 18 to 80 is ignored, so the rows measure it.
     func testADeclaredWidthOutsideTheRangeIsIgnored() {
         let rows = [centered("THE TITLE"), "", row(2, "TEXT"), rightAligned("#A")]

@@ -84,6 +84,398 @@ final class LostWebBookTests: XCTestCase {
         return book
     }
 
+    // MARK: - Damaged replacements
+
+    /// Start with a complete book. A new copy whose reader salvaged some
+    /// words must leave both files and the server's earlier validators alone.
+    private func checkIncompleteReload(
+        of whole: URL, with partial: URL, naming part: String, inArchive: Bool = true, open: Bool = false
+    ) async throws {
+        let model = try makeLibrary()
+        let name = whole.lastPathComponent
+        let bytes = try Data(contentsOf: partial)
+        var source = WebSource(address: Self.address.appendingPathComponent(inArchive ? "Books.zip" : name))
+        if inArchive {
+            let zip = try makeTemporaryZip(prefix: "Reload", entries: [name: bytes], compressionMethod: .deflate)
+            defer { try? FileManager.default.removeItem(at: zip) }
+            source.archiveMember = [name]
+            OnePageServer.page.value = .init(type: "application/zip", body: "", data: try Data(contentsOf: zip))
+        } else {
+            OnePageServer.page.value = .init(type: "application/octet-stream", body: "", data: bytes)
+        }
+        source.etag = "\"earlier\""
+        source.digest = try FileImportService.md5Hash(of: whole)
+        let old = try FileImportService.importFileWithReport(from: whole, checksum: nil, web: WebImportOrigin(source: source))
+        XCTAssertTrue(old.report.isComplete, old.report.message)
+        let book = old.book
+        model.library.books.append(book)
+        if open { model.registerOpenBook(book.id) }
+        defer { if open { model.unregisterOpenBook(book.id) } }
+        let cache = try Data(contentsOf: MarkdownCacheService.cacheURL(for: book))
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .kept(let reason) = outcome else { return XCTFail("replaced a complete book: \(outcome)") }
+        XCTAssertTrue(reason.contains(part), reason)
+        let kept = try row(book, in: model)
+        XCTAssertTrue(kept.webSource?.lastProblem?.contains(part) == true)
+        XCTAssertEqual(kept.webSource?.etag, source.etag)
+        XCTAssertEqual(kept.webSource?.digest, source.digest)
+        XCTAssertEqual(kept.tmbDirectoryName, book.tmbDirectoryName)
+        XCTAssertEqual(try Data(contentsOf: kept.bookFileURL), try Data(contentsOf: whole))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: kept)), cache)
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
+    }
+
+    /// A Word document, and one cut off after an entire paragraph and part
+    /// of the next.
+    private func wordDocuments() throws -> (whole: URL, cut: URL) {
+        let story = docxDocumentXML(docxParagraph(docxRun("At the desk.")) + docxParagraph(docxRun("Cut the cloth wider.")))
+        let cut = try XCTUnwrap(story.range(of: " wider."))
+        return (try makeDOCXPackage(document: story), try makeDOCXPackage(document: String(story[..<cut.lowerBound])))
+    }
+
+    /// Neither a direct download nor a member of a web archive may replace
+    /// the book with the part of it that is left.
+    func testReloadKeepsTheWholeWordDocument() async throws {
+        let (whole, partial) = try wordDocuments()
+        try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document)
+        try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document, inArchive: false)
+        // An open book takes the in-place re-read path.
+        try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document, inArchive: false, open: true)
+    }
+
+    /// Rich text is one piece, with no parts to miss. Its reader says that the
+    /// file ends in the middle of its text (B505).
+    func testReloadKeepsTheWholeRichTextDocument() async throws {
+        let (whole, partial) = try wholeAndCut("rtf", #"{\rtf1\ansi\deff0 At the desk.\par Cut the cloth"#, rest: #" wider.\par}"#)
+        let problem = "breaks off before its end"
+        try await checkIncompleteReload(of: whole, with: partial, naming: problem)
+        try await checkIncompleteReload(of: whole, with: partial, naming: problem, inArchive: false)
+        try await checkIncompleteReload(of: whole, with: partial, naming: problem, inArchive: false, open: true)
+    }
+
+    /// Nor has a web page parts to miss. It ends inside a tag.
+    func testReloadKeepsTheWholePage() async throws {
+        let (whole, partial) = try wholeAndCut("html", "<html><body><p>At the desk.</p><p", rest: ">Cut the cloth wider.</p></body></html>")
+        try await checkIncompleteReload(of: whole, with: partial, naming: "breaks off before its end")
+    }
+
+    /// A file of `start` and `rest`, and one of `start` alone.
+    private func wholeAndCut(_ fileExtension: String, _ start: String, rest: String) throws -> (whole: URL, cut: URL) {
+        let folder = try makeSandboxDirectory("Breaks off")
+        let whole = folder.appendingPathComponent("Patterns.\(fileExtension)"), cut = folder.appendingPathComponent("Cut.\(fileExtension)")
+        try Data((start + rest).utf8).write(to: whole)
+        try Data(start.utf8).write(to: cut)
+        return (whole, cut)
+    }
+
+    /// A device that has yet to fetch a synced book has no copy to protect.
+    /// It takes the file as far as it can be read, as Add did on the other
+    /// device, whether the address gives the file or an archive of it.
+    func testTheFirstLoadTakesWhatAnIncompleteFileHas() async throws {
+        let partial = try wordDocuments().cut
+        let name = partial.lastPathComponent
+        for inArchive in [false, true] {
+            let model = try makeLibrary()
+            let id = UUID()
+            var source = WebSource(address: Self.address.appendingPathComponent(inArchive ? "Books.zip" : name))
+            source.awaitsFirstLoad = true
+            var bytes = try Data(contentsOf: partial)
+            if inArchive {
+                source.archiveMember = [name]
+                let zip = try makeTemporaryZip(prefix: "First", entries: [name: bytes], compressionMethod: .deflate)
+                defer { try? FileManager.default.removeItem(at: zip) }
+                bytes = try Data(contentsOf: zip)
+            }
+            OnePageServer.page.value = .init(type: inArchive ? "application/zip" : "application/octet-stream", body: "", data: bytes)
+            let waiting = try SyncPlaceholder.makeWebPackage(for: Book(
+                id: id, title: "Patterns", format: .docx, filePath: "", md5Hash: "web-" + id.uuidString.lowercased(), webSource: source
+            ))
+            model.library.books.append(waiting)
+            let refused = await refusal(of: waiting, in: model)
+            XCTAssertNil(refused)
+            let fetched = try row(waiting, in: model)
+            XCTAssertFalse(fetched.awaitsFirstWebLoad, "in an archive: \(inArchive)")
+            let chapters = try openedContent(of: fetched).chapters
+            XCTAssertTrue(chapters.contains { $0.text.contains("At the desk.") }, "in an archive: \(inArchive)")
+        }
+    }
+
+    /// Another device followed a permanent redirect, and sync brought the new
+    /// address. The same file there is asked for without the old server's
+    /// validator, and it changes nothing: an edit of the text stays.
+    func testTheSameFileAtASyncedAddressLeavesAnEditedBookAlone() async throws {
+        let model = try makeLibrary()
+        let file = try wordDocuments().whole
+        OnePageServer.page.value = .init(type: "application/octet-stream", body: "", data: try Data(contentsOf: file))
+        var source = WebSource(address: Self.address.appendingPathComponent(file.lastPathComponent))
+        source.etag = OnePageServer.etag
+        source.digest = try FileDigest.sha256(of: file)
+        let book = try FileImportService.importFileWithReport(from: file, checksum: nil, web: WebImportOrigin(source: source)).book
+        model.library.books.append(book)
+        let text = MarkdownCacheService.cacheURL(for: book)
+        let edited = try String(contentsOf: text, encoding: .utf8) + "\n\nMind the selvedge"
+        try edited.write(to: text, atomically: true, encoding: .utf8)
+
+        let moved = SyncSourceValue(address: Self.address.appendingPathComponent("moved/" + file.lastPathComponent), reload: nil)
+        model.updateBook(id: book.id) { row in XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(moved), in: &row)) }
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .unchanged = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(OnePageServer.validators.value, [nil])
+        let kept = try row(book, in: model)
+        XCTAssertEqual(kept.webSource?.address, moved.address)
+        XCTAssertEqual(kept.tmbDirectoryName, book.tmbDirectoryName)
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), edited)
+    }
+
+    /// Model the book's two files independently. A save changes only the
+    /// reading text. Only a whole download can advance the source, and it
+    /// must keep any edited text it replaces. Failures change neither.
+    func testWordEditsAndFailedReloadsInSeededOrders() async throws {
+        let model = try makeLibrary()
+        let address = Self.address.appendingPathComponent("Workshop.docx")
+        let first = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Edition zero"))))
+        let book = try FileImportService.importFileWithReport(
+            from: first, checksum: nil, web: WebImportOrigin(source: WebSource(address: address))
+        ).book
+        model.library.books.append(book)
+        var source = try Data(contentsOf: first)
+        var text = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        var edit: String?
+        var random = SeededGenerator(state: 457)
+        enum Step { case edit, save, offline, cut, replace }
+        let steps = Array(repeating: [Step.edit, .save, .offline, .cut, .replace], count: 3).flatMap { $0.shuffled(using: &random) }
+        for (number, step) in steps.enumerated() {
+            let current = try row(book, in: model)
+            switch step {
+            case .edit:
+                text += "\n\nCheck stitching \(number)"
+                try text.write(to: MarkdownCacheService.cacheURL(for: current), atomically: true, encoding: .utf8)
+                edit = text
+            case .save:
+                try current.saveBookInfoThrowing(inPackageAt: current.tmbDirectory)
+            case .offline, .cut, .replace:
+                // Force a new answer even after a successful reload.
+                model.updateBook(id: book.id) { $0.webSource?.etag = nil }
+                let xml = docxDocumentXML(docxParagraph(docxRun("Edition \(number + 1)")))
+                let file = try makeDOCXPackage(document: step == .cut ? String(xml.dropLast(15)) : xml)
+                let bytes = try Data(contentsOf: file)
+                OnePageServer.page.value = step == .offline ? nil : .init(type: "application/octet-stream", body: "", data: bytes)
+                let result = await model.reloadFromWeb(bookID: book.id, network: network)
+                if step == .replace {
+                    guard case .updated = result else { return XCTFail("step \(number): \(result)") }
+                    let updated = try row(book, in: model)
+                    if let edit {
+                        let copies = LibraryIndexQuarantine.existingCopies(
+                            of: MarkdownCacheService.cacheURL(for: updated), marker: TextMouthPaths.keptTextCopyMarker
+                        )
+                        XCTAssertTrue(try copies.contains { try String(contentsOf: $0, encoding: .utf8) == edit })
+                    }
+                    source = bytes
+                    text = try DOCXParser.extractMarkdown(from: file)
+                    edit = nil
+                } else {
+                    guard case .kept = result else { return XCTFail("step \(number): \(result)") }
+                }
+            }
+            let actual = try row(book, in: model)
+            XCTAssertEqual(try Data(contentsOf: actual.bookFileURL), source, "step \(number)")
+            XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: actual), encoding: .utf8), text, "step \(number)")
+        }
+    }
+
+    /// The listed second slide is gone, but the first still reads on Add.
+    func testReloadKeepsTheWholePresentation() async throws {
+        let slides = [pptxSlideXML(pptxTitle("Drilling")), pptxSlideXML(pptxTitle("Binding"))]
+        let part = "ppt/slides/slide2.xml"
+        let whole = try makePPTXPackage(slides: slides)
+        let partial = try makePPTXPackage(slides: slides, overrides: [part: nil])
+        let recovered = try SlideBookReader.extract(from: partial, includesPages: true)
+        XCTAssertTrue(recovered.markdown.contains("Drilling"))
+        XCTAssertFalse(recovered.report.isComplete)
+        try await checkIncompleteReload(of: whole, with: partial, naming: part)
+    }
+
+    /// A workbook that still lists both visible sheets cannot replace the
+    /// installed one when only the first sheet came through.
+    func testReloadKeepsTheWholeWorkbook() async throws {
+        let part = "xl/worksheets/sheet2.xml"
+        var sheets = xlsxParts(sheets: [
+            XLSXTestSheet(name: "Cover", rows: "<row>\(xlsxText("A1", "Linen"))</row>"),
+            XLSXTestSheet(name: "Pages", rows: "<row>\(xlsxText("A1", "Paper"))</row>")
+        ])
+        let whole = try makeSheetPackage(named: "Materials.xlsx", parts: sheets)
+        sheets[part] = nil
+        let partial = try makeSheetPackage(named: "Materials.xlsx", parts: sheets)
+        try await checkIncompleteReload(of: whole, with: partial, naming: part)
+    }
+
+    // MARK: - Companion files in web archives
+
+    /// Ask for one member of a mixed archive. Another member changes on
+    /// every request so the archive checksum alone can never settle it.
+    private func reloadMember(
+        _ book: Book, in model: LibraryViewModel, beside sidecar: String, bytes: Data?
+    ) async throws -> WebReloadOutcome {
+        let current = try row(book, in: model)
+        let name = try XCTUnwrap(current.webSource?.archiveMember?.first)
+        var files = [name: try Data(contentsOf: current.bookFileURL), "Other.txt": Data(UUID().uuidString.utf8)]
+        files[sidecar] = bytes
+        let zip = try makeTemporaryZip(prefix: "Changed", entries: files, compressionMethod: .deflate)
+        defer { try? FileManager.default.removeItem(at: zip) }
+        OnePageServer.page.value = .init(type: "application/zip", body: "", data: try Data(contentsOf: zip))
+        model.updateBook(id: book.id) { $0.webSource?.etag = nil }
+        return await model.reloadFromWeb(bookID: book.id, network: network)
+    }
+
+    /// Start with a book from before companion checksums. Compare the
+    /// installed pages and the last accepted archive after every operation.
+    func testOnlyACompletePageFileCanChangeThePagesOfAWebBook() async throws {
+        let model = try makeLibrary()
+        let file = try makeSandboxDirectory("web-kindle").appendingPathComponent("Guide.mobi")
+        var fixture = MOBIFixture()
+        fixture.html = "<html><body><p>Setting up the bench.</p></body></html>"
+        try Data(fixture.data()).write(to: file)
+        /// A single page, numbered differently in each edition.
+        func pages(_ first: Int) -> Data {
+            Data(KindlePageFileTests.pageFile(pageMap: "(1,a,\(first))", positions: [0]))
+        }
+        var expected = pages(1)
+        try expected.write(to: file.deletingPathExtension().appendingPathExtension("apnx"))
+        var source = WebSource(address: Self.address.appendingPathComponent("Workshop.zip"))
+        source.archiveMember = [file.lastPathComponent]
+        let book = try FileImportService.importFileWithReport(from: file, checksum: nil, web: WebImportOrigin(source: source)).book
+        model.library.books.append(book)
+        enum Step { case change, identical, removed, damaged, save }
+        var random = SeededGenerator(state: 435)
+        let steps = [Step.identical, .change] + Array(repeating: [Step.change, .identical, .removed, .damaged, .save], count: 2)
+            .flatMap { $0.shuffled(using: &random) }
+        for (index, step) in steps.enumerated() {
+            let before = try row(book, in: model)
+            if step == .save {
+                try before.saveBookInfoThrowing(inPackageAt: before.tmbDirectory)
+                // All but the dates, of which the file keeps whole seconds.
+                let saved = try BookInfo.load(from: before.tmbDirectory).metadata.webSource
+                XCTAssertEqual(saved?.address, before.webSource?.address)
+                XCTAssertEqual(saved?.archiveMember, before.webSource?.archiveMember)
+                XCTAssertEqual(saved?.companionDigests, before.webSource?.companionDigests)
+                XCTAssertEqual(saved?.digest, before.webSource?.digest)
+                XCTAssertEqual(saved?.etag, before.webSource?.etag)
+                continue
+            }
+            let next: Data? = switch step {
+            case .change: pages(index + 2)
+            case .identical: expected
+            case .removed, .save: nil
+            case .damaged: Data([1, 2])
+            }
+            let outcome = try await reloadMember(book, in: model, beside: "Guide.sdr/Guide.APNX", bytes: next)
+            let after = try row(book, in: model)
+            switch (step, outcome) {
+            case (.change, .updated):
+                expected = try XCTUnwrap(next)
+            case (.identical, .unchanged):
+                XCTAssertEqual(before.tmbDirectoryName, after.tmbDirectoryName)
+            case (.removed, .kept(let reason)), (.damaged, .kept(let reason)):
+                XCTAssertFalse(reason.isEmpty)
+                XCTAssertEqual(before.webSource?.digest, after.webSource?.digest)
+            default:
+                return XCTFail("Step \(step) returned \(outcome)")
+            }
+            let kept = try XCTUnwrap(KindlePageFile.companion(of: after.bookFileURL))
+            XCTAssertEqual(try Data(contentsOf: kept), expected)
+        }
+    }
+
+    /// A new or corrected VTT belongs to the same recording. Missing or
+    /// broken captions cannot take it away, nor can a correction erase edits.
+    func testNewCaptionsInAMixedArchiveAndTheListenersOwnChanges() async throws {
+        let model = try makeLibrary()
+        let file = try makeSandboxDirectory("web-captions").appendingPathComponent("Lesson.wav")
+        try ToneWriting.wave([.silence(1)], sampleRate: 8_000).write(to: file)
+        var source = WebSource(address: Self.address.appendingPathComponent("Lessons.zip"))
+        source.archiveMember = [file.lastPathComponent]
+        let book = try FileImportService.importFileWithReport(from: file, checksum: nil, web: WebImportOrigin(source: source)).book
+        model.library.books.append(book)
+        /// One cue, shorter than the recording.
+        func captions(_ words: String) -> Data {
+            Data("WEBVTT\n\n00:00:00.000 --> 00:00:00.500\n\(words)\n".utf8)
+        }
+        /// The attached transcript after the last replacement.
+        func attached() throws -> Transcript {
+            try TranscriptStore.decoded(Data(contentsOf: TextMouthPaths.transcriptPath(in: row(book, in: model).tmbDirectory)))
+        }
+        for words in ["Press this.", "Press twice."] {
+            let outcome = try await reloadMember(book, in: model, beside: "Lesson.vtt", bytes: captions(words))
+            guard case .updated = outcome else { return XCTFail("\(outcome)") }
+            XCTAssertEqual(try attached().files.first?.sentences.first?.text, words)
+        }
+        let same = try await reloadMember(book, in: model, beside: "Lesson.vtt", bytes: captions("Press twice."))
+        guard case .unchanged = same else { return XCTFail("\(same)") }
+        let digest = try row(book, in: model).webSource?.digest
+        for bad: Data? in [nil, Data("WEBVTT".utf8)] {
+            let outcome = try await reloadMember(book, in: model, beside: "Lesson.vtt", bytes: bad)
+            guard case .kept = outcome else { return XCTFail("\(outcome)") }
+            XCTAssertEqual(try row(book, in: model).webSource?.digest, digest)
+            XCTAssertEqual(try attached().files.first?.sentences.first?.text, "Press twice.")
+        }
+        var edit = try attached()
+        edit.editedAt = Date(timeIntervalSince1970: 1_790_000_025)
+        try TranscriptStore.write(edit, into: row(book, in: model).tmbDirectory)
+        let changed = try await reloadMember(book, in: model, beside: "Lesson.vtt", bytes: captions("Now press again."))
+        guard case .updated = changed else { return XCTFail("\(changed)") }
+        XCTAssertEqual(try attached(), edit)
+    }
+
+    /// The archive still lists both files, but zero bytes cannot restore
+    /// the sound the listener has. Check before any conversion would run.
+    func testAnEmptyCorrectionCannotReplaceLosslessSound() throws {
+        let track = try makeSandboxDirectory("web-wavpack").appendingPathComponent("Lesson.wv")
+        let side = track.deletingPathExtension().appendingPathExtension("wvc")
+        try Data([1]).write(to: track)
+        try Data([2]).write(to: side)
+        var source = WebSource(address: Self.address.appendingPathComponent("Lessons.zip"))
+        source.archiveMember = [track.lastPathComponent]
+        var origin = try ArchiveCompanions.origin(for: track, web: WebImportOrigin(source: source), checksum: nil)
+        XCTAssertEqual(origin.source.companionDigests?[side.lastPathComponent], try FileDigest.sha256(of: side))
+        var held = Book(title: "Lesson", format: .audio, filePath: track.path, md5Hash: "original")
+        held.webSource = origin.source
+        origin.isReload = true
+        origin.heldBook = held
+        try Data().write(to: side)
+        XCTAssertThrowsError(try ArchiveCompanions.origin(for: track, web: origin, checksum: nil)) { error in
+            XCTAssertTrue(error.localizedDescription.contains(side.lastPathComponent))
+        }
+    }
+
+    /// New captions for the same recording are no reason to undo the
+    /// listener's cuts, nor new page numbers to put an edited text aside.
+    func testNewCompanionsAloneLeaveAnEditedBookAsItIs() throws {
+        let folder = try makeSandboxDirectory("web-edited")
+        for (name, sidecar) in [("Guide.mobi", "Guide.apnx"), ("Lesson.wav", "Lesson.vtt")] {
+            let file = folder.appendingPathComponent(name)
+            try Data(name.utf8).write(to: file)
+            try Data("WEBVTT\n\n00:00:00.000 --> 00:00:00.500\nPress twice.\n".utf8).write(to: folder.appendingPathComponent(sidecar))
+            let format = try XCTUnwrap(BookFormat.detect(from: file))
+            let checksum = try FileImportService.contentChecksum(of: file, format: format)
+            var held = Book(title: name, format: format, filePath: file.path, md5Hash: checksum)
+            held.webSource = WebSource(address: Self.address)
+            held.webSource?.companionDigests = [sidecar: "earlier"]
+            var web = WebImportOrigin(source: WebSource(address: Self.address), isReload: true, heldBook: held)
+            XCTAssertNoThrow(try ArchiveCompanions.origin(for: file, web: web, checksum: checksum), name)
+            if format.isAudio {
+                held.takeEditedAudioHash("cut")
+            } else {
+                held.editedText = EditedText(cacheDigest: "edit", takenAt: Date())
+            }
+            web.heldBook = held
+            XCTAssertThrowsError(try ArchiveCompanions.origin(for: file, web: web, checksum: checksum), name) { error in
+                XCTAssertTrue(error is UnchangedArchiveBook, "\(name): \(error)")
+            }
+        }
+    }
+
+    // MARK: - Lost book fixtures
+
     /// Deletes the package of `book`, and the folder that held it, as Finder does.
     private func lose(_ book: Book) throws {
         try FileManager.default.removeItem(at: book.tmbDirectory.deletingLastPathComponent())
@@ -197,9 +589,13 @@ final class LostWebBookTests: XCTestCase {
         }
         defer { queue.stepObserver = nil }
 
-        let outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled)
+        var putOff = false
+        let outcome = await model.reloadFromWeb(
+            bookID: book.id, network: network, origin: .scheduled, putOffSchedule: { putOff = true }
+        )
 
         XCTAssertTrue(stopped.value)
+        XCTAssertTrue(putOff)
         XCTAssertEqual(outcome, .kept(""))
         let after = try row(book, in: model)
         XCTAssertEqual(after.webSource, before.webSource)
@@ -499,6 +895,51 @@ final class LostWebBookTests: XCTestCase {
         XCTAssertEqual(lost, .atItsAddress, "something else kept the book from being fetched again")
     }
 
+    /// One package in transit can still be in transit at the next pass.
+    /// Neither wait counts as a failure, and both passes reach the other book.
+    func testAnUnavailablePackageDoesNotHoldUpTheFollowingBook() async throws {
+        let model = try makeLibrary()
+        let first = try addBook(to: model)
+        let second = try addBook(to: model, named: "Return.html", holding: Self.page(news: Self.news).body)
+        OnePageServer.page.value = Self.page(news: Self.news)
+        let elsewhere = TextMouthPaths.libraryDir.appendingPathComponent("Elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let moved = elsewhere.appendingPathComponent(first.tmbDirectoryName, isDirectory: true)
+        try FileManager.default.moveItem(at: first.tmbDirectory, to: moved)
+        let clock = LockedValue(Date(timeIntervalSince1970: 1_790_000_000))
+        let scheduler = WebReloadScheduler(.init(
+            now: { clock.value }, sleep: { _ in }, isLowPowerMode: { false }, network: network, worksOnItsOwn: false
+        ))
+        for pass in 1...2 {
+            clock.value = clock.value.addingTimeInterval(6 * 3_600)
+            let tried = await scheduler.reloadDueBooks(in: model)
+            XCTAssertEqual(tried.map(\.bookID), [first.id, second.id])
+            XCTAssertEqual(tried.first?.outcome, .kept(""))
+            XCTAssertEqual(OnePageServer.validators.value.count, pass)
+            XCTAssertEqual(try row(first, in: model), first)
+            XCTAssertEqual(try row(second, in: model).webSource?.lastChecked, clock.value)
+            XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value).map(\.id), [first.id])
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+    }
+
+    /// Repeating a failed connection for every book in the library would
+    /// cost a full set of requests each time the network is unavailable.
+    func testAnOfflinePassStillStopsAtItsFirstRequest() async throws {
+        let model = try makeLibrary()
+        let first = try addBook(to: model)
+        let second = try addBook(to: model, named: "Return.html", holding: Self.page(news: Self.news).body)
+        OnePageServer.page.value = nil
+        let now = Date(timeIntervalSince1970: 1_790_100_000)
+        let scheduler = WebReloadScheduler(.init(
+            now: { now }, sleep: { _ in }, isLowPowerMode: { false }, network: network, worksOnItsOwn: false
+        ))
+        let tried = await scheduler.reloadDueBooks(in: model)
+        XCTAssertEqual(tried.map(\.bookID), [first.id])
+        XCTAssertEqual(tried.first?.outcome, .kept(""))
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: now).map(\.id), [first.id, second.id])
+    }
+
     /// The files of a book that only the listener reloads are the sync's to bring back, also at a launch where sync hasn't
     /// begun yet. Where sync is off, only the address has them: the book comes from there, and stays one that the listener
     /// alone reloads (FU111).
@@ -526,6 +967,52 @@ final class LostWebBookTests: XCTestCase {
         let refused = await refusal(of: book, in: model)
         XCTAssertNil(refused)
         try assertIsBack(book, in: model, with: "sails at six", every: nil)
+    }
+
+    /// The new address serves a changed article with the exact same tag.
+    /// The server would reply 304 if the earlier tag were sent to it.
+    func testASyncedAddressIsAskedWithoutThePreviousServersTag() async throws {
+        let model = try makeLibrary()
+        var book = try addBook(to: model)
+        let moved = Self.address.appendingPathComponent("new")
+        let source = SyncSourceValue(address: moved, reload: 6)
+        XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(source), in: &book))
+        model.library.books = [book]
+        OnePageServer.page.value = Self.page(news: Self.news)
+
+        let answer = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .updated = answer else { return XCTFail("\(answer)") }
+        XCTAssertEqual(OnePageServer.validators.value, [nil])
+        try assertIsBack(book, in: model, with: "sails at six")
+        XCTAssertEqual(try row(book, in: model).webSource?.address, moved)
+
+        // The second request can use the validator this address returned.
+        let again = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .unchanged = again else { return XCTFail("\(again)") }
+        XCTAssertEqual(OnePageServer.validators.value, [nil, OnePageServer.etag])
+    }
+
+    /// Two mirrors can serve the same archive today and differ tomorrow.
+    /// A check of one must not count as a check of the other.
+    func testAnArchiveCheckOnlyCoversTheSameURL() async throws {
+        let model = try makeLibrary()
+        let first = try addBook(to: model)
+        let other = try addBook(to: model, named: "Return.html", holding: Self.page(news: Self.news).body)
+        let address = Self.address.appendingPathComponent("Routes.zip")
+        let mirror = try XCTUnwrap(URL(string: address.absoluteString + "/"))
+        for (book, url, member) in [(first, address, "Ferry.html"), (other, mirror, "Return.html")] {
+            model.updateBook(id: book.id) {
+                $0.webSource?.address = url
+                $0.webSource?.archiveMember = [member]
+                $0.webSource?.digest = "same-archive"
+            }
+        }
+        OnePageServer.page.value = Self.page()
+        let now = Date(timeIntervalSince1970: 1_790_100_000)
+        let answer = await model.reloadFromWeb(bookID: first.id, network: network, now: now)
+        guard case .unchanged = answer else { return XCTFail("\(answer)") }
+        XCTAssertEqual(try row(first, in: model).webSource?.lastChecked, now)
+        XCTAssertEqual(try row(other, in: model).webSource?.lastChecked, other.webSource?.lastChecked)
     }
 
     // MARK: Stopping a download
@@ -752,6 +1239,8 @@ private final class OnePageServer: URLProtocol, @unchecked Sendable {
     struct Page: Sendable {
         var type: String
         var body: String
+        /// A document or archive has bytes that are not UTF-8.
+        var data: Data?
         /// Hold the connection after the first byte for a Cancel test.
         var holdsOpen = false
     }
@@ -780,7 +1269,7 @@ private final class OnePageServer: URLProtocol, @unchecked Sendable {
         let validator = request.value(forHTTPHeaderField: "If-None-Match")
         Self.validators.value.append(validator)
         let unchanged = validator == Self.etag && !page.holdsOpen
-        let body = unchanged ? Data() : Data(page.body.utf8)
+        let body = unchanged ? Data() : (page.data ?? Data(page.body.utf8))
         guard let response = HTTPURLResponse(
             url: url, statusCode: unchanged ? 304 : 200, httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": page.type, "Content-Length": String(body.count), "ETag": Self.etag]

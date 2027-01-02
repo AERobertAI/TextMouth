@@ -56,7 +56,10 @@ extension LibraryViewModel: FeedLibraryHost {
     /// The path of the library folder `folderID`, wherever it has been
     /// renamed or moved to; nil when the folder is gone.
     func feedFolderPath(forFolderID folderID: UUID) -> String? {
-        library.folders.first { $0.id == folderID }?.fullPath
+        // Add Feed just appended its folder. Avoid walking every previous
+        // subscription for each new one in a large OPML file.
+        if let latest = library.folders.last, latest.id == folderID { return latest.fullPath }
+        return library.folders.first { $0.id == folderID }?.fullPath
     }
 
     /// Take one snapshot for an export or a Library view. Keep the
@@ -435,6 +438,28 @@ extension LibraryViewModel: FeedLibraryHost {
             throw FeedFolderError(message: error.outcome.failureMessage ?? FeedFolderNaming.notMadeMessage)
         }
         return folder.id
+    }
+
+    /// Puts each feed added after library.json was last saved back in its folder (B381). When the disk was full until
+    /// TextMouth quit, the feed's own record can have been saved and its folder's row not. Such a feed downloads nothing,
+    /// and the other devices, which know it, wait for its folder. A feed added before that save has none because somebody
+    /// deleted it, and stays without, also where the folder is left on disk.
+    func listFoldersOfUnsavedFeedsAgain() {
+        let records = feeds.store.records.values
+        let listedIDs = Set(library.folders.map(\.id))
+        let added = records.filter { record in
+            guard !listedIDs.contains(record.feed.folderID) else { return false }
+            guard let folder = record.createdFolder else { return record.feed.subscribedDate > indexSavedDate }
+            return folder.id == record.feed.folderID && folder.time > indexSavedDate.timeIntervalSince1970
+        }
+        guard !added.isEmpty else { return }
+        var listed = library
+        let available = adoptedFolderIDs.subtracting(records.map { $0.feed.folderID })
+        let found = FileImportService.adoptFolders(madeFor: added, library: &listed, adopted: available)
+        guard found > 0 else { return }
+        library = listed
+        save()
+        DiagnosticLog.event(.feeds, "FEED_FOLDERS_LISTED_AGAIN: \(found) of \(added.count) that library.json was never saved with")
     }
 
     /// Share an existing group at this path, using the volume's spelling

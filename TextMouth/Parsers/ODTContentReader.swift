@@ -101,9 +101,17 @@ package final class ODTContentReader: ODTXMLReader {
     /// How many lists beyond the deepest read are open (see `mostListLevels`).
     private var ignoredLists = 0
 
-    /// For each table open, innermost last, whether its header's rows are being
-    /// read (`table:table-header-rows`).
-    private var readsHeader: [Bool] = []
+    /// What is known of a table that is open.
+    private struct OpenTable {
+        /// Whether its header's rows are being read (`table:table-header-rows`).
+        var readsHeader = false
+        /// Its hidden rows and columns.
+        var hidden = HiddenTableParts()
+        /// The column of the next cell, counted from 0.
+        var column = 0
+    }
+    /// The tables open, innermost last.
+    private var tables: [OpenTable] = []
 
     /// The most spaces one `text:s` stands for. Real documents indent a
     /// few dozen; a count past this is a hostile file's.
@@ -251,10 +259,7 @@ package final class ODTContentReader: ODTXMLReader {
             if ODTContentReader.isHiddenField(name) { writer.markHiddenText() }
             // The cell that a merged one covers is an empty one, as in a Word
             // document, so that the cells after it stay in their columns.
-            if name == "table:covered-table-cell" {
-                try beginCell(attributes)
-                try writer.endCell()
-            }
+            if name == "table:covered-table-cell", try beginCell(attributes) { try writer.endCell() }
             return skipSubtree()
         }
         if name == "text:note" || name.hasPrefix("draw:") {
@@ -301,8 +306,12 @@ package final class ODTContentReader: ODTXMLReader {
             if let last = writer.flow.lists.indices.last { writer.flow.lists[last].awaitsFirstParagraph = false }
         // Tables
         case "table:table": try beginTable(attributes)
-        case "table:table-header-rows": setReadsHeader(true)
-        case "table:table-cell": try beginCell(attributes)
+        case "table:table-column-group": inTable { $0.hidden.start(name, attributes, depth: depth) }
+        case "table:table-column": inTable { _ = $0.hidden.takeColumns(attributes) }
+        case "table:table-header-rows": inTable { $0.readsHeader = true }
+        case "table:table-row": inTable { $0.column = 0 }
+        case "table:table-cell":
+            if try !beginCell(attributes) { skipSubtree() }
         // Text boxes
         case "draw:text-box": writer.beginTextBox()
         // Notes and comments
@@ -343,10 +352,11 @@ package final class ODTContentReader: ODTXMLReader {
             }
             describing = nil
         case "table:table-cell": try writer.endCell()
-        case "table:table-row": try writer.endRow(isHeader: readsHeader.last == true)
-        case "table:table-header-rows": setReadsHeader(false)
+        case "table:table-row": try writer.endRow(isHeader: tables.last?.readsHeader == true)
+        case "table:table-header-rows": inTable { $0.readsHeader = false }
+        case "table:table-column-group": inTable { $0.hidden.end(depth: depth) }
         case "table:table":
-            _ = readsHeader.popLast()
+            _ = tables.popLast()
             try writer.endTable()
         case "draw:text-box": writer.endTextBox()
         case "text:note-body", "office:annotation": writer.endNote()
@@ -420,7 +430,7 @@ package final class ODTContentReader: ODTXMLReader {
              "table:covered-table-cell":
             return true
         // Hidden text: a section that is hidden, a field that hides its text,
-        // and a table that is not displayed.
+        // a table that is not displayed, and a table's hidden rows (B506).
         case "text:section":
             return attributes["text:display"] == "none"
                 || (attributes["text:display"] == "condition" && attributes["text:is-hidden"] == "true")
@@ -430,6 +440,8 @@ package final class ODTContentReader: ODTXMLReader {
             return attributes["text:display"] == "none"
         case "table:table":
             return attributes["table:display"] == "false"
+        case "table:table-row-group", "table:table-row":
+            return HiddenTableParts.isHidden(name, attributes)
         default:
             // What an index is made from (its source), not what it shows.
             return name.hasPrefix("text:") && name.hasSuffix("-source")
@@ -613,7 +625,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// A table begins.
     private func beginTable(_ attributes: [String: String]) throws {
         let style = sheet.properties(family: "table", name: attributes["table:style-name"])
-        readsHeader.append(false)
+        tables.append(OpenTable())
         beginSection(style)
         try writer.beginTable(
             startsPage: style.breaksBefore == true || style.hasMasterPage == true,
@@ -621,17 +633,26 @@ package final class ODTContentReader: ODTXMLReader {
         )
     }
 
-    /// The header's rows (`table:table-header-rows`) of the innermost table
-    /// begin, or end.
-    private func setReadsHeader(_ readsIt: Bool) {
-        if let table = readsHeader.indices.last { readsHeader[table] = readsIt }
+    /// Notes something of the innermost table that is open.
+    private func inTable(_ change: (inout OpenTable) -> Void) {
+        if let table = tables.indices.last { change(&tables[table]) }
     }
 
     /// A cell begins, which the file may ask to repeat, and which may cover
-    /// the columns of the cells after it (`table:covered-table-cell`).
-    private func beginCell(_ attributes: [String: String]) throws {
-        /// The number that the attribute `name` gives, or 1.
-        func count(_ name: String) -> Int { attributes[name].flatMap { Int($0) } ?? 1 }
-        try writer.beginCell(repeated: count("table:number-columns-repeated"), width: count("table:number-columns-spanned"))
+    /// the columns of the cells after it (`table:covered-table-cell`). It is
+    /// read only for those of its columns that aren't hidden.
+    /// - Returns: whether it is read at all.
+    private func beginCell(_ attributes: [String: String]) throws -> Bool {
+        var repeated = Self.repeatCount(attributes["table:number-columns-repeated"])
+        var width = Self.repeatCount(attributes["table:number-columns-spanned"])
+        inTable { table in
+            let column = table.column
+            table.column += repeated
+            width -= table.hidden.columns.count(in: column..<(column + width))
+            repeated -= table.hidden.columns.count(in: column..<(column + repeated))
+        }
+        guard repeated > 0 else { return false }
+        try writer.beginCell(repeated: repeated, width: max(width, 1))
+        return true
     }
 }

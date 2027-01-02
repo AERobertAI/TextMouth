@@ -725,6 +725,15 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// The full stop after "ha" is no "dd", which never ends a word (Rule XIII §42): "Omaha." read "Omahadd", for "haddock".
+    func testAFullStopAfterHaIsNoLetters() throws {
+        try assertFixed([
+            (",WE SAW ,OMAHA4 ,!N", "We saw Omaha. Then"), ("8,HA-HA40", "\"Ha-ha.\""), (",,HA4 ,,ALOHA4", "HA. ALOHA."),
+            ("ALPHA40", "alpha.\""), ("! ,MAHA4'S", "the Maha.'s"),
+        ])
+        try assertUnchanged([("A HA4OCK4 ,HA4ON", "a haddock. Haddon"), (",HA4AD4", "Haddad."), ("HA4A", "hadda")])
+    }
+
     /// A word between two asterisks or underscores, plain text's italics, is read as if it stood alone, a shortform too: "*gd*" and
     /// "manych_" (B277).
     func testAWordBetweenAsterisksOrUnderscores() throws {
@@ -1024,7 +1033,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("7OLD #AHDG7--OLD", "(old 1847) -- old"), ("7OLD #AHDG7-OLD", "(old 1847)-old"), ("7OLD #AHDG71--OLD", "(old 1847), -- old"),
             ("7OLD #AHDG78--OLD", "(old 1847)? -- old"), ("7OLD #AHDG7'''OLD", "(old 1847). . .old"), ("7OLD #AHDG7_/OLD", "(old 1847)/old"),
             ("7OLD #E799", "(old 5)*"), ("7OLD #DG7#A77--OLD", "(old 47(1)) -- old"), ("77#E7-OLD", "((5)-old"), ("787#JBJ7", "(\"(020)"),
-            ("7'#FJ;S OLD7", "('60s old)"),
+            ("7'#FJ;S OLD7", "('60s old)"), ("7OLD #DG7#A77-OLD", "(old 47(1))-old"), ("77;X77-OLD", "((x))-old"),
         ]
         for table in [contracted, uncontracted] {
             XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
@@ -1035,6 +1044,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     /// liblouis reads them, "[12]" and not "(12]", with round ones inside and
     /// around them; and the dollar sign after a bracket is no full stop.
     func testSquareBracketsAndDollarsBesideANumber() throws {
+        // A price starts inside a bracket. A note can follow one (FU146).
+        let prices = ["old($5)", "cost[$1-$3]", "old[$5] and new[$7]", "(old).5"]
+        XCTAssertEqual(try readings(written(prices, contracted), contracted).map(\.text), prices)
         for table in [contracted, uncontracted] {
             try assertComeBack(["[12]", "old[4]", "[1960] old", "[6]old", "old[6]old", "(old[6])", "old[$5]", "\"($5)\""], table, alone: true)
             let samples = [
@@ -1119,5 +1131,40 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("9 #AHHC--A LR", "in 1883 -- a letter"), ("#AHHC--HE CAME", "1883 -- he came"), ("8#F3CJ--BUS0", "\"6:30 -- bus\""),
         ])
         try assertUnchanged([("#AHHC--! LR", "1883 -- the letter"), ("#AHHC--#AHHD", "1883 -- 1884")])
+    }
+
+    // MARK: - Signs After a Word
+
+    /// "ea", "bb", "cc", "dd", "ff", and "gg" stand "between letters and/or contractions within a word" alone (Rule XIII §42),
+    /// so their cells are marks before a note's sign, a bracket, and a number: "home,*" read "homeea*" (FU146). EBAE has the
+    /// asterisk ⠔⠔ for every reference mark (Rule IV §21).
+    func testMarksBeforeANotesSignAreNoLetters() throws {
+        try assertFixed([
+            (",WE CAME HOME199 &", "We came home,* and"), ("! 5D4,7#BI7' ,!N", "the end.[29] Then"),
+            ("! 5D40,7#BI7' ,!N", "the end.\"[29] Then"), ("(! E7S60',7A7' &", "of the eggs!'[a] and"),
+            (",IS X S899 ,!N", "Is it so?* Then"), (",X 0 S4,7#C7' ,!N", "It was so.[3] Then"),
+            ("( E7S2#E &", "of eggs;5 and"), (",HE SD4#E ,!N", "He said.5 Then"), ("HOME3#AB", "home:12"),
+            ("! CO/14#E", "the cost,$5"), ("! *47,SEE X7 ,!N", "the child.(See it) Then"),
+            ("7! E7S4799 ,!N", "(the eggs.)* Then"), ("7! E7S677TWO7 ,!N", "(the eggs!)(two) Then"), ("7T799", "(that)*"),
+            (",U4,S4,7#E7'", "U.S.[5]"), ("#E1,7#B7'", "5,[2]"), ("#'IJ;S1,7#B7' &", "'90s,[2] and"),
+        ])
+    }
+
+    /// A note's sign may stand right after the letters, and the word before it is one.
+    func testANotesSignAfterTheLettersEndsTheWord() throws {
+        try assertFixed([
+            (",WE SAW T,7#BI7' !N", "We saw that[29] then"), (",WE W5T HOME9999 &", "We went home** and"),
+            ("HOME99#A &", "home*1 and"), (")99999 &", "within** and"),
+        ])
+    }
+
+    /// The same cells are letters within a word, and a word, a sign or an abbreviation before a number.
+    func testTheCellsOfNoteSignsWithinWords() throws {
+        try assertUnchanged([
+            ("FEM99E", "feminine"), (";S,7HE7' SANG", "s[he] sang"), ("UP 6#E & 0#F", "up to 5 and by 6"),
+            ("9999999999", "*****"), ("HA4OCK", "haddock"), ("2#D", "bebled"), ("84#E10 HE SD", "\"$5,\" he said"),
+            ("! E7S 7TWO7 &", "the eggs (two) and"), (",WELL 7SEE #E7 &", "Well (see 5) and"), ("EGG,7#B7'", "egg[2]"),
+        ])
+        try assertFixed([("P4#E & *4#E", "p.5 and ch.5"), ("! S'#E", "the §5"), (",HE 7! EGG7#EC77 0", "He (the egg(53)) was")])
     }
 }

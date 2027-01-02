@@ -95,7 +95,7 @@ The Playback tab's Pictures group, and Pictures on the iPhone's Settings page, c
 A short sound, High tone at first, plays before a description; choose it beside Pictures read.
 
 ## The language of the interface
-<!-- id: interface-language; keys: Interface Language, language picker, Language & Region, per-app language, right to left, translated interface; status: incomplete; issues: FR34; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceLanguagePicker.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Base/InterfaceText/InterfaceLanguage.swift -->
+<!-- id: interface-language; keys: Interface Language, language picker, Language & Region, per-app language, right to left, translated interface; status: incomplete; issues: FU172; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceLanguagePicker.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Base/InterfaceText/InterfaceLanguage.swift -->
 
 TextMouth's own words, its menus, buttons, hints, and messages, are in 25 languages.
 The first eleven are English, Spanish, Italian, French, Brazilian Portuguese, German, Russian, Ukrainian, Simplified Chinese, Japanese, and Korean.
@@ -148,7 +148,7 @@ Under the Interface Language pop-up on the Mac, and under its row on the iPhone,
   They are in your file."
 - A problem with the whole file is one sentence, "Problem with your file of own lines." and its reason.
 Each is plain text, so VoiceOver and a braille display read it where it is.
-The group has two buttons on both the Mac and the iPhone:
+Its two buttons, on Mac and iPhone, hold the lines that app shows:
 - Edit Interface Text… fills the file with every line of the interface language as it reads now, when the file does not exist or has no lines for that language, and opens it.
   A file that already has the language is opened as it is, and a file whose version TextMouth does not know is left alone, which VoiceOver says on the Mac and the editor says above the text on the iPhone.
   If the file cannot be made or opened, VoiceOver says so.
@@ -159,7 +159,7 @@ The group has two buttons on both the Mac and the iPhone:
     A text with a problem of the whole file is not saved: "Problem with your file of own lines." and its reason stand above the text, VoiceOver says them once, and the lines in use stay.
     A text that passes is saved and read at once, and as the editor closes VoiceOver says "Your own lines in use:" and the number, then "Your own lines ignored:" and the number when any line is ignored.
 - Export Interface Text… saves every line of the interface language as it reads now, with your own lines marked, to a file you choose, named "interface_text-" and the language's code.
-  The Mac asks where in a save panel and the iPhone in the system's file exporter.
+  The Mac asks where in a save panel and the iPhone in its file exporter.
   VoiceOver says "Exported the interface text to" and the file's name, or that it could not be exported, which the iPhone also shows as an alert.
 
 ## Open the next book in

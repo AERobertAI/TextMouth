@@ -37,8 +37,8 @@ own: of 5,233 lines its program could show 4,656, and the others were 150,552 by
 The Info.plist strings (FR39 phase 8). Beside the pack `build` also writes `<language>.lproj/InfoPlist.strings` for each
 of the catalog's languages, English included, since the system reads those (not the pack) for the app's Info.plist
 strings, and the .lproj folders keep the bundle's languages. Each file is replaced, never rewritten in place, and the
-stamp names each by hash. For now each holds only a comment; `info_plist_entries` is where future `infoPlist.*` IDs
-will be read.
+stamp names each by hash. When a language leaves the catalog its file is removed, and its folder when nothing else is in
+it. For now each holds only a comment; `info_plist_entries` is where future `infoPlist.*` IDs will be read.
 
 The compression method. Each blob is compressed both ways, LZMA and bzip2 (level 9), and the smaller is kept (LZMA on a
 tie); the directory record names the method, so the two can mix in one pack (the language blobs are bzip2's, as the
@@ -51,7 +51,7 @@ measures the difference).
 
 Determinism. The same catalog gives the same bytes with the same Python. Compare entries, not compressed
 bytes, between Pythons: two builds of liblzma may encode the same input differently. A stamp beside the output records
-the catalog's hash, this file's, and the output's, so a build skips when none has changed.
+the catalog's hash, this file's, its helpers', and the output's, so a build skips when none has changed.
 """
 from __future__ import annotations
 
@@ -496,10 +496,12 @@ def file_hash(path):
 
 
 def stamp_of(catalog_path, max_id_length, display_name="", *, platform="macosx", program=None):
-    """What decides the output: the hashes of the format's version, the catalog, this builder, the container's writer
-    (packfile.py) and the `program` (if its lines alone go in), the ID length limit, platform and test app name
-    (`display_name`, "" for none), so a build of another configuration writes its files again."""
+    """What decides the output: the format's version, the hashes of the catalog, this builder, each module of the
+    repository it runs (catalog.py, which reads the states, plurals and placeholders, translate.py, which refuses control
+    characters, and packfile.py, the container's writer) and the `program` (if its lines alone go in), the ID length limit,
+    platform and test app name (`display_name`, "" for none), so a build of another configuration writes its files again."""
     return {"formatVersion": FORMAT_VERSION, "builder": file_hash(__file__), "container": file_hash(packfile.__file__),
+            "catalogReader": file_hash(catalog.__file__), "textRules": file_hash(translate.__file__),
             "catalog": file_hash(catalog_path), "maxIdLength": max_id_length, "displayName": display_name,
             "platform": platform, "program": file_hash(program) if program else None}
 
@@ -511,22 +513,18 @@ def stamp_path(out):
 
 def is_up_to_date(out, stamp, stamp_file=None):
     """Whether `out` exists and its stamp equals `stamp` and names the output's own hash and each InfoPlist.strings'
-    (so a changed or missing output rebuilds).
+    (so a changed, missing or left-over output rebuilds).
 
     The stamp is read from `stamp_file`, or from beside `out` when none is given."""
     try:
         written = json.loads((Path(stamp_file) if stamp_file else stamp_path(out)).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    if not isinstance(written, dict) or file_hash(out) is None:
-        return False
-    # The stamp also names each InfoPlist.strings by hash; a file that is missing or changed since (a language's folder
-    # emptied, a hand edit) makes the hash differ, so the build runs again and writes it.
-    languages = written.get("infoPlist")
-    if not isinstance(languages, dict):
-        return False
-    current = {language: file_hash(Path(out).parent / f"{language}.lproj" / INFO_PLIST_TABLE) for language in languages}
-    return written == {**stamp, "pack": file_hash(out), "infoPlist": current} and None not in current.values()
+    # The stamp also names each InfoPlist.strings by hash. A file that is missing or changed since (a language's folder
+    # emptied, a hand edit), or that is left over from a language no longer in the catalog, makes the two differ, so the
+    # build runs again and puts it right.
+    current = {language: file_hash(path) for language, path in own_tables(Path(out).parent).items()}
+    return written == {**stamp, "pack": file_hash(out), "infoPlist": current}
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -535,6 +533,12 @@ def is_up_to_date(out, stamp, stamp_file=None):
 
 # The table the system reads the app's Info.plist strings from, in each language's .lproj folder.
 INFO_PLIST_TABLE = "InfoPlist.strings"
+# How every .strings file that a tool of ours writes begins (`strings_text`), before the writer's name.
+WRITTEN_BY = "/* Written by "
+# This tool's name there, and so how each InfoPlist.strings begins when this tool wrote it. By this the tool knows its
+# own files from anybody else's.
+OWN_NAME = "Scripts/l10n/pack.py"
+WRITTEN_HERE = WRITTEN_BY + OWN_NAME
 
 
 def info_plist_entries(plan, language, display_name=""):
@@ -564,14 +568,14 @@ def quote_strings_text(text):
 def strings_text(writer, entries):
     """The text of a .strings file (UTF-8): a comment that says what wrote it, `writer`, so that nobody edits it by hand, then
     one `"key" = "text";` line for each of `entries`, in key order."""
-    lines = [f"/* Written by {writer}. Do not edit. */"]
+    lines = [f"{WRITTEN_BY}{writer}. Do not edit. */"]
     lines += [f'"{quote_strings_text(key)}" = "{quote_strings_text(entries[key])}";' for key in sorted(entries)]
     return "\n".join(lines) + "\n"
 
 
 def info_plist_text(plan, language, display_name=""):
     """The text of `language`'s InfoPlist.strings, with the entries of `info_plist_entries`."""
-    return strings_text(f"Scripts/l10n/pack.py from the String Catalog's infoPlist.* IDs ({language})",
+    return strings_text(f"{OWN_NAME} from the String Catalog's infoPlist.* IDs ({language})",
                         info_plist_entries(plan, language, display_name))
 
 
@@ -580,6 +584,26 @@ def info_plist_files(plan, folder, display_name=""):
     each naming a test build `display_name` when one is given (see info_plist_entries)."""
     return {Path(folder) / f"{name}.lproj" / INFO_PLIST_TABLE: info_plist_text(plan, name, display_name)
             for name, _ in plan.blobs if name not in (IDS_BLOB, NOTES_BLOB)}
+
+
+def own_tables(folder):
+    """{language: path} of each InfoPlist.strings in the .lproj folders of `folder` that this tool wrote."""
+    return {path.parent.stem: path for path in sorted(Path(folder).glob(f"*.lproj/{INFO_PLIST_TABLE}"))
+            if path.is_file() and path.read_bytes().startswith(WRITTEN_HERE.encode("utf-8"))}
+
+
+def remove_gone_languages(folder, kept):
+    """Removes each InfoPlist.strings in `folder` that an earlier build wrote and that is not one of the paths `kept`: its
+    language has left the catalog, and its .lproj folder would go on naming the language as one of the app's. That folder
+    goes too, unless something else is in it. Returns the paths removed."""
+    gone = [path for path in own_tables(folder).values() if path not in kept]
+    for path in gone:
+        path.unlink()
+        try:
+            path.parent.rmdir()
+        except OSError:
+            pass
+    return gone
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -734,7 +758,7 @@ def remove_apple_tables(folder):
 def command_build(args):
     """`build`: refuses or writes the pack and its stamp, or skips when the stamp says nothing changed. Only with
     --remove-apple-tables (which the app's build phase passes) it first removes the Apple tables an earlier build left beside
-    the pack (see remove_apple_tables); a tool deletes only what it is asked to."""
+    the pack (see remove_apple_tables); of what it did not write itself, a tool deletes only what it is asked to."""
     if args.remove_apple_tables:
         for leftover in remove_apple_tables(Path(args.out).parent):
             print(f"removed {leftover}: the apps read no table of Apple's")
@@ -751,6 +775,8 @@ def command_build(args):
     info_files = info_plist_files(plan, Path(args.out).parent, args.display_name)
     for path, text in info_files.items():
         write_atomically(path, text)
+    for leftover in remove_gone_languages(Path(args.out).parent, info_files):
+        print(f"removed {leftover}: its language is no longer in the catalog")
     # The stamp comes only after the pack and the files are in place, so a stamp never vouches for what is not there.
     if not args.no_stamp:
         hashes = {path.parent.name.removesuffix(".lproj"): hashlib.sha256(text.encode("utf-8")).hexdigest()

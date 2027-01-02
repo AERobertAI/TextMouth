@@ -150,16 +150,17 @@ struct PhoneSyncFolderAccess: SyncFolderAccess {
         return isThere ? .notDownloaded(device: folder.lastPathComponent) : .folderMissing
     }
 
-    /// `error` as the `SyncProblem` it means. A `SyncProblem` is itself; no room is `.outOfSpace`; a missing item is
-    /// `missing`; a refused permission is the folder missing, since the person can no longer reach it; a coordination
-    /// the system cancelled is a download that hasn't come (one cancelled at its limit is `.folderBusy` already, B54).
-    /// Any other error is thrown on as it is.
+    /// `error` as the `SyncProblem` it means. A `SyncProblem` is itself; no room for a file is this iPhone's own full
+    /// storage (`.deviceFull`, B504), as iCloud Drive refuses for its room only later, at the upload
+    /// (`SyncFolderIO.uploadState`); a missing item is `missing`; a refused permission is the folder missing, since the
+    /// person can no longer reach it; a coordination the system cancelled is a download that hasn't come (one cancelled at
+    /// its limit is `.folderBusy` already, B54). Any other error is thrown on as it is.
     static func problem(for error: Error, missing: SyncProblem) -> Error {
         if let problem = error as? SyncProblem { return problem }
         let nsError = error as NSError
         guard nsError.domain == NSCocoaErrorDomain else { return error }
         switch nsError.code {
-        case NSFileWriteOutOfSpaceError: return SyncProblem.outOfSpace
+        case NSFileWriteOutOfSpaceError: return SyncProblem.deviceFull
         case NSFileNoSuchFileError, NSFileReadNoSuchFileError: return missing
         case NSFileReadNoPermissionError, NSFileWriteNoPermissionError: return SyncProblem.folderMissing
         case NSUserCancelledError: return missing

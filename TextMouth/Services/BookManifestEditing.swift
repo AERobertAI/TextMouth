@@ -534,8 +534,12 @@ struct ManifestOwedFields: @unchecked Sendable {
     /// fields' raw values.
     static let key = "manifestOwedFields"
 
+    /// Only these details have keys in a track manifest. Other names in
+    /// the JSON belong to the user, even if a new library field shares one.
+    static let details: [Book.MetadataField] = [.series, .seriesNumber, .narrator]
+
     /// The fields that can be owed: the ones a manifest keeps.
-    static let owable: Set<Book.MetadataField> = [.title, .author, .series, .seriesNumber, .narrator]
+    static let owable = Set([.title, .author] + details)
 
     /// Where the record is kept.
     let preferences: UserDefaults
@@ -1158,7 +1162,7 @@ final class BookManifestEditSessions: Sendable {
                     guard arrived.contains(where: { $0 == manifest }) else { return }
                 }
                 let given = changes
-                    .keepingEntries { !Book.MetadataField.details.contains($0.key) || current.details[$0.key] != nil }
+                    .keepingEntries { !ManifestOwedFields.details.contains($0.key) || current.details[$0.key] != nil }
                     .mapValues { [ManifestOwedFields.digest(of: $0)] }
                 owed.setPassed(given, in: book.id)
                 let replaced = owed.replaced(in: book.id)
@@ -1203,7 +1207,7 @@ final class BookManifestEditSessions: Sendable {
                     of: current,
                     title: owedNow.contains(.title) ? current.title : nil,
                     author: owedNow.contains(.author) ? current.author : nil,
-                    details: Dictionary(uniqueKeysWithValues: Book.MetadataField.details.filter(owedNow.contains)
+                    details: Dictionary(uniqueKeysWithValues: ManifestOwedFields.details.filter(owedNow.contains)
                         .map { ($0, current.details[$0] ?? "") }),
                     sessions: self,
                     isDataless: isDataless

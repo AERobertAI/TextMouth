@@ -233,7 +233,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   Pin margins every Mac meets.
 
 ## Rules the runner's failures led to
-<!-- id: runner-failure-rules; keys: cancellation, hang, timeScale, time scale, deadline, flaky, race; src: TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/OwnReaderCancellationTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthModuleTests/MOBIHostileFileTests.swift, TextMouthProductionTests/SpeechBufferSynthesizerTests.swift, TextMouthProductionTests/AudioEngineBehaviorTests.swift, Scripts/agents/run-on-runner.py -->
+<!-- id: runner-failure-rules; keys: cancellation, hang, timeScale, time scale, deadline, flaky, race; src: TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/OwnReaderCancellationTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthModuleTests/MOBIHostileFileTests.swift, TextMouthProductionTests/SpeechBufferSynthesizerTests.swift, TextMouthProductionTests/AudioEngineBehaviorTests.swift, TextMouthProductionTests/AudioSectionSaveTests.swift, Scripts/agents/run-on-runner.py -->
 
 - **Voice listings leave the concurrency pool free** (`VoiceCatalogTests.testListingsThatNeverComeBackLeaveTheConcurrencyPoolFree`).
   Each `VoiceCatalog` has a serial queue that skips replaced requests and starts each listing on a separate thread.
@@ -260,6 +260,9 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   Tests show the supplied check decides, hung checks time out, more held checks than cores leave the pool free and a check held in `startReading()` cancels its own reader.
 - **`SpeechBufferSynthesizerTests.testStopEndsAWriteAtOnce`** looks up a stand-in voice first, which takes longer on a cold runner, so it presses Stop only after the write has started.
   `testStopPressedBeforeTheWriteStartsEndsItWithNothingToStop` pins the other outcome.
+- **A caught error on the line of a `defer`** hides the one that failed the test.
+  XCTest names the last error thrown, even one that `try?` swallowed while the test was being left, so look for what threw before the `defer` ran.
+  `AudioSectionSaveTests` named a folder that couldn't be removed when a lock had been refused (`testUndoWaitsForTheSweepAfterASave`).
 - **A run that failed with no failed test** says why on its page: the function `unexplained_failure` in `Scripts/agents/run-on-runner.py`, which that script's `judge` calls, names the first ERROR line, else the first CRASH line, else that the log lacks `** TEST SUCCEEDED **`.
 
 ## Flaky or unexplained on the runner
@@ -273,7 +276,7 @@ The `RETRIED` and `ITERATIONS` lines say how many failed tries had unreadable re
 A final try missing its result fails if an assertion failed.
 Otherwise the Mac omits it (a lost pass or a crash reported under `CRASH`), and the iPhone counts a failure and says "started and never finished" unless it has an earlier error.
 The runner omits tests on its skip list, but investigate other intermittent failures on this Mac if they occur twice in a row on a quiet change.
-To check a fix, set `test_iterations` to 2 through 100 to repeat the selected Mac and iPhone tests without retries (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
+To check a fix, set `test_iterations` to 2 through 100 to repeat the selected Mac, Mac interface and iPhone tests without retries, each repeat counted by the time check (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
 The iPhone reads the request and the Mac looks under `Command line invocation:` in the log for `-test-iterations` above 1 without `-retry-tests-on-failure`.
 Only absent or conflicting commands make the Mac infer repetition from a pass immediately followed by try 2 or later.
 Each try counts in the `Executed` and bundle totals, and any failure fails the test.

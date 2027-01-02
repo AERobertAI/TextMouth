@@ -178,6 +178,25 @@ final class PPTXDeckReaderTests: XCTestCase {
         let read = try XCTUnwrap(deck(slides: slides, overrides: ["ppt/slides/slide2.xml": nil]))
         XCTAssertEqual(read.slides.map(\.number), [1, 3])
         XCTAssertEqual(read.slides.map(\.title), ["One", "Three"])
+        XCTAssertFalse(read.report.isComplete)
+        XCTAssertTrue(read.report.message.contains("ppt/slides/slide2.xml"), read.report.message)
+    }
+
+    /// Losing the relationship itself must not turn a missing slide into
+    /// an intentional omission. A hidden slide, in contrast, was read.
+    func testMissingTargetIsReportedButHiddenSlideIsComplete() throws {
+        let slides = [pptxSlideXML(pptxTitle("One")), pptxSlideXML(pptxTitle("Two"), attributes: " show=\"0\"")]
+        let full = try XCTUnwrap(deck(slides: slides))
+        XCTAssertTrue(full.report.isComplete, full.report.message)
+        let relationships = pptxRelationshipsXML([(id: "rId1", kind: "slide", target: "slides/slide1.xml")])
+        let broken = try XCTUnwrap(deck(slides: slides, overrides: ["ppt/_rels/presentation.xml.rels": relationships]))
+        XCTAssertEqual(broken.slides.map(\.number), [1])
+        XCTAssertFalse(broken.report.isComplete)
+        XCTAssertTrue(broken.report.message.contains("ppt/_rels/presentation.xml.rels"))
+        let wrongPart = try XCTUnwrap(deck(slides: slides, overrides: ["ppt/slides/slide2.xml": "<other/>"]))
+        XCTAssertFalse(wrongPart.report.isComplete)
+        let blank = try XCTUnwrap(deck(slides: [pptxSlideXML("")]))
+        XCTAssertTrue(blank.report.isComplete)
     }
 
     /// The presentation part is the one the root relationships name, even
@@ -685,6 +704,8 @@ final class PPTXDeckReaderTests: XCTestCase {
         // The third slide names a notes slide the package does not hold.
         let missing = pptxRelationshipsXML([(id: "rId1", kind: "notesSlide", target: "../notesSlides/notesSlide9.xml")])
         let read = try XCTUnwrap(deck(slides: slides, notes: notes, overrides: ["ppt/slides/_rels/slide3.xml.rels": missing]))
+        XCTAssertFalse(read.report.isComplete)
+        XCTAssertTrue(read.report.message.contains("ppt/notesSlides/notesSlide2.xml"), read.report.message)
         XCTAssertEqual(read.slides.map(\.title), ["One", "Two", "Three"])
         XCTAssertEqual(read.slides[0].notes, [slideParagraph("First note."), slideParagraph("Second note.")])
         XCTAssertEqual(read.slides[1].notes, [])

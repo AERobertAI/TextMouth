@@ -151,12 +151,18 @@ package enum SlideBookReader {
     /// - Parameter includesPages: whether each slide begins a page.
     /// - Throws: what `SlideDeckReader.deck(at:)` throws.
     package static func extractMarkdown(from url: URL, includesPages: Bool = true) throws -> String {
+        try extract(from: url, includesPages: includesPages).markdown
+    }
+
+    /// Carry omissions through the conversion without adding them to the slides.
+    package static func extract(from url: URL, includesPages: Bool) throws -> (markdown: String, report: ExtractionReport) {
         let deck = try SlideDeckReader.deck(at: url)
         // Cancel is heard between the steps of a very large deck's reading.
         try ImportCancellation.throwIfCancelled()
-        return try HTMLToMarkdownConverter.convert(
+        let markdown = try HTMLToMarkdownConverter.convert(
             SlideBookWriter.html(of: deck, includesPages: includesPages), includesPages: includesPages
         )
+        return (markdown, deck.report)
     }
 
     /// The deck at `url` for the direct reader: titled by its own

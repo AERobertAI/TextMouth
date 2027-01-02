@@ -53,7 +53,7 @@ struct TranscriptionSheetServices {
     var installer: any TranscriptionModelInstalling
     /// The book's transcript as transcript.json holds it, read off the main
     /// thread without downloading anything.
-    var readTranscript: @Sendable (Book) async -> TranscriptStore.Lookup
+    var readTranscript: @Sendable (Book) async -> (lookup: TranscriptStore.Lookup, revision: TranscriptStore.Revision)
     /// Whether the book's text, content.md, is only in iCloud, looked at off
     /// the main thread without reading or downloading anything. A
     /// transcription saves its transcript over that text, which TextMouth
@@ -65,6 +65,9 @@ struct TranscriptionSheetServices {
     var center: TranscriptionJobCenter
     /// Which books the library rows call transcribed.
     var transcribedBooks: TranscribedBooks
+    /// Remove one file of a confirmed deletion. Tests can refuse a single
+    /// step without changing the permissions of a whole book.
+    var removeTranscriptFile: @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
     /// Settles and ends the Edit Text session of a book whose transcript
     /// goes (an edit saved but not yet checked is taken first); whether the
     /// book was being edited.
@@ -94,7 +97,7 @@ struct TranscriptionSheetServices {
             modelStatus: { await TranscriptionAvailability.modelStatus(for: $0) },
             installer: SystemTranscriptionModelInstaller(),
             readTranscript: { book in
-                await OffMainWork.run { TranscriptStore.read(from: book.tmbDirectory) }
+                await OffMainWork.run { TranscriptStore.review(from: book.tmbDirectory) }
             },
             isTextInCloud: { book in
                 await OffMainWork.run { TranscriptionSheetServices.textIsOnlyInCloud(book) }
@@ -220,6 +223,8 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
     @Published private var downloadNoticeWording: (() -> String)?
     /// The book's transcript, when it has one.
     @Published private(set) var existing: ExistingTranscript?
+    /// Only the version named by this sheet may give way to Retranscribe.
+    private var reviewed = TranscriptStore.Revision.missing
     /// The book's transcript when this TextMouth could not read it (it is
     /// only in iCloud, or a later TextMouth wrote it), so `existing` is nil
     /// though a transcription would replace something.
@@ -328,7 +333,9 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
         let (identifier, status) = await resolvedLanguage()
         language = identifier
         modelState = Self.modelState(for: status)
-        switch await services.readTranscript(book) {
+        let review = await services.readTranscript(book)
+        reviewed = review.revision
+        switch review.lookup {
         case .found(let transcript):
             existing = ExistingTranscript(
                 createdAt: transcript.createdAt,
@@ -357,7 +364,9 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
             busyTitle = job.bookTitle
         }
         phase = .ready
-        if startsAtOnce, canTranscribe {
+        // A first offer can fill only an empty place. Even a damaged
+        // arrival needs a fresh choice, since keeping it aside can fail.
+        if startsAtOnce, case .missing = review.lookup, canTranscribe {
             transcribe()
         }
     }
@@ -612,7 +621,7 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
     /// Starts transcribing the book, when Transcribe can be pressed.
     func transcribe() {
         guard canTranscribe, let book, let language, let library else { return }
-        let started = services.center.start(book, language: language, library: library, window: window)
+        let started = services.center.start(book, language: language, library: library, window: window, reviewed: reviewed)
         if started, let job = services.center.current {
             watch(job)
         } else {

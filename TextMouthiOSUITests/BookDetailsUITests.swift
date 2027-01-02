@@ -7,6 +7,73 @@ final class BookDetailsUITests: TextMouthUITestCase {
     /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`).
     override class var showsAnimations: Bool { false }
 
+    /// Add and reorder a draft row, remove the original author, then leave
+    /// without saving. No typing or keyboard clicks are needed.
+    func testCancellingAReorderedBylineLeavesTheOriginalAuthor() throws {
+        let app = try launchIntoTheReader()
+        try openBookSettings(in: app)
+        let editor = try openEditDetails(in: app)
+        let initial = try fields(holding: "Author", in: app)
+        let original = try XCTUnwrap(initial.first { $0.label == "Author" }?.value)
+        let move = app.buttons["Move Up: Author, 2 of 2"]
+        tap(app.buttons["Add Author"], until: move, in: app, what: "Add Author")
+        move.tap()
+        try waitUntilStill(app)
+        let moved = try fields(holding: "Author, 2 of 2", in: app)
+        XCTAssertEqual(moved.first { $0.label == "Author, 2 of 2" }?.value, original, Self.describe(moved))
+        tap(app.buttons["Remove: Author, 2 of 2"], until: app.buttons["Remove: Author"], in: app, what: "Remove")
+        editor.buttons["Cancel"].tap()
+        XCTAssertTrue(editor.disappears(within: Self.patience))
+        _ = try openEditDetails(in: app)
+        let reopened = try fields(holding: "Author", in: app)
+        XCTAssertEqual(reopened.first { $0.label == "Author" }?.value, original, Self.describe(reopened))
+        XCTAssertFalse(move.exists)
+        closeSheet(titled: "Edit Details", with: "Cancel", in: app)
+    }
+
+    /// Adding a coauthor changes the byline even when the first author
+    /// stays put. A comma in the added name must survive reopening.
+    func testAddingAnAuthorKeepsBothNamesAndMarksTheByline() throws {
+        try requireSound("Typing a second author")
+        let app = try launchIntoTheReader()
+        try openBookSettings(in: app)
+        let editor = try openEditDetails(in: app)
+        let label = "Author, 2 of 2"
+        let field = app.descendants(matching: .any)[label].firstMatch
+        tap(app.buttons["Add Author"], until: field, in: app, what: "Add Author")
+        try scrollToTheRun(from: field, through: field, in: app)
+        let area = app.textViews[label]
+        try type("Duval, Jo", into: area.exists ? area : app.textFields[label], named: label, in: app)
+        editor.buttons["Save"].tap()
+        XCTAssertTrue(editor.disappears(within: Self.patience))
+        _ = try openEditDetails(in: app)
+        let second = "\(label), edited by hand"
+        let reopened = try fields(holding: second, in: app)
+        XCTAssertEqual(reopened.first { $0.label == "Author, 1 of 2, edited by hand" }?.value, Self.bookAuthor, Self.describe(reopened))
+        XCTAssertEqual(reopened.first { $0.label == second }?.value, "Duval, Jo", Self.describe(reopened))
+        closeSheet(titled: "Edit Details", with: "Cancel", in: app)
+    }
+
+    /// All credits are in the same form. Even an empty list offers Add,
+    /// and leaving after adding a role must not create an empty credit.
+    func testAContributorHasASeparateRoleAndCancelLeavesNoDraft() throws {
+        let file = try writeFileToSend(named: "List.txt", data: Data("First item.\n".utf8))
+        let app = try launchIntoTheReader(sendingBookAt: file)
+        try openBookSettings(in: app)
+        _ = try openEditDetails(in: app)
+        let add = app.buttons["Add Contributor"]
+        let role = app.descendants(matching: .any)["Role"].firstMatch
+        try scrollToTheRun(from: add, through: add, in: app)
+        tap(add, until: role, in: app, what: "Add Contributor")
+        try scrollToTheRun(from: role, through: role, in: app)
+        XCTAssertTrue(role.exists)
+        closeSheet(titled: "Edit Details", with: "Cancel", in: app)
+        _ = try openEditDetails(in: app)
+        try scrollToTheRun(from: add, through: add, in: app)
+        XCTAssertFalse(role.exists)
+        closeSheet(titled: "Edit Details", with: "Cancel", in: app)
+    }
+
     /// A series typed into Edit Details stands in Book Settings once it is
     /// saved, and is there when the fields are opened again, in a field that
     /// says "edited by hand". The number beside it, left alone, does not say

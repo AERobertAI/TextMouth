@@ -272,7 +272,7 @@ final class SearchUITests: TextMouthUITestCase {
         // checked there. Clipped text and every other kind still fail here.
         try audit(
             app, screen: "Search in Book sheet", informing: .dynamicType,
-            accepting: [.navigationTitle("Search in Book"), .barItem("Back to Book"), .scrolledPastTheEdge, underTheBar, .searchTextField]
+            accepting: [.navigationTitle("Search in Book"), .navigationSubtitle(Self.bookTitle), .barItem("Back to Book"), .scrolledPastTheEdge, underTheBar, .searchTextField]
         )
         leaveTheSheet(in: app)
     }

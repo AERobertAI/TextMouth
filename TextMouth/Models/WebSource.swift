@@ -28,6 +28,11 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// Nil for an ordinary download. Only compared with discovered books,
     /// never used to construct a path on disk.
     var archiveMember: [String]?
+    /// The files that came with this member, by leaf name and SHA-256.
+    /// The package can hold their effect alone, as for a WavPack correction
+    /// or captions later edited by the listener. Local to this fetched copy.
+    /// Nil for older records, or for formats without companions.
+    var companionDigests: [String: String]?
     /// The address the last answer came from, after any redirects; nil when
     /// it is `address` itself.
     var finalAddress: URL?
@@ -77,6 +82,33 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// A record of `address` with nothing fetched yet.
     init(address: URL) {
         self.address = address
+    }
+
+    /// Apply sync's location without sending the previous resource's
+    /// validators to this one. Even addresses Add treats as duplicates
+    /// (for example, with and without a trailing slash) can answer differently.
+    /// The digests tell which file this device holds, whoever serves it. They
+    /// go only when the book is another member: the same file at the new
+    /// address is then no change, and an edit of the book stays in place.
+    mutating func takeLocation(_ url: URL, member: [String]?) {
+        // An older device can send an interval for this same address
+        // without knowing which book we took from the archive.
+        let next = member ?? (address == url ? archiveMember : nil)
+        guard address != url || archiveMember != next else { return }
+        if archiveMember != next {
+            digest = nil
+            companionDigests = nil
+        }
+        address = url
+        archiveMember = next
+        finalAddress = nil
+        etag = nil
+        lastModified = nil
+        failedReloads = nil
+        lastFailed = nil
+        lastProblem = nil
+        // Keep when this device last checked and changed its copy. A
+        // lost book can be known to have been here by that check alone.
     }
 
     // MARK: The Reload Schedule (FR69)
@@ -200,7 +232,7 @@ enum WebReloadChoice: Int, CaseIterable, Identifiable, Sendable {
 
 extension WebSource {
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case address, archiveMember, finalAddress, etag, lastModified, digest, lastChecked, lastChanged, lastProblem
+        case address, archiveMember, companionDigests, finalAddress, etag, lastModified, digest, lastChecked, lastChanged, lastProblem
         case reloadHours = "reload"
         case failedReloads, lastFailed, awaitsFirstLoad
     }
@@ -221,6 +253,7 @@ extension WebSource {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         address = try container.decode(URL.self, forKey: .address)
         archiveMember = try container.decodeIfPresent([String].self, forKey: .archiveMember)
+        companionDigests = try? container.decodeIfPresent([String: String].self, forKey: .companionDigests)
         finalAddress = try? container.decodeIfPresent(URL.self, forKey: .finalAddress)
         etag = try? container.decodeIfPresent(String.self, forKey: .etag)
         lastModified = try? container.decodeIfPresent(String.self, forKey: .lastModified)
@@ -244,6 +277,7 @@ extension WebSource {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(address, forKey: .address)
         try container.encodeIfPresent(archiveMember, forKey: .archiveMember)
+        try container.encodeIfPresent(companionDigests, forKey: .companionDigests)
         try container.encodeIfPresent(finalAddress, forKey: .finalAddress)
         try container.encodeIfPresent(etag, forKey: .etag)
         try container.encodeIfPresent(lastModified, forKey: .lastModified)

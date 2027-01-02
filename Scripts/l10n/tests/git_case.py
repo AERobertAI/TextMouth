@@ -30,6 +30,8 @@ class GitCase(unittest.TestCase):
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.com")
         self.git("config", "commit.gpgsign", "false")
+        # A commit or a merge leaves a maintenance process at work in .git, which the test may clear at that moment (Q83).
+        self.git("config", "maintenance.auto", "false")
 
     def clear(self, folder):
         """Removes the scratch repository. Once something still wrote into `.git` meanwhile: a failure names what is left (Q83)."""

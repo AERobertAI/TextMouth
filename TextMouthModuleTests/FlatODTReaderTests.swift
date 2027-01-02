@@ -52,6 +52,58 @@ final class FlatODTReaderTests: XCTestCase {
 
     // MARK: - What Is Read
 
+    /// The rows and columns of a table that nobody sees are left out, each
+    /// hidden by itself or in a group hidden as a whole, whatever a group in it
+    /// says. What is left reads as the same table written without them: a
+    /// merged cell covers the columns that are seen, and the cells after the
+    /// hidden ones stay in theirs (B506).
+    func testHiddenRowsAndColumnsOfATableAreNotRead() throws {
+        /// A cell, a row, and a table, each with attributes `more`.
+        func cell(_ words: String, _ more: String = "") -> String { "<table:table-cell \(more)><text:p>\(words)</text:p></table:table-cell>" }
+        func row(_ cells: String, _ more: String = "") -> String { "<table:table-row \(more)>\(cells)</table:table-row>" }
+        func table(_ parts: String) -> String { "<table:table>\(parts)</table:table>" }
+        let covered = "<table:covered-table-cell/>"
+        let shut = #"table:display="false""#, collapsed = #"table:visibility="collapse""#
+        // The second to the fourth and the sixth of seven columns are hidden.
+        let columns = """
+            <table:table-column/><table:table-column-group \(shut)><table:table-column-group table:display="true">\
+            <table:table-column table:number-columns-repeated="2"/></table:table-column-group><table:table-column/>\
+            </table:table-column-group><table:table-column-group><table:table-column/></table:table-column-group>\
+            <table:table-column \(collapsed)/><table:table-column/>
+            """
+        let inner = table("<table:table-column \(collapsed)/><table:table-column/>" + row(cell("Cost") + cell("Selvedge")))
+        let hidden = table(
+            columns
+                + "<table:table-header-rows>"
+                + row(cell("Cloth") + cell("private", #"table:number-columns-repeated="3""#) + cell("Length") + cell("Price") + cell("Width"))
+                + "</table:table-header-rows>"
+                + "<table:table-row-group \(shut)><table:table-row-group table:display=\"true\"><table:table-header-rows>\(row(cell("Grouped")))"
+                + "</table:table-header-rows></table:table-row-group>\(row(cell("Grouped too")))</table:table-row-group>"
+                + "<table:table-row-group>"
+                + row(cell("Canvas", #"table:number-columns-spanned="5""#) + covered + covered + covered + covered + cell("Dear") + cell("Two"))
+                + row(cell("Filtered"), #"table:visibility="filter""#) + row(cell("Collapsed"), collapsed)
+                + "</table:table-row-group>"
+                + row("<table:table-cell>\(inner)</table:table-cell>" + cell("again", #"table:number-columns-repeated="6""#))
+        )
+        let plain = table(
+            "<table:table-header-rows>" + row(cell("Cloth") + cell("Length") + cell("Width")) + "</table:table-header-rows>"
+                + row(cell("Canvas", #"table:number-columns-spanned="2""#) + covered + cell("Two"))
+                + row("<table:table-cell>\(table(row(cell("Selvedge"))))</table:table-cell>" + cell("again", #"table:number-columns-repeated="2""#))
+        )
+        let after = "<text:p>After the table.</text:p>"
+        let expected = try html(flat(body(plain + after)))
+        for word in ["Cloth", "Width", "Canvas", "Two", "Selvedge", "again", "After"] { XCTAssertTrue(expected.contains(word), expected) }
+        for url in try [file(Data(flat(body(hidden + after)).utf8)), makeODT(body: hidden + after)] {
+            XCTAssertEqual(try ODTDocumentReader.html(of: url, includesPages: false), expected)
+            XCTAssertTrue(ODTDocumentReader.hidesTableParts(at: url))
+        }
+        for url in try [file(Data(flat(body(plain + after)).utf8)), makeODT(body: plain + after)] {
+            XCTAssertFalse(ODTDocumentReader.hidesTableParts(at: url), "Nothing there calls for a new reading.")
+        }
+        // A table with nothing to see leaves no trace.
+        XCTAssertEqual(try html(flat(body(table(row(cell("Collapsed"), collapsed)) + after))), try html(flat(body(after))))
+    }
+
     /// Writer can split a link's label into spans. The alternate XLink
     /// prefix and the styles have the same scope in a package and a flat file.
     func testLinkKeepsOneAddressAcrossSpansAndOnlyItsWordsAreRead() throws {

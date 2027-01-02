@@ -406,6 +406,13 @@ final class CaseDescriptionTests: XCTestCase {
         assertText(UnlockFailure.wrongPasswordOrDamaged, "wrongPasswordOrDamaged", "TextMouthParsers.UnlockFailure")
     }
 
+    /// An EPUB refusal stays identifiable with reflection metadata off.
+    func testCasesOfEPUBDetailConflict() {
+        assertNames(
+            [EPUBDetailConflict.identifier, .otherDetails], ["identifier", "otherDetails"], "TextMouthParsers.EPUBDetailConflict"
+        )
+    }
+
     /// The one case of `EPUBNarrationError`, with its two values.
     func testCasesOfEPUBNarrationError() {
         assertText(

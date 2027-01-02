@@ -451,4 +451,19 @@ final class FFmpegHelperStreamTests: XCTestCase {
             NeroChapterReader.Chapter(title: "", start: 0), NeroChapterReader.Chapter(title: "Second", start: 2),
         ])
     }
+
+    /// A session writes no more chapters than its most and states how many
+    /// the file has: the rest count as left out (B480). A file within the
+    /// limit states none, and a number that can't be right leaves out none.
+    func testChaptersPastTheSessionsMostAreCounted() async throws {
+        for (stated, leftOut) in [(nil, 0), ("5", 3), ("2", 0), ("1", 0), ("-4", 0), ("many", 0)] as [(String?, Int)] {
+            let (report, _, _) = try await readAll(joinedBytes(
+                FFmpegTestStream.head(), FFmpegTestStream.info(FFmpegTestStream.wmaInfo + (stated.map { [("chapters", $0)] } ?? [])),
+                FFmpegTestStream.chapter(start: 0, title: "First"), FFmpegTestStream.chapter(start: 2, title: "Second"),
+                FFmpegTestStream.end(frames: 0)
+            ))
+            XCTAssertEqual(report.chapters.count, 2, "\(stated ?? "none") stated")
+            XCTAssertEqual(report.chaptersLeftOut, leftOut, "\(stated ?? "none") stated")
+        }
+    }
 }

@@ -162,8 +162,10 @@ final class FeedStore: ObservableObject {
     private(set) var unplayedForSync: [UUID: Set<FeedItem.ID>] = [:]
 
     /// Release a row when its cleared date reached the recorder, or when
-    /// sync stops. An older recording can finish after Mark Unplayed.
+    /// sync stops. An older recording can finish after Mark Unplayed. A
+    /// deletion needs one recording, which took the feed as here or as gone.
     func releaseUnplayed(in snapshot: [UUID: FeedRecord]?) {
+        deletedForSync = []
         guard let snapshot else {
             unplayedForSync.removeAll()
             return
@@ -212,6 +214,8 @@ final class FeedStore: ObservableObject {
     /// subscription until its record file has actually gone (B128).
     private var removing: [UUID: Feed] = [:]
     let removalSaved = PassthroughSubject<Void, Never>()
+    /// The feeds whose deletion landed since a recording last took the subscriptions (`SyncUnsavedRecords`, B381).
+    private(set) var deletedForSync: Set<UUID> = []
 
     /// Only a played or deleted mark needs a record. Download progress and refreshes do not.
     let episodeMarksChanged = PassthroughSubject<Void, Never>()
@@ -690,6 +694,7 @@ final class FeedStore: ObservableObject {
         guard isRemoving(feedID) == (change.record == nil) else { return }
         if change.record == nil, failure == nil {
             removing[feedID] = nil
+            deletedForSync.insert(feedID)
             removalSaved.send()
         }
         recordOutcome(of: feedID, title: title, failure: failure)

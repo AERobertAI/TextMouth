@@ -134,20 +134,20 @@ Only an intact reading outside the omitted ranges gets spoken words.
 The page reader's version (PG09): which page reader wrote a book's content.md.
 - Owner: the package record and the library row, as Book.pageReaderVersion (BookInfo.state.pageReaderVersion), an analysis-owned field (Book.ContentAnalysisFields, in [Package records](package-records.md)) that is nil until a generation stamps it.
   PageReaderVersions.current(for:) gives each format's version, and its comments say what each bump changed and which books it read again.
-  EPUB is at "1.0.7" and HTML at "1.0.9".
+  EPUB is at "1.0.8" and HTML at "1.0.10".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  [Braille](imports-braille.md#the-reader-version) is at "1.6.1", pictures and comics at "1.1.0", [PDF](#checking-a-printed-pdf) at "1.1.1", DAISY at "1.0.6", and KFX at "1.0.1".
+  [Braille](imports-braille.md#the-reader-version) is at "1.6.2", pictures and comics at "1.1.0", [PDF](#checking-a-printed-pdf) at "1.1.1", DAISY at "1.0.7", and KFX at "1.0.1".
   Plain text at "1.1.1" reads a "1.1.0" book again only if a line could be a numbered Chinese, Japanese or Korean chapter heading (`PlainTextParser.hasNumberedChapter(in:)`).
-  DOCX is at "1.6.2", RTFD at "1.5.1", RTF and WordML at "1.4.1", ODT at "1.3.2", and DOC at "1.4.2", which reads a "1.4.1" book again only for a numbered list in its text (B378).
+  DOCX is at "1.6.3", RTFD at "1.5.1", RTF and WordML at "1.4.1", ODT at "1.3.3" (B506, which reads only a document whose table hides something), and DOC at "1.4.2", which reads a "1.4.1" book again only for a numbered list in its text (B378).
   Only a picture description ending in a known localized Office note needs the source for FU118, also in slide decks and iWork books.
-  Slide decks are at "1.1.2" and gained automatic numbers in PowerPoint 2000 lists at "1.1.1" (FU127).
-  Only a legacy PowerPoint deck with bullets in its stored text needs its file again for those numbers.
+  Slide decks are at "1.1.2"; "1.1.1" (FU127) needs the file only of a legacy PowerPoint deck with bullets in its stored text, for the automatic numbers of its lists.
   The preceding RTF, RTFD and ODT versions keep links, tables and list numbers (FR125), so each earlier book is read again once.
   DOCX's "1.6.0" (B344, B345) compares a book whose text has a link, a numbered list, or a table (`wordTextMayChange(_:)`) with its file (`pageUpgradeCheck(of:access:)`), and writes only a changed text.
+  Its "1.6.3" (B459) looks at the files of "1.6.2" books alone: one that names its parts otherwise than Word is compared in the same way, and a shorter text from a damaged file is not taken.
   DAISY's "1.0.5" (B365) compares a DAISY 2.02 book from "1.0.2" on in the same way, since a space of SwiftSoup's printer looks like one of the author's (`mayHaveSplitWords(_:in:)`).
   A book whose file can't be opened goes to the ordinary reading, which says whether to try again.
-  MOBI is at "1.1.6".
+  MOBI is at "1.1.7".
   EPUB, HTML, DAISY, KFX, MOBI, DOCX, ODT and slides share the [check for equations](text-caches.md#checking-a-book-for-equations) at their current versions.
   TextMouth reads a book from before "1.1.2" again (B73, B81), and one from before "1.1.4" with a page file in its package (B82).
   EPUB's "1.0.4", HTML's "1.0.6" and MOBI's "1.1.3" only keep a picture alone in its table cell (B171), so a book that records no table read with commas counts as current with the version before (`cellPictureReaders`).
@@ -163,10 +163,18 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have.
   These and Keynote are at "1.1.1" for Arabic and Persian digits in numeric cells.
   This change of digits only needs files in regions that use those digits and where the stored paragraphs hold Latin digits.
+  Spreadsheets are at "1.1.2", which reads a "1.1.1" book again only if it is an OpenDocument sheet with a hidden group (`SpreadsheetReader.hasHiddenGroups(in:)`).
   A format that gains pages later adds a case of its own, which reads again only its own books (V07), as braille did (PG12) and plain text did for its form feeds (PG13).
   A braille book due only for print names keeps its text when it has no pages or is eBraille.
   A plain text book with no form feed between words is read again once with identical text.
   WebArchiveReader.MainPage.markdown() asks PlainTextParser for no pages, since a web archive has no page reader version to bring older books up to date.
+
+### Reading again for pictures' texts and unread words
+<!-- id: reread-picture-texts-quiet-words; keys: FU148, B482, ruby, film stand-in, quietReaders, PAGES_LONGER_TEXT_KEPT; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+
+EPUB's "1.0.8" reads a "1.0.7" book again if its package names a text for a file in the reading order (B482).
+It, HTML's "1.0.10", MOBI's "1.1.7" and DAISY's "1.0.7" also read again a book whose own pages hold words in ruby notes or in film, sound or script stand-ins (`quietReaders`, FU148); the others only take the new stamp.
+A new text that loses more than those words is not taken, and `PAGES_LONGER_TEXT_KEPT` is logged.
 
 ### Checking a printed PDF
 <!-- id: checking-printed-pdf; keys: T10, PDF, running heads, 1.1.1, revisedPrint, checksPrintedPDF, scan offer; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/RereadJournal.swift, TextMouth/Services/PlaceSnapshots.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouthProductionTests/PlaceRelocatorTests.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/PagesUpgradeTests.swift -->

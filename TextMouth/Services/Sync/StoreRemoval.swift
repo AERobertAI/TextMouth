@@ -386,6 +386,7 @@ struct StoreRemoval: Sendable {
         switch error as? SyncProblem {
         case .offline: return SyncRemovalRefusal.offline
         case .damaged: return SyncRemovalRefusal.doesNotMatch(file)
+        case .deviceFull: return SyncRemovalRefusal.needsRoom
         case .some: return SyncRemovalRefusal.folderUnreachable
         case nil: return SyncRemovalRefusal.doesNotMatch(file)
         }

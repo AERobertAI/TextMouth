@@ -86,16 +86,18 @@ package struct LibrarySearchLimits: Sendable, Equatable {
     /// (`LibrarySearchBookResult.countReachedLimit`) and is read no further.
     package var countedPerBook: Int
 
-    /// The limits of a search of the whole library: a hundred matches kept,
-    /// of which the window lists the first ones (`LibrarySearchModel`), and
-    /// a thousand counted.
-    package static let library = LibrarySearchLimits(keptPerBook: 100, countedPerBook: 1_000)
+    /// The limits of a search of the whole library: the twenty matches kept
+    /// that the list shows of each book, since Show All searches the book
+    /// again for the rest (FU155), and a thousand counted.
+    package static let library = LibrarySearchLimits(keptPerBook: 20, countedPerBook: 1_000)
 
-    /// The limits of Show All Matches in a book: as many as Search in Book
-    /// lists (`BookSearchEngine.resultLimit`), each kept.
+    /// The limits of Show All Matches in a book: as many kept as Search in
+    /// Book lists (`BookSearchEngine.resultLimit`), and counted as far as a
+    /// search of the library counts, so its count is the book's own even when
+    /// the text changed since that search (B412).
     package static let wholeBook = LibrarySearchLimits(
         keptPerBook: BookSearchEngine.resultLimit,
-        countedPerBook: BookSearchEngine.resultLimit
+        countedPerBook: library.countedPerBook
     )
 }
 
@@ -696,7 +698,7 @@ fileprivate struct BookScan {
             kept.append(BookSearchResult(
                 chapterIndex: chapter,
                 characterOffset: match.location,
-                matchedText: String(text[matchRange]),
+                matchedText: BookTextSearch.keptText(of: text[matchRange]),
                 contextSnippet: BookTextSearch.contextSnippet(in: text, around: matchRange),
                 globalOffset: chapterStart + match.location
             ))

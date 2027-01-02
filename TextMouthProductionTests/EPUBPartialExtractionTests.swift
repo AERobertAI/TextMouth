@@ -792,7 +792,7 @@ final class EPUBPartialExtractionTests: XCTestCase {
         var source = WebSource(address: WebTestPages.address)
         source.archiveMember = ["Book.epub"]
         XCTAssertThrowsError(try FileImportService.reloadArchive(
-            at: zip, web: WebImportOrigin(source: source), toFolder: "", observer: nil
+            at: zip, web: WebImportOrigin(source: source, isReload: true), toFolder: "", observer: nil
         )) { error in
             XCTAssertTrue(error.localizedDescription.contains("OEBPS/ch02.xhtml"), error.localizedDescription)
         }

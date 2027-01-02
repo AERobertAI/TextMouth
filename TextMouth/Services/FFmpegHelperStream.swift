@@ -30,10 +30,12 @@ struct FFmpegHelperStream {
     }
 
     /// One record: its kind (four ASCII letters as a little-endian number)
-    /// and its payload.
+    /// and its payload, a slice of the bytes read, so that no sound is copied
+    /// on its way to samples (FU169). Let it go before the next read: one
+    /// still held then makes that read copy all that is buffered.
     struct Record {
         let kind: UInt32
-        let payload: [UInt8]
+        let payload: ArraySlice<UInt8>
     }
 
     /// The bytes of each piece asked of a pipe: 256 KB, about a PCM record
@@ -114,15 +116,14 @@ struct FFmpegHelperStream {
             if buffered.count > position { throw StreamError.endedEarly }
             return nil
         }
-        let kind = Self.number32(buffered, at: position)
-        let length = Int(Self.number32(buffered, at: position + 4))
+        let kind = Self.number32(buffered[position...], at: 0)
+        let length = Int(Self.number32(buffered[position...], at: 4))
         let limit = kind == UInt32(TMFF_RECORD_PCM) ? Int(TMFF_MAX_PCM_RECORD_BYTES) : Int(TMFF_MAX_RECORD_BYTES)
         guard length <= limit else { throw StreamError.damaged }
         guard try await fill(header + length) else { throw StreamError.endedEarly }
         let start = position + header
-        let payload = Array(buffered[start..<(start + length)])
         position = start + length
-        return Record(kind: kind, payload: payload)
+        return Record(kind: kind, payload: buffered[start..<position])
     }
 
     // MARK: - The Report
@@ -170,18 +171,19 @@ struct FFmpegHelperStream {
         }
     }
 
-    /// The little-endian 32-bit number at `offset` of `bytes`.
-    private static func number32(_ bytes: [UInt8], at offset: Int) -> UInt32 {
-        (0..<4).reduce(UInt32(0)) { value, index in value | UInt32(bytes[offset + index]) << (8 * index) }
+    /// The little-endian 32-bit number `offset` bytes into `bytes`.
+    private static func number32(_ bytes: ArraySlice<UInt8>, at offset: Int) -> UInt32 {
+        let start = bytes.startIndex + offset
+        return (0..<4).reduce(UInt32(0)) { value, index in value | UInt32(bytes[start + index]) << (8 * index) }
     }
 
-    /// The little-endian 64-bit number at `offset` of `bytes`.
-    private static func number64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
+    /// The little-endian 64-bit number `offset` bytes into `bytes`.
+    private static func number64(_ bytes: ArraySlice<UInt8>, at offset: Int) -> UInt64 {
         UInt64(number32(bytes, at: offset)) | UInt64(number32(bytes, at: offset + 4)) << 32
     }
 
     /// INFO's "key=value" lines as a dictionary; a line without "=" is left out.
-    static func lines(of payload: [UInt8]) -> [String: String] {
+    static func lines(of payload: ArraySlice<UInt8>) -> [String: String] {
         var values: [String: String] = [:]
         for line in String(decoding: payload, as: UTF8.self).split(separator: "\n") {
             guard let equals = line.firstIndex(of: "=") else { continue }
@@ -203,7 +205,7 @@ struct FFmpegHelperStream {
     /// is not becomes U+FFFD, which the report reads as missing).
     /// - Throws: `StreamError.damaged` for a payload past the protocol's
     ///   most, or with no zero byte.
-    private static func tag(of payload: [UInt8]) throws -> (String, String) {
+    private static func tag(of payload: ArraySlice<UInt8>) throws -> (String, String) {
         guard payload.count <= maximumTagRecordBytes, let zero = payload.firstIndex(of: 0) else { throw StreamError.damaged }
         let key = String(decoding: payload[..<zero], as: UTF8.self)
         let value = String(decoding: payload[(zero + 1)...], as: UTF8.self)
@@ -214,11 +216,11 @@ struct FFmpegHelperStream {
     /// an end that is not a number is none), then its title.
     /// - Throws: `StreamError.damaged` for a payload too short for its times
     ///   or past the protocol's most.
-    private static func chapter(of payload: [UInt8]) throws -> FFmpegReport.Chapter {
+    private static func chapter(of payload: ArraySlice<UInt8>) throws -> FFmpegReport.Chapter {
         guard payload.count >= 16, payload.count <= maximumChapterRecordBytes else { throw StreamError.damaged }
         let start = Double(bitPattern: number64(payload, at: 0))
         let end = Double(bitPattern: number64(payload, at: 8))
-        let title = String(decoding: payload[16...], as: UTF8.self)
+        let title = String(decoding: payload.dropFirst(16), as: UTF8.self)
         return FFmpegReport.Chapter(
             start: start, end: end.isFinite ? end : nil,
             title: title.unicodeScalars.contains("\u{FFFD}") ? "" : FFmpegReport.cut(title, toBytes: FFmpegReport.maximumTagBytes)
@@ -280,7 +282,7 @@ struct FFmpegHelperStream {
     /// - Throws: `StreamError.damaged` when the payload is not whole frames.
     ///   An empty payload is whole frames of none, and returns no samples;
     ///   `nextBlock()` refuses it.
-    static func samples(of payload: [UInt8], format: FFmpegReport.SampleFormat, channels: Int) throws -> [Int32] {
+    static func samples(of payload: ArraySlice<UInt8>, format: FFmpegReport.SampleFormat, channels: Int) throws -> [Int32] {
         let width = format == .s16 ? 2 : 4
         guard channels > 0, payload.count % (width * channels) == 0 else { throw StreamError.damaged }
         let count = payload.count / width

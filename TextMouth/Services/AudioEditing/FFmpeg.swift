@@ -137,7 +137,8 @@ struct FFmpeg: Equatable, Sendable {
             arguments += ["-metadata", "artist=\(author)"]
         }
         // Names that ID3 has no frame for become its TXXX frames.
-        arguments += AudiobookTags.customTags(for: metadata.details).flatMap { ["-metadata", "\($0.name)=\($0.value)"] }
+        let tags = AudiobookTags.customTags(for: metadata.details) + (metadata.publication?.mp3PublicationTags ?? [])
+        arguments += tags.flatMap { ["-metadata", "\($0.name)=\($0.value)"] }
         arguments += ["-f", "mp3", output.path]
         try await run(arguments, watching: output, duration: duration)
     }

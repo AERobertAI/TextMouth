@@ -30,11 +30,11 @@ final class PhoneBookTextViewTests: XCTestCase {
     /// A transcript of the sentences, naming `place`, whose text has the digest `digest`. Nobody recorded the words of
     /// the sentences in `unrecorded` (FR113). Those sentences share a time.
     private func transcript(
-        place: String = "harbour", digest: String = "first", unrecorded: ClosedRange<Int>? = nil
+        place: String = "harbour", digest: String = "first", unrecorded: ClosedRange<Int>? = nil, edits: [Int: String] = [:]
     ) -> TranscriptText {
         var text = ""
         let sentences = (0..<Self.sentenceCount).map { second in
-            let words = sentence(second, place: place)
+            let words = edits[second] ?? sentence(second, place: place)
             let printed = unrecorded.flatMap { $0.contains(second) ? $0.lowerBound : nil }
             defer { text += words + " " }
             return BookContentSentenceIndex(
@@ -166,6 +166,34 @@ final class PhoneBookTextViewTests: XCTestCase {
         assertBegins(view, with: sentence(3, place: "marina"))
     }
 
+    /// Once it has its password, a short book can load before the screen draws again. The view then goes from the book that
+    /// asks to the book that has loaded, neither of them loading, and an unlocked book's text has no file to tell them apart.
+    func testTheTextComesAfterThePasswordThoughTheLoadWasNotSeen() {
+        let (view, reader) = makeView(plain: "Boat 7 is back")
+        /// Tells the view what the reader shows, a turn of the main queue later, and returns it.
+        func tell() -> PhoneReaderSnapshot {
+            model?.invalidate()
+            let snapshot = PhoneReaderSnapshot(of: reader)
+            view.snapshotChanged(to: snapshot)
+            return snapshot
+        }
+        let content = reader.content
+        reader.content = nil
+        reader.isLoading = true
+        _ = tell()
+        reader.unlockPrompt = UnlockPromptState()
+        reader.isLoading = false
+        let asking = tell()
+
+        assertBegins(view, with: "Loading Harbour Survey")
+
+        reader.unlockPrompt = nil
+        reader.content = content
+
+        XCTAssertNotEqual(tell(), asking, "SwiftUI gives the view only a snapshot that differs")
+        assertBegins(view, with: "Boat 7 is back")
+    }
+
     /// A transcript replaced while VoiceOver is in the text, as by a transcription that ends, waits for VoiceOver to
     /// leave it, so that a person reading keeps their place. One made while VoiceOver is on the words that say the book
     /// has none shows at once.
@@ -191,6 +219,37 @@ final class PhoneBookTextViewTests: XCTestCase {
         assertBegins(view, with: sentence(3))
     }
 
+    /// Word boundaries shorten these pages. Previous must restore the second
+    /// page and its paused reading place, even in one unbroken sentence.
+    func testPreviousReversesOnePlainTextTurn() {
+        let (view, reader) = makeView(plain: String(repeating: "alpha ", count: 10_000))
+        for (direction, expected) in [(UIAccessibilityScrollDirection.next, 19_998), (.next, 39_996),
+                                      (.previous, 19_998), (.next, 39_996), (.previous, 19_998), (.previous, 0)] {
+            XCTAssertTrue(view.accessibilityScroll(direction))
+            XCTAssertEqual(reader.currentCharacterOffset, expected)
+            XCTAssertEqual(view.text.utf16.count, 19_998)
+        }
+        XCTAssertFalse(view.accessibilityScroll(.previous))
+    }
+
+    /// The displayed words and Listen from Here both start after the
+    /// surplus spaces, while Previous still returns the exact page.
+    func testReadAllCrossesMoreThanAPageOfSpaces() {
+        let lead = "First." + String(repeating: " ", count: 3 * ReaderViewModel.maxDisplayChars)
+        let (view, reader) = makeView(plain: lead + "Next.")
+        let first = view.text
+        assertBegins(view, with: "First.")
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        XCTAssertEqual(view.text, "Next.")
+        XCTAssertEqual(reader.currentCharacterOffset, lead.utf16.count)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, first)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        XCTAssertTrue(view.accessibilityActivate())
+        XCTAssertEqual(reader.currentCharacterOffset, lead.utf16.count)
+        XCTAssertEqual(plays, 1)
+    }
+
     /// A page turned while the book is paused, as VoiceOver's Read All turns it, takes the book to the time the page's
     /// first sentence was heard.
     func testATurnedPageTakesTheBookToTheTimeOfItsFirstSentence() {
@@ -201,6 +260,75 @@ final class PhoneBookTextViewTests: XCTestCase {
         let second = reader.currentCharacterOffset / Self.unitsPerSecond
         XCTAssertGreaterThan(second, 100, "the page turned moved the book by less than a page")
         assertBegins(view, with: sentence(second))
+    }
+
+    /// Editing doesn't limit an entry to one page (B425). Its words move
+    /// on while the clock stays at that entry, then the next entry's own
+    /// time applies. Previous reverses the turn across that time change.
+    func testReadAllContinuesThroughAnEditedTimedEntry() {
+        let (view, reader) = makeView()
+        let pages = ["a", "b", "c"].map { String(repeating: $0, count: ReaderViewModel.maxDisplayChars) }
+        let after = String(repeating: "d", count: ReaderViewModel.maxDisplayChars)
+        let edited = transcript(digest: "edited", edits: [3: pages.joined() + "rest", 4: after + "ends"])
+        replaceTranscript(of: reader, with: edited, in: view)
+
+        for expected in pages + ["rest "] {
+            XCTAssertEqual(view.text, expected)
+            XCTAssertEqual(reader.currentCharacterOffset, 3 * Self.unitsPerSecond)
+            XCTAssertTrue(view.accessibilityScroll(.next))
+        }
+        XCTAssertEqual(view.text, after)
+        XCTAssertEqual(reader.currentCharacterOffset, 4 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, "rest ")
+        XCTAssertEqual(reader.currentCharacterOffset, 3 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        XCTAssertEqual(view.text, after)
+        XCTAssertEqual(reader.currentCharacterOffset, 4 * Self.unitsPerSecond)
+    }
+
+    /// One entry fills its page exactly. The space before the next long
+    /// entry has that entry's time but must never become a page by itself.
+    func testReadAllCarriesTheSpaceBeforeALongEntryWithItsWords() {
+        let (view, reader) = makeView()
+        let limit = ReaderViewModel.maxDisplayChars
+        let first = String(repeating: "a", count: limit)
+        let second = String(repeating: "ب", count: limit + 1)
+        replaceTranscript(of: reader, with: transcript(digest: "at-limit", edits: [3: first, 4: second]), in: view)
+        XCTAssertEqual(view.text, first)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        let following = " " + String(second.prefix(limit - 1))
+        XCTAssertEqual(view.text, following)
+        XCTAssertEqual(reader.currentCharacterOffset, 4 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        assertBegins(view, with: "بب " + sentence(5))
+        XCTAssertEqual(reader.currentCharacterOffset, 4 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, following)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, first)
+        XCTAssertEqual(reader.currentCharacterOffset, 3 * Self.unitsPerSecond)
+    }
+
+    /// Previous from a fresh reading place has no page to reuse. Two
+    /// short entries do not fit together, so leave the first one whole
+    /// for the following Previous and use the second one's time.
+    func testPreviousFromANewPlaceKeepsATimedEntryTogether() {
+        let (view, reader) = makeView()
+        let size = ReaderViewModel.maxDisplayChars / 2 + 1
+        let first = String(repeating: "a", count: size)
+        let second = String(repeating: "b", count: size)
+        replaceTranscript(of: reader, with: transcript(digest: "before", edits: [1: first, 2: second]), in: view)
+        assertBegins(view, with: sentence(3))
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, second + " ")
+        XCTAssertEqual(reader.currentCharacterOffset, 2 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, sentence(0) + " " + first + " ")
+        XCTAssertEqual(reader.currentCharacterOffset, 0)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        XCTAssertEqual(view.text, second + " ")
+        XCTAssertEqual(reader.currentCharacterOffset, 2 * Self.unitsPerSecond)
     }
 
     /// The lock screen counts on by itself from what it was last given, so a change of speed gives it the new speed and

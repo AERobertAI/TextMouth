@@ -64,10 +64,12 @@ package enum OfficePartPaths {
 /// `OfficePartPaths` makes of it, so one that climbs out of the package
 /// names no part.
 package struct OfficeRelationships {
+    /// An unresolved link is reported by the part that contains it.
+    static let missingTarget = "a listed part has no usable target" // l10n: no (a parser's damage reason)
     /// The part the relationships belong to, which their targets are relative to.
     package let source: String
     /// Each relationship's target as written, by its ID.
-    private var targets: [String: String] = [:]
+    private(set) var targets: [String: String] = [:]
     /// Each relationship's kind, a URI whose end says what the target is, by its ID.
     private var types: [String: String] = [:]
     /// The IDs of the relationships that lead outside the package.
@@ -86,13 +88,21 @@ package struct OfficeRelationships {
         of source: String, in package: ODTDocumentReader.Package,
         examine: (Data) throws -> Void = { _ in }, damaged: () -> Error
     ) throws {
-        self.source = source
         let file = OfficePartPaths.relationshipsPath(ofPartAt: source)
-        guard let data = try package.part(file) else { return }
-        try examine(data)
+        let data = try package.part(file)
+        if let data { try examine(data) }
+        guard let links = try ImportCancellation.attempt({ try Self(of: source, data: data) }) else { throw damaged() }
+        self = links
+    }
+
+    /// Word reads through its own ZIP index and keeps the parser's
+    /// diagnosis, including the path of a damaged relationships part.
+    init(of source: String, data: Data?) throws {
+        self.source = source
+        guard let data else { return }
+        let file = OfficePartPaths.relationshipsPath(ofPartAt: source)
         let parser = DOCXRelationshipsParser(data: data, file: file)
-        guard let parsed = try ImportCancellation.attempt({ try parser.parse() }) else { throw damaged() }
-        targets = parsed
+        targets = try parser.parse()
         types = parser.types
         externalIDs = parser.externalIDs
     }

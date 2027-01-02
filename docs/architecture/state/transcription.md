@@ -53,7 +53,11 @@ The import hears the first seconds of a talking book's chapters to name them (FM
 The transcription the app runs, for every window (FR05).
 
 - Owner: TranscriptionJobCenter.shared, on the main actor: current, the TranscriptionJob under way (the book, its title, when it began, and its progress as last shown), and lastEnding, how the latest one ended (finished, with its word count and seconds; cancelled; or failed, with why).
-- Who may write it: start(_:language:library:window:), from a Transcribe Audio sheet, which starts nothing while a transcription is under way.
+- Who may write it: start(_:language:library:window:reviewed:), from a Transcribe Audio sheet, which starts nothing while a transcription is under way.
+  `reviewed` is the `TranscriptStore.Revision` of the transcript that the sheet told of (`review(from:using:)`), since the work can take hours.
+  The install keeps another one that is there by then: `OutsideTranscriptError.alreadyTranscribed` where there was none, else `.changedMeanwhile`.
+  It always fills an empty place.
+  Attach Transcript's Replace, a cleanup and its undo pass `reviewed` too.
   It transcribes off the main thread (TranscriptionService.transcribe).
   Then, once a move of books under way has ended and with the book as the library holds it by then, it pauses the book's Edit Text session (pauseTextEdit, BookTextEditor.pauseEditing(of:)): a check running finishes, an edit saved but not yet checked is taken, and the session ends.
   It saves the transcript through TranscriptStore.install on a global queue (OffMainWork.runThrowing).
@@ -95,6 +99,8 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
     The Book menu's Transcribe Audio… is named Retranscribe Audio… by TranscriptionWording.transcribeCommandTitle(hasTranscript:) while canDeleteBookTranscript says the key reader's book has a transcript.
     It and Clean Up Transcript (Experimental)… and Delete Transcript… post transcribeBookAudio, cleanUpBookTranscript, and deleteBookTranscript to the reader that takes them.
     An offer accepted after an import opens the sheet too ([Import questions](imports-duplicates.md#import-questions)).
+    `acceptOffer` keeps the accepted ones in order, and `showAcceptedOffer(in:window:)` opens the next once no question waits and no sheet shows.
+    Such a sheet starts by itself only for a book without a transcript.
     TranscriptionRequest refuses several books, or a book that isn't an audiobook, with a sentence.
     A model downloads only when Download is pressed, through TranscriptionModelInstalling (SystemTranscriptionModelInstaller, the asset inventory's installation request on macOS 26 and iOS 26), and closing the sheet stops a download.
     The sheet and the iPhone's Settings both run it through TranscriptionModelDownload, one download at a time, which hands each share to the main actor and says once how it ended (TranscriptionModelDownloadEnding).
@@ -115,9 +121,10 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
   The ready sheet's lines are its heading (retranscribeSheetTitle once hasTranscript), the audio, the estimate, the language, and noticeLines.
   The noticeLines come in order: existingLine (or the later-version line), editedLine, cleanedLine, bookInCloudLine (the transcript's sentence before the text's), busyLine, and the download's notice.
   Both transcribeTitle and transcribeHint follow hasTranscript.
-  A deletion the user confirms pauses the book's Edit Text session (pauseEditing(of:)) and runs TranscriptStore.delete(for:) on a global queue.
-  It begins the session again if the deletion fails (resumeEditing(of:)).
-  Then it records the book as untranscribed and tells its readers (LibraryBookUpdates.transcriptReplaced, with no text).
+  `confirmDeletion` takes a pending edit and stamps the files (`TranscriptDeletion.Review`) before it asks, so the answer covers those versions alone.
+  A deletion the user confirms pauses the book's Edit Text session (pauseEditing(of:)) and runs TranscriptStore.delete(for:reviewed:remove:) on a global queue.
+  It begins the session again if transcript.json stayed (resumeEditing(of:)).
+  Once transcript.json has gone, even if a later step failed (`TranscriptDeletion.Incomplete`), it records the book as untranscribed and tells its readers (LibraryBookUpdates.transcriptReplaced, with no text).
   While the book is being transcribed, a notice says to cancel first.
 ## Transcription on the iPhone
 <!-- id: transcription-on-iphone; keys: PhoneTranscriptionHub, BGContinuedProcessingTask, continued task, card, closedBooks, PhoneTranscriptionAlert, DR27; src: TextMouth/Phone/PhoneTranscriptionHub.swift, TextMouth/Phone/PhoneTranscriptionWording.swift, TextMouth/Platform/iOS/App/PhoneTranscriptionPresentations.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneTranscriptionProgressCard.swift, TextMouth/Phone/PhoneExportSession.swift, TextMouth/Platform/iOS/Services/PhoneExportBackgroundTask.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneImportQuestion.swift, TextMouthProductionTests/PhoneTranscriptionHubTests.swift, TextMouthProductionTests/PhoneTranscriptionCommandTests.swift -->
@@ -217,7 +224,7 @@ Since 0.4.3 it also holds the limits on a cue:
 ### Who writes a file transcript
 <!-- id: who-writes-file-transcript; keys: import, Attach Transcript, podcast episode, named pipe; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/TranscriptAttachments.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Services/Feeds/FeedEpisodeExtras.swift -->
 
-Who may write it: TranscriptPairing at import, which finds the first of cueFileFormats named as a track is (besideFile for a single file, inFolder for tracks, a ZIP, or a playlist), tried in lower and upper case.
+Who may write it: TranscriptPairing at import, which finds the first of cueFileFormats named as a track is (besideFile for a single file, inFolder for tracks, a ZIP, or a playlist), its extension in any case.
 It never fails an import: a file that can't be used becomes ImportedBook.notice (TranscriptionWording.transcriptNotAttached, transcriptsNotAttached).
 Attach Transcript…, in ReaderBookCommands, through TranscriptAttachments (ViewModels/TranscriptAttachments.swift), a main-actor record of the books being attached to, with a deinit safety net, that both Attach and Transcribe Audio… ask (canAttach, canTranscribe).
 It reads only a plain file, so a named pipe can't hang it.

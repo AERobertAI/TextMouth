@@ -562,6 +562,37 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.duration, 7, accuracy: 0.001)
     }
 
+    /// A book that plays is paused before the count-in, so it isn't in the
+    /// take, and nothing plays it on afterwards (B513). A punch-in that the
+    /// microphone's permission refuses leaves it playing.
+    func testAPunchInPausesTheBookThatPlays() async throws {
+        let readers = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+        let book = FakeReader(playing: true, in: readers)
+        let fixture = try AudioEditorTestBook.ramp(seconds: 2, for: self)
+        let refused = try await EditorHarness.open(
+            fixture, for: self, permission: FakeMicrophonePermission(.denied), readers: readers
+        ).model
+        addTeardownBlock { @MainActor in refused.windowClosed() }
+        await refused.startPunchIn()
+        XCTAssertTrue(book.isPlaying, "a punch-in that never began paused the book")
+        refused.windowClosed()
+
+        var playedAtTheCountIn: Bool?
+        let harness = try await EditorHarness.open(
+            try AudioEditorTestBook.ramp(seconds: 2, for: self), for: self, readers: readers,
+            countIn: { playedAtTheCountIn = book.isPlaying }
+        )
+        let model = harness.model
+        addTeardownBlock { @MainActor in model.windowClosed() }
+        await model.startPunchIn()
+        XCTAssertEqual(model.punchIn?.isRecording, true)
+        XCTAssertEqual(playedAtTheCountIn, false, "the book played on into the take")
+        await harness.backend.record(seconds: 1)
+        await model.stopPunchIn()
+        XCTAssertFalse(book.isPlaying)
+        XCTAssertEqual(book.pauses, 1)
+    }
+
     /// A microphone lost mid-take ends it, says why, and keeps what was
     /// recorded; a refused permission records nothing and says why.
     func testALostMicrophoneKeepsTheTakeAndARefusalRecordsNothing() async throws {

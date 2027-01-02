@@ -28,6 +28,12 @@ final class PhoneMediaCommandsTests: XCTestCase {
         var playing: UUID?
         var plays: [UUID] = []
         var pauses: [UUID] = []
+        /// What happens inside the next pause of a reader, once.
+        var insideNextPause: (() -> Void)?
+        /// Whether a Play that is heard makes the session active, as the app's does, which ends an interruption.
+        var activates = false
+        /// Whether the call keeps the audio: no Play is heard before its end.
+        var keepsAudio = false
 
         /// A book waiting for speech counts as playing even before it
         /// tells Now Playing that playback started.
@@ -45,12 +51,17 @@ final class PhoneMediaCommandsTests: XCTestCase {
             media.setup(
                 ownerID: id,
                 onPlay: { [weak self] in
-                    self?.plays.append(id)
-                    self?.playing = id
+                    guard let self, !(self.keepsAudio && self.policy.isInterrupted) else { return }
+                    self.plays.append(id)
+                    self.playing = id
+                    if self.activates { self.policy.activationSucceeded() }
                 },
                 onPause: { [weak self] in
                     self?.pauses.append(id)
                     self?.playing = nil
+                    let inside = self?.insideNextPause
+                    self?.insideNextPause = nil
+                    inside?()
                 },
                 onAudioRouteInvalidated: {}, onAudioRouteChangePause: {},
                 onTogglePlayPause: {}, onSkipForward: {}, onSkipBackward: {},
@@ -226,6 +237,204 @@ final class PhoneMediaCommandsTests: XCTestCase {
         }
     }
 
+    /// A Pause pressed just as a call comes is thrown away with the commands
+    /// in line, since the call has paused the book. It still asks for quiet:
+    /// the end of the call plays nothing.
+    func testAPausePressedAsACallComesKeepsTheBookQuiet() {
+        let call = Call()
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        for deliver in call.commands { deliver() }
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [])
+        XCTAssertNil(call.playing)
+    }
+
+    /// What a listener expects, whatever the order of calls, presses, books,
+    /// and the editor: the end of a call plays on only the book that the
+    /// call stopped, and only if nothing has asked for quiet or for another
+    /// book since. Presses wait in line, as the app's do; those in line as
+    /// the books or the audio change hands are thrown away, and a Pause among
+    /// them still asks for quiet.
+    private struct Expected {
+        /// Finds the timer's gesture, whose last press does nothing else.
+        let gesture = MediaGestureDetector()
+        /// The book that is heard.
+        var playing: UUID?
+        /// The book that Play reaches.
+        var shown: UUID
+        /// The book that a call stopped, while the call's end may play it on.
+        var stopped: UUID?
+        /// Whether the call has ended and waits for the Pauses in line.
+        var endWaits = false
+        /// Whether a call keeps the audio, so that no Play is heard.
+        var isKept = false
+        /// The presses in line, nil for one thrown away.
+        var presses: [RemoteMediaCommandRequest?] = []
+
+        /// Nothing plays on after the call.
+        mutating func stayQuiet() {
+            stopped = nil
+            endWaits = false
+        }
+
+        /// The books or the audio change hands.
+        mutating func throwPressesAway() {
+            if presses.contains(.pause) { stayQuiet() }
+            presses = presses.map { _ in nil }
+        }
+
+        /// The listener goes to `book`; the one that plays goes on behind it.
+        mutating func open(_ book: UUID) {
+            guard book != shown else { return }
+            stayQuiet()
+            throwPressesAway()
+            shown = book
+        }
+
+        /// An editor opens, which pauses what plays until Play.
+        mutating func openEditor() {
+            stayQuiet()
+            guard let playing else { return }
+            throwPressesAway()
+            shown = playing
+            self.playing = nil
+        }
+
+        /// A call comes, and stops what plays. The end of one before it that still waits is no end any more.
+        mutating func callBegins(keepingAudio: Bool) {
+            if endWaits { stayQuiet() }
+            isKept = keepingAudio
+            guard let playing else { return }
+            (stopped, shown) = (playing, playing)
+            self.playing = nil
+            throwPressesAway()
+        }
+
+        /// The call ends, and the system says whether to play on.
+        mutating func callEnds(playingOn: Bool) {
+            isKept = false
+            guard playingOn, playing == nil else { return stayQuiet() }
+            endWaits = stopped != nil
+            goOnIfNothingWaits()
+            if playing != nil { throwPressesAway() }
+        }
+
+        /// Plays the stopped book on once no Pause is left in line.
+        mutating func goOnIfNothingWaits() {
+            guard endWaits, let stopped, playing == nil, !presses.contains(.pause) else { return }
+            (playing, shown) = (stopped, stopped)
+            stayQuiet()
+        }
+
+        /// The first press in line takes effect.
+        mutating func deliver(at time: Date) {
+            guard let press = presses.removeFirst() else { return }
+            if !gesture.recordEvent(press == .play ? .play : .pause, at: time) {
+                if press == .pause {
+                    shown = playing ?? shown
+                    playing = nil
+                    stayQuiet()
+                } else if !isKept {
+                    playing = shown
+                    stayQuiet()
+                }
+            }
+            goOnIfNothingWaits()
+        }
+    }
+
+    /// Calls, Pause and Play, the timer's gesture, two books, and an editor in
+    /// random orders, each press delivered at once or after other things have
+    /// happened: what plays is always what a listener expects.
+    func testCallsAndPressesInAnyOrder() {
+        var random = SeededGenerator(state: 489)
+        let time = Date(timeIntervalSinceReferenceDate: 100)
+        for round in 0..<600 {
+            let call = Call()
+            call.activates = true
+            call.open(call.second)
+            call.media.focus(ownerID: call.first)
+            var expected = Expected(playing: call.first, shown: call.first)
+            // No gesture, the one that ends with a Play, and two that end with a Pause.
+            let pattern = ["", "pause,play,pause,play", "pause", "play,pause"][Int.random(in: 0..<4, using: &random)]
+            call.media.updateGestureSettings(enabled: true, pattern: pattern, window: 2)
+            expected.gesture.isEnabled = true
+            expected.gesture.pattern = MediaGestureDetector.patternFromString(pattern)
+            /// What has happened in this round, for a failure's words.
+            var story: [String] = []
+            for step in 0..<24 {
+                // The last steps deliver what is still in line.
+                switch step < 18 ? Int.random(in: 0..<9, using: &random) : 8 {
+                case 0:
+                    call.keepsAudio = Bool.random(using: &random)
+                    story.append(call.keepsAudio ? "a phone call begins" : "a prompt begins")
+                    call.send(.interruptionBegan(becauseRouteDisconnected: false))
+                    expected.callBegins(keepingAudio: call.keepsAudio)
+                case 1 where call.policy.isInterrupted:
+                    let playsOn = Int.random(in: 0..<5, using: &random) > 0
+                    story.append(playsOn ? "it ends" : "it ends for good")
+                    call.send(.interruptionEnded(shouldResume: playsOn))
+                    expected.callEnds(playingOn: playsOn)
+                case 2, 3:
+                    let press = Bool.random(using: &random) ? RemoteMediaCommandRequest.pause : .play
+                    story.append("\(press.rawValue) pressed")
+                    XCTAssertEqual(call.media.acceptRemoteCommand(press), .success)
+                    expected.presses.append(press)
+                case 4:
+                    let isFirst = Bool.random(using: &random)
+                    story.append(isFirst ? "the first book opens" : "the second book opens")
+                    call.media.focus(ownerID: isFirst ? call.first : call.second)
+                    expected.open(isFirst ? call.first : call.second)
+                case 5:
+                    story.append("an editor opens")
+                    call.media.cancelInterruptionResume()
+                    if let playing = call.playing {
+                        call.playing = nil
+                        call.media.updateNowPlayingInfo(ownerID: playing, title: "Book", author: "", isPlaying: false)
+                    }
+                    expected.openEditor()
+                case 6...8 where !call.commands.isEmpty:
+                    story.append("a press arrives")
+                    call.commands.removeFirst()()
+                    expected.deliver(at: time)
+                default:
+                    continue
+                }
+                guard call.playing == expected.playing else {
+                    /// The name of the book `id`.
+                    func name(_ id: UUID?) -> String { id.map { $0 == call.first ? "the first book" : "the second book" } ?? "nothing" }
+                    return XCTFail("round \(round): \(story.joined(separator: ", ")): "
+                        + "\(name(call.playing)) plays, not \(name(expected.playing))")
+                }
+            }
+        }
+    }
+
+    /// The app's main queue delivers each command after the one before it.
+    /// A scheduler that delivers one inside another must still not let the
+    /// first reader's Pause, which ends last, pass for the second reader's,
+    /// which is yet to come and keeps that book quiet after the call (Q106).
+    func testADeliveryInsideAnotherSettlesNoPauseOfTheNextReader() {
+        let call = Call()
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        XCTAssertEqual(call.media.acceptRemoteCommand(.skipForward), .success)
+        call.insideNextPause = {
+            call.commands[1]()
+            call.open(call.second)
+            XCTAssertEqual(call.media.dispatchNow(.play, isSuppressed: false), .success)
+            call.send(.interruptionBegan(becauseRouteDisconnected: false))
+            XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+            call.send(.interruptionEnded(shouldResume: true))
+        }
+        call.commands[0]()
+        XCTAssertEqual(call.commands.count, 3)
+        XCTAssertEqual(call.plays, [call.second], "the first reader's Pause let the end of the call play")
+        call.commands[2]()
+        XCTAssertEqual(call.plays, [call.second])
+        XCTAssertNil(call.playing)
+    }
+
     // MARK: - The Audio Editor (FU18)
 
     /// While the audio editor is open the commands are its ten seconds, over a
@@ -262,22 +471,155 @@ final class PhoneMediaCommandsTests: XCTestCase {
         XCTAssertEqual(coordinator.phoneRemoteCommands, unit, "the editor has closed")
     }
 
-    // MARK: - Commands That Do Nothing for the Book
+    // MARK: - Book Actions (Q91)
 
-    /// A key given to a command that can do nothing for the book in front says why, as on the Mac: Release Media Controls where the
-    /// book holds none, and those for a book of the reading list, of a feed or of the web. Each press ended in silence.
-    func testTheKeysOfCommandsThatDoNothingForTheBookSayWhy() throws {
-        let reader = makeLongBookReader(parts: 1)
-        defer { reader.close() }
+    /// A rename keeps the chosen book. An identically named replacement
+    /// cannot take its place, even if it is now the only book in the list.
+    func testMenuUsesTheChosenRowOrNamesTheMissingBook() throws {
+        let book = Book(title: "Arrival board", format: .txt, filePath: "/Users/reader/one.txt", md5Hash: "one")
+        let other = Book(title: book.title, format: .txt, filePath: "/Users/reader/two.txt", md5Hash: "two")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book, other])
+        let menu = PhoneBookMenu(book: book, library: library)
+        var said: [String] = []
+        var rename = book
+        rename.title = "Sunday departures"
+        library.library = Library(books: [other, rename])
+        let row = try XCTUnwrap(menu.resolve { said.append($0) })
+        XCTAssertEqual(row.id, book.id)
+        XCTAssertEqual(row.title, rename.title)
+        XCTAssertTrue(said.isEmpty)
+
+        // The panel takes the updated row, with the original action.
+        let request = try XCTUnwrap(menu.passwordRequest(for: row, changing: false))
+        XCTAssertEqual(request.id, book.id)
+        XCTAssertEqual(request.book.title, rename.title)
+        XCTAssertNil(menu.passwordRequest(for: other, changing: false))
+        XCTAssertNil(menu.passwordRequest(for: row, changing: true))
+
+        library.library = Library(books: [other])
+        XCTAssertNil(menu.resolve { said.append($0) })
+        XCTAssertEqual(said, ["Arrival board is no longer in the library."])
+    }
+
+    // MARK: - Keys in the Reader
+
+    /// Route keys to a silent, in-memory reader. To hold the load open,
+    /// remove the fixture's content before the session takes its snapshot.
+    private func session(loading: Bool) throws -> PhoneSession {
         let preferences = makeSandboxedPreferences("release-media-controls")
+        let config = makeConfigService(fileURL: try makeSandboxDirectory("Release").appendingPathComponent("config.json"))
+        let reader = makeLongBookReader(parts: 1)
+        if loading {
+            reader.isLoading = true
+            reader.content = nil
+            reader.errorMessage = nil
+        }
         let session = PhoneSession(
             library: reader.libraryViewModel, settings: reader.settingsViewModel,
             soundEffects: SoundEffectService(preferences: preferences, player: SilentSoundEffectPlayer()),
             notificationCenter: NotificationCenter(), preferences: preferences,
-            config: makeConfigService(fileURL: try makeSandboxDirectory("Release").appendingPathComponent("config.json")),
-            makeReader: { _ in reader }
+            config: config, makeReader: { _ in reader }
         )
-        XCTAssertNotNil(session.open(reader.book))
+        let opened = session.open(reader.book)
+        if opened == nil { reader.close() }
+        XCTAssertNotNil(opened)
+        return session
+    }
+
+    /// Headphones that leave take back a press that waits for its book to
+    /// load (B508). The next press waits again.
+    func testHeadphonesThatLeaveTakeBackAPressThatWaitsForTheLoad() throws {
+        let session = try session(loading: true)
+        defer { session.closeReader() }
+        let reader = try XCTUnwrap(session.reader)
+        session.togglePlayPause()
+        XCTAssertTrue(session.playWhenLoaded)
+        reader.withdrawPlaysForLostOutput()
+        XCTAssertFalse(session.playWhenLoaded, "The book would begin on the speaker as its load ends")
+        session.togglePlayPause()
+        XCTAssertTrue(session.playWhenLoaded)
+    }
+
+    /// A book paused for a voice's preview goes on after it, unless the
+    /// headphones left meanwhile (B508).
+    func testABookPausedForAPreviewStaysPausedOnceTheHeadphonesLeave() throws {
+        let session = try session(loading: false)
+        defer { session.closeReader() }
+        let reader = try XCTUnwrap(session.reader)
+        reader.silenceSpeechForTesting()
+        reader.phoneHooks.audioMayStart = { true }
+        for leave in [false, true] {
+            reader.playOrResume()
+            // The reader hears from its speech on the next turn of the main queue,
+            // of a start as of a pause. A preview never ends within that turn.
+            XCTAssertTrue(eventually { reader.isPlaybackActivelyAdvancing })
+            let goOn = try XCTUnwrap(session.pauseBookForPreview())
+            XCTAssertFalse(reader.isPlaybackUnderWay)
+            XCTAssertTrue(eventually { !reader.isPlaybackActivelyAdvancing })
+            if leave { reader.withdrawPlaysForLostOutput() }
+            goOn()
+            XCTAssertEqual(reader.isPlaybackUnderWay, !leave)
+        }
+    }
+
+    /// While a local book loads, K queues and cancels exactly like the Play
+    /// button. A covered screen or a text field still keeps the key.
+    func testPlayAndAppCommandsReachALoadingReader() throws {
+        let session = try session(loading: true)
+        let reader = try XCTUnwrap(session.reader)
+        defer { reader.close() }
+        guard reader.isLoading, reader.content == nil else { return XCTFail("The test needs a book still loading") }
+        let view = PhoneReaderView(session: session)
+        var available = true
+        let screen = PhoneShortcuts(kind: .reader, actions: PhoneShortcuts.reader, available: { available }, handler: view.readerHandler)
+        let entries = screen.entries(bindings: ShortcutAction.defaultBindings)
+        let dispatcher = ShortcutPressDispatcher(
+            bindings: Dictionary(grouping: entries, by: \.0).mapValues { $0.map(\.1) },
+            doublePressTime: { 0.5 }, perform: { screen.run($0, for: .screen) }
+        )
+        /// A synthetic key press through the real single and double press dispatcher.
+        func pressK(at time: Double, typing: Bool = false) {
+            dispatcher.handle(.init(stroke: KeyBinding(key: "k"), time: time, window: nil, kind: .reader,
+                                    textInputIsFocused: typing, isRepeat: false))
+        }
+        pressK(at: 1)
+        XCTAssertTrue(session.playWhenLoaded)
+        available = false
+        pressK(at: 2)
+        XCTAssertTrue(session.playWhenLoaded)
+        available = true
+        pressK(at: 3, typing: true)
+        XCTAssertTrue(session.playWhenLoaded)
+        pressK(at: 4)
+        XCTAssertFalse(session.playWhenLoaded)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertNil(view.readerHandler(.skipForward))
+        XCTAssertNil(view.readerHandler(.showHeadingList))
+        XCTAssertNotNil(view.readerHandler(.goToLibrary))
+        XCTAssertNotNil(view.readerHandler(.goToPage), "Go To can wait for the book as its button does")
+
+        // Make Sync Now answer locally and collect the three commands'
+        // words without speaking or touching a sync folder.
+        guard !SyncCenter.shared.status.isOn else { return XCTFail("Test sync must be off") }
+        let schedule = PhoneAnnouncer.schedule
+        defer { PhoneAnnouncer.schedule = schedule }
+        PhoneAnnouncer.schedule = { _, work in work() }
+        for action in [ShortcutAction.speakImportProgress, .speakDownloadProgress, .syncNow] {
+            let run = try XCTUnwrap(view.readerHandler(action), action.rawValue)
+            let expected = try XCTUnwrap(PhoneShortcuts.commonHandler(action, library: session.library))
+            let words = VoiceOverAnnouncer.collectingAnnouncements { run() }.map(\.message)
+            XCTAssertFalse(words.isEmpty, action.rawValue)
+            XCTAssertEqual(words, VoiceOverAnnouncer.collectingAnnouncements { expected() }.map(\.message), action.rawValue)
+        }
+    }
+
+    /// A key given to a command that can do nothing for the book in front says why, as on the Mac: Release Media Controls where the
+    /// book holds none, and those for a book of the reading list, of a feed or of the web. Each press ended in silence.
+    func testTheKeysOfCommandsThatDoNothingForTheBookSayWhy() throws {
+        let session = try session(loading: false)
+        let reader = try XCTUnwrap(session.reader)
+        defer { reader.close() }
         XCTAssertFalse(reader.canReleaseMediaControls, "The book has never played")
 
         let poster = VoiceOverAnnouncer.poster, schedule = PhoneAnnouncer.schedule

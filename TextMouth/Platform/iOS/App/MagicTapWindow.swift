@@ -570,7 +570,7 @@ final class MagicTapWindow: UIWindow {
             return
         }
         // The words first, then the book, as the Sleep Timer sheet starts it.
-        PhoneSheetFarewell.say([words], thenRun: { model.playBookAfterShake() })
+        PhoneSheetFarewell.say([words], thenRun: model.playAfterTimerWords())
     }
 }
 

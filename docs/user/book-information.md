@@ -20,7 +20,9 @@ It is the same sheet on the Mac and the iPhone, whether the book is open or not.
 
 There are up to four headings, in this order, and one with nothing under it isn't there:
 - Voice and Speed, or Audio for an audiobook ([below](#voice-and-speed-or-audio)).
-- Details: the title, author, series, and what else TextMouth knows of the book, each read as one line, then [Edit Details…](editing-book-details.md).
+- Details: the title, every author, the series, and what else TextMouth knows of the book, each read as one line, then [Edit Details…](editing-book-details.md).
+  A contributor's role follows the name.
+  Only an EPUB's identifier and version can't be edited.
 - The kind of file, by its name, as Braille or Web Page, for a kind with choices of its own:
   - [Braille Code](#braille-code) and [Braille File Characters](#braille-file-characters),
   - [Text Encoding](#text-encoding),
@@ -238,13 +240,13 @@ The sheet shows why below the pop-ups, which VoiceOver reads as "Error: " and th
 
 - On both devices, Add from URL… gives the book a Web Address row and a Reload from Web button.
   The button's hint is "Asks the web address whether this book changed, and updates it if so."
-- To stop a download, use the same button, now Cancel Download, or choose Reload from Web again on that book by menu or shortcut.
-  You hear "The download was stopped."
+- To stop a download, use the same button, now Cancel Download, or choose Reload from Web again on that book by menu or shortcut, and you hear "The download was stopped."
 - VoiceOver says "“Title” hasn't changed." or "“Title” was updated from the web."
   If it kept your earlier text, you also hear where.
   If Cancel stops the import, you hear "“Title” stays as it was.
   Import cancelled."
-- After a refusal, lost connection or change of file type, you hear "“Title” stays as it was." and why.
+- You hear "“Title” stays as it was." and why after a refusal, a lost connection, a change of file type, or a file that needs a password or can be read only in part.
+  To take what can be read all the same, add the address again and choose Replace Existing.
   An eBraille .epub counts as braille.
 - For a much shorter page, a sign-in or an error page, TextMouth asks "Replace “Title” with the page as it is now?" with Replace and Keep My Copy.
 - A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
@@ -256,7 +258,7 @@ The sheet shows why below the pop-ups, which VoiceOver reads as "Error: " and th
 - Automatic reloads are silent and ask no questions.
   They wait while a book is open, being edited, exported or transcribed, while offline, on a network with data limits or in Low Power Mode.
   A copy that looks wrong is kept, and Book Settings says why.
-  After a failure it waits a whole interval, even over a restart.
+  After a failure it waits a whole interval, even over a restart, and the other books are reloaded meanwhile.
   After three failures in a row the book's row says "Couldn't be reloaded".
   Cancel Import puts the reload off until the next check without counting a failure.
 - When a book that reloads by itself has lost its files here, opening it fetches the page again, and your place and bookmarks go to their words in it.

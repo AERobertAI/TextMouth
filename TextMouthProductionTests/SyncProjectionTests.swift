@@ -1,10 +1,55 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The library as sync values, and what changed (FR43).
 final class SyncProjectionTests: XCTestCase {
     private typealias Fixtures = SyncTestFixtures
+
+    /// Applying a new line must not make the accompanying list look like
+    /// a stale edit. An older peer can subsequently replace just the line.
+    func testNarratorListsFollowOnlyTheirOwnLine() throws {
+        var book = Fixtures.book()
+        book.details = BookDetails(NamedDetails(narrators: ["E. Soto", "J. Lee"]))
+        let start = Fixtures.library(books: [book])
+        let line = SyncKey.bookValue(book.id, name: "narrator")
+        let list = SyncKey.bookValue(book.id, name: "narrators")
+        let names = ["Ríos, Teresa", "F. Hassan"]
+        var edited = book.storedAudioMetadata
+        edited.details.setNarrators(names)
+        var sent = book
+        sent.applyMetadataEdit(.init(opened: book.storedAudioMetadata, saved: edited))
+        let projection = SyncProjection.of(Fixtures.library(books: [sent]), contents: [sent.id: Fixtures.content(of: sent)])
+        XCTAssertEqual(projection.values[line], .string("Ríos, Teresa, F. Hassan"))
+        XCTAssertEqual(projection.values[list], .array(names.map(JSONValue.string)))
+        XCTAssertTrue(projection.byHand.isSuperset(of: [line, list]))
+        let winners = Fixtures.registers(projection.values.map {
+            Fixtures.entry($0.key, $0.value, wall: 1, byHand: projection.byHand.contains($0.key))
+        })
+        let application = SyncMerge.apply(winners, to: start, voices: nil)
+        let landed = SyncRowMerge.make(applying: application, start: start, current: start, added: [])
+        XCTAssertTrue(landed.staleBookIDs.isEmpty)
+        let placeholder = SyncMerge.apply(winners, to: Fixtures.library(), voices: nil)
+        for row in [landed.library.books.first, placeholder.booksToAdd.first?.book] {
+            XCTAssertEqual(row?.namedDetails.narratorNames, names)
+            XCTAssertEqual(row?.fieldsEditedByHand, [.narrator])
+        }
+
+        var meanwhile = start
+        meanwhile.edit(book.id) { $0.applyMetadataEdit(.init(opened: [:], saved: [.narrator: "Diaz, Bea"])) }
+        let race = SyncRowMerge.make(applying: application, start: start, current: meanwhile, added: [])
+        XCTAssertTrue(race.staleBookIDs.contains(book.id))
+        XCTAssertEqual(race.library.books.first?.namedDetails.narratorNames, ["Diaz, Bea"])
+
+        let older = Fixtures.registers(Fixtures.presence(of: sent, wall: 1) + [
+            Fixtures.entry(line, .string("Diaz, Bea"), wall: 2, byHand: true),
+            Fixtures.entry(list, .array(names.map(JSONValue.string)), wall: 1, byHand: true),
+        ])
+        let changed = SyncMerge.apply(older, to: landed.library, voices: nil)
+        XCTAssertEqual(changed.library.books.first?.namedDetails.narratorNames, ["Diaz, Bea"])
+        XCTAssertFalse(changed.appliedKeys.contains(list))
+    }
 
     /// A book's presence, details, folder, and bookmarks are in its projection.
     func testProjectionOfABook() throws {
@@ -105,6 +150,23 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertNil(own.library.books.first?.details.authors)
     }
 
+    /// TextMouth 0.6.21 shows the first author alone, in one field. Whoever
+    /// types the others there too doesn't get them twice on a newer device.
+    func testNamesInAnOlderPeersLineLeaveTheList() {
+        var mine = Fixtures.book(author: "Jo Duval")
+        mine.details.authors = [mine.author, "Nadia Sato", "Ramos, Eric", "Jo"]
+        for (line, names) in [("Jo Duval, Nadia Sato", ["Jo Duval, Nadia Sato", "Ramos, Eric", "Jo"]),
+                              ("Jo Duval, Nadia Sato, Ramos, Eric", ["Jo Duval, Nadia Sato, Ramos, Eric", "Jo"]),
+                              ("Duval, Jo", ["Duval, Jo", "Nadia Sato", "Ramos, Eric", "Jo"])] {
+            var row = mine
+            XCTAssertTrue(SyncBookValues.set(.author, to: .string(line), in: &row))
+            XCTAssertEqual(row.authorNames, names)
+            // The store can still hold the list as it was typed here before.
+            XCTAssertTrue(BookSharedValues.coauthors.set(.array(mine.authorNames.dropFirst().map(JSONValue.string)), &row))
+            XCTAssertEqual(row.authorNames, names)
+        }
+    }
+
     /// A name typed while sync reads the other device's file wins even
     /// when the book had no coauthors on this device to begin with.
     func testCoauthorsDoNotLandBesideAnAuthorTypedDuringSync() throws {
@@ -130,6 +192,21 @@ final class SyncProjectionTests: XCTestCase {
             XCTAssertTrue(merge.staleBookIDs.contains(book.id))
             let retry = SyncMerge.apply(winners, to: merge.library, voices: nil)
             XCTAssertEqual(retry.library.books.first?.authorNames, [typed])
+        }
+    }
+
+    /// A file's further authors stay away from a credit that was typed. They come with the file's own credit where the store
+    /// put that one over the typed one, though the row goes on noting the edit: the devices would name different authors.
+    func testCoauthorsComeWithTheFilesAuthorThatReplacedATypedOne() throws {
+        var mine = Fixtures.book(author: "J. Duval")
+        mine.markEditedByHand([.author])
+        let names = Fixtures.entry(.bookValue(mine.id, name: "coauthors"), .array([.string("Nadia Sato")]), wall: 2)
+        for (isTyped, expected) in [(false, ["Jo Duval", "Nadia Sato"]), (true, ["Jo Duval"])] {
+            let author = Fixtures.entry(.book(mine.id, .author), .string("Jo Duval"), wall: 2, byHand: isTyped)
+            let winners = Fixtures.registers(Fixtures.presence(of: mine, wall: 1) + [author, names])
+            let row = SyncMerge.apply(winners, to: Fixtures.library(books: [mine]), voices: nil).library.books.first
+            XCTAssertEqual(row?.authorNames, expected)
+            XCTAssertEqual(row?.fieldsEditedByHand, [.author])
         }
     }
 
@@ -160,6 +237,58 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertTrue(backup.byHand.isEmpty)
         XCTAssertTrue(original.byHand.contains(.book(first.id, .title)))
         XCTAssertNotNil(original.values[.book(other.id, .presence)])
+    }
+
+    /// A shared language is a sparse per-book value. A peer can relay it
+    /// without knowing its meaning, including an explicit clear.
+    func testTypedLanguageSurvivesSyncAndReplacement() throws {
+        try assertEditAndClear(.language, on: Fixtures.book(md5: "first"), setting: "fr-CA")
+    }
+
+    /// Send an edited ISBN, including a deliberate clear. Each device
+    /// still reads an unedited ISBN from its own file for duplicate checks.
+    func testEditedISBNTravelsWithoutImportingAnotherFilesISBN() throws {
+        var book = Fixtures.book(md5: "first")
+        book.epubISBN = "9780306406157"
+        let key = SyncKey.bookValue(book.id, name: "isbn")
+        XCTAssertNil(SyncProjection.of(Fixtures.library(books: [book]), contents: [:]).values[key])
+        try assertEditAndClear(.isbn, on: book, setting: "0-8044-2957-X")
+    }
+
+    /// Exercise both a new device and a replacement file on an existing row.
+    private func assertEditAndClear(_ field: Book.MetadataField, on book: Book, setting first: String) throws {
+        let key = SyncKey.bookValue(book.id, name: field.rawValue)
+        var edited = book
+        for value in [first, ""] {
+            let before = field.value(in: edited.editableMetadata) ?? ""
+            edited.applyMetadataEdit(.init(opened: [field: before], saved: [field: value]))
+            let projection = SyncProjection.of(Fixtures.library(books: [edited]), contents: [:])
+            XCTAssertTrue(projection.byHand.contains(key))
+            XCTAssertEqual(projection.values[key], .string(value))
+            let winners = Fixtures.registers(Fixtures.presence(of: edited, wall: 1) + [
+                Fixtures.entry(key, .string(value), wall: 2, byHand: true)
+            ])
+            for initial in [Fixtures.library(), Fixtures.library(books: [book])] {
+                let result = SyncMerge.apply(winners, to: initial, voices: nil)
+                var row = try XCTUnwrap(result.library.books.first ?? result.booksToAdd.first?.book)
+                XCTAssertEqual(field.value(in: row.editableMetadata), value)
+                XCTAssertTrue(row.fieldsEditedByHand.contains(field))
+                // The live row must take the edit note too. An ISBN won't
+                // be sent again or survive replacement without this note.
+                if !initial.books.isEmpty {
+                    let landed = SyncRowMerge.make(applying: result, start: initial, current: initial, added: [])
+                    XCTAssertTrue(landed.staleBookIDs.isEmpty)
+                    row = try XCTUnwrap(landed.library.books.first)
+                    let again = SyncProjection.of(landed.library, contents: [:])
+                    XCTAssertTrue(again.byHand.contains(key))
+                    XCTAssertEqual(again.values[key], .string(value))
+                }
+                var content = Fixtures.content(of: row, manifest: "updated")
+                content.md5Hash = "another"
+                row.takeFiles(of: content)
+                XCTAssertEqual(field.value(in: row.editableMetadata), value)
+            }
+        }
     }
 
     /// Changing the manifest alone keeps the file's fields. A new edition

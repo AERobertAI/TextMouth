@@ -40,7 +40,9 @@ extension LibraryViewModel {
     /// the feeds' records have loaded, which happens off the main thread
     /// just after the library has: the records say which of the library's
     /// books are downloads. Until then each download shows where it always
-    /// did. Then returns to the library the downloads of every feed whose
+    /// did. First of all, a feed added just before a quit that library.json
+    /// missed is in its folder again (`listFoldersOfUnsavedFeedsAgain()`).
+    /// Then returns to the library the downloads of every feed whose
     /// folder is here while its record is gone
     /// (`returnDownloadsOfFeedsWithoutRecords(knownFeeds:absence:removingWith:)`),
     /// and marks downloaded again the items an older TextMouth marked
@@ -52,6 +54,7 @@ extension LibraryViewModel {
             .first()
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in
+                    self?.listFoldersOfUnsavedFeedsAgain()
                     await self?.moveDownloadsIntoTheirFeeds()
                     await self?.returnDownloadsOfFeedsWithoutRecords()
                     self?.markFeedItemsDownloadedAgain()

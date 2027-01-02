@@ -14,6 +14,7 @@ App-wide actions.
 - Who may write it: Library windows register and unregister themselves (ContentView); reader windows register (BookReaderWindowView); AppDelegate supplies the way to open a Library window.
   Menu commands, keyboard shortcuts, finished books, and imports that open their book (LibraryViewModel.readerOpener) post notifications that the router listens for on the default center from launch (GlobalAction.routedNotificationNames), and AppDelegate hands over the files Finder opens.
   Each becomes one call of route(_:).
+  For Open Book… and files from Finder, `windowInUse` follows a sheet back to the Library window under it.
 - How others observe it: only the chosen window performs the action.
   While the library is unavailable or moving, a Library window refuses the actions that add or open books and says why, on its Library Not Available screen or in the move's sheet (DataDirectoryUnavailableText.refusal(of:) and DataDirectoryMoveWording.refusal(of:)).
   Files opened from Finder during a move are imported once it ends.
@@ -23,6 +24,8 @@ App-wide actions.
     The recovery banner's button shows the options in its own window.
   - The question of Remove comes up in the window it was chosen in (removalWindow).
   - The password sheet comes up in the window its import started in (passwordWindow, see [Import questions on the Mac](imports-duplicates.md#import-questions-on-the-mac)).
+    `asks(_:for:)` chooses that window for the import's questions and offers, or the first open one if it has closed.
+    A book added in another window can open while the password sheet is up.
 
 ## A reader window's book changes in place
 <!-- id: reader-window-book-switch; keys: switch window, in-place book change, one window per book, window reuse, next book in window, open books registry, sleep timer hand over; src: TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/Services/SleepTimerRegistry.swift, TextMouth/Models/NextBookWindow.swift, TextMouth/ViewModels/ReaderViewModel+NextBookWindow.swift, TextMouth/Services/WindowSwitchRequests.swift, TextMouth/Platform/macOS/Views/SwitchedWindowFocus.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Services/LibraryWindowRouter.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SleepTimerService.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/ViewModels/ReaderViewModel+SleepTimerHandOver.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/SettingsViewModel.swift -->

@@ -86,6 +86,55 @@ final class LibraryWindowRouterTests: XCTestCase {
         XCTAssertFalse(router.shows(nil, whatCameUpIn: nil), "A view without its window yet shows it too")
     }
 
+    /// One Library window asks what an import, an offer or a draft asks: the one it started in while that is open, or else the
+    /// first open one.
+    func testOneLibraryWindowAsksWhatStartedInAWindow() {
+        let harness = RouterHarness()
+        let first = harness.addLibraryWindow(named: "first"), second = harness.addLibraryWindow(named: "second")
+        let router: LibraryWindowRouter = harness.router
+        let there = ImportOrigin(window: second)
+        XCTAssertEqual([first, second, nil].map { router.asks($0, for: there) }, [false, true, false])
+        XCTAssertEqual([first, second, nil].map { router.asks($0, for: nil) }, [true, false, false])
+        router.unregister(second)
+        XCTAssertTrue(router.asks(first, for: there), "Nobody asks what started in a window that closed")
+    }
+
+    /// A sheet counts as the window under it: with one in front of the second Library window, Open Book… and the files that
+    /// Finder opens went to the first (FU146).
+    func testAnActionGoesToTheWindowUnderTheSheetInFront() {
+        let harness = RouterHarness()
+        harness.addLibraryWindow(named: "first")
+        let second = harness.addLibraryWindow(named: "second")
+        let sheet = ShortcutTestSheet(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        sheet.presentedOn = second
+        harness.keyWindow = sheet
+        for action in [.openBookFile, .openFiles([URL(fileURLWithPath: "/Books/Volume.epub")])] as [GlobalAction] {
+            harness.router.route(action)
+            XCTAssertEqual(harness.router.recordedDecisions.last?.handler, .libraryWindow(second), action.logDescription)
+        }
+    }
+
+    /// The reader of a book just added waits for a password question, which its window would cover. Up in the other Library
+    /// window, that question is not where the listener is, and the reader opens (FU146).
+    func testAReaderWaitsOnlyForThePasswordAskedInTheListenersWindow() {
+        let harness = RouterHarness()
+        let first = harness.addLibraryWindow(named: "first"), second = harness.addLibraryWindow(named: "second")
+        let library = makeLibrary(knowing: harness)
+        let book = Book(title: "Weir Log", format: .epub, filePath: "/nonexistent/Weir Log.epub", md5Hash: "weir")
+        library.library = Library(books: [book], folders: [])
+        let opened = OpenedBooks(recordingFor: library)
+        harness.keyWindow = first
+        askForAPassword(of: "Sluice Notes", chosenIn: first, in: library)
+        for place in [first, harness.addReaderWindow(named: "reader")] {
+            harness.keyWindow = place
+            library.openReader(afterImportOf: book.id)
+            XCTAssertEqual(opened.ids, [], "It covers the question")
+        }
+        harness.keyWindow = second
+        library.openReader(afterImportOf: book.id)
+        XCTAssertEqual(opened.ids, [book.id])
+    }
+
     /// With the listener in a reader, an alert over a Library window in the Dock would wait unseen: one on screen shows it.
     func testAnAlertPassesOverALibraryWindowInTheDock() {
         /// A window that says it is in the Dock.

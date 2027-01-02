@@ -34,8 +34,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import difflint  # noqa: E402
 from difflint import ERROR, Rule  # noqa: E402
 
-# The interface-test folders: the iPhone's, and the Mac's when it has them (a folder not in the tree adds nothing).
-DEFAULT_PATHS = ["TextMouthiOSUITests", "TextMouthUITests"]
+# The folders of the iPhone's and the Mac's interface tests.
+DEFAULT_PATHS = ["TextMouthiOSUITests", "TextMouthMacUITests"]
 
 RULES = [
     Rule("ui-test-for-where",
@@ -45,7 +45,8 @@ RULES = [
          r"\bfor\s+_\s+in\b[^{]*\bwhere\b",
          "a `for _ in … where` loop asks its condition on every turn left after it holds, and in an interface test "
          "each ask queries the app (Q64): use `Self.repeatUntil(<condition>, atMost: n) { <step> }` "
-         "(`repeatUntilOrStopped` when the step can give up), from TextMouthUITestCase"),
+         "(`repeatUntilOrStopped` when the step can give up), from the iPhone's TextMouthUITestCase; "
+         "in the Mac's tests, which have no such helper, leave the loop with `break`"),
 ]
 
 # (rule name, snippet that must hit, snippet that must not)
