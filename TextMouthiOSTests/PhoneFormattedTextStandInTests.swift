@@ -147,17 +147,27 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         XCTAssertTrue(bookContent === nextPage, "Book content is \(String(describing: bookContent))")
     }
 
-    /// Without VoiceOver nobody sees the plain text in the page's place, nor when VoiceOver comes on later.
+    /// Without VoiceOver nobody sees the plain text in the page's place.
     func testNothingStandsInWithoutVoiceOver() throws {
         let (window, text) = try openBook(voiceOverRuns: false)
         XCTAssertTrue(eventually(within: Self.patience) { text() != nil })
         XCTAssertNil(plainText(in: window))
         XCTAssertEqual(text()?.webView.accessibilityElementsHidden, false)
         _ = try waitForThePage(in: window, of: text)
+    }
+
+    /// VoiceOver that is switched on after the page came in finds that page, and keeps its place in it when the reader's screen is
+    /// drawn again.
+    func testVoiceOverSwitchedOnLaterFindsThePageThatIsIn() throws {
+        let (window, text) = try openBook(voiceOverRuns: false)
+        let page = try waitForThePage(in: window, of: text)
         VoiceOverLanding.voiceOverRuns = { true }
+        NotificationCenter.default.post(name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
         // A change that draws the reader's screen again.
         window.traitOverrides.preferredContentSizeCategory = .extraLarge
         letTheMainQueueRun(for: 0.5)
         XCTAssertNil(plainText(in: window), "The plain text took the place of a page that is in")
+        XCTAssertFalse(page.accessibilityElementsHidden, "VoiceOver was thrown out of the page")
+        XCTAssertTrue(bookContent === page, "Book content is \(String(describing: bookContent))")
     }
 }
