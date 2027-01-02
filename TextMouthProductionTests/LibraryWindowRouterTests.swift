@@ -489,8 +489,10 @@ final class LibraryWindowRouterTests: XCTestCase {
         let otherWindow = makeWindow()
         let book = UUID()
         let finderItems = [URL(fileURLWithPath: "/Books/Volume.epub")]
+        // A link from another program fills in a sheet of a Library window (FR73), whether it holds an address or not.
         let actionsNeedingALibrary: [GlobalAction] = [
             .openBookFile, .newFromText, .importDAISYFolder, .goToLibrary, .openFiles(finderItems),
+            .addFromURL(URL(string: "https://example.com/book.epub")), .addFromURL(nil),
         ]
         let actionsOpeningAReader: [GlobalAction] = [.openBookWindow(book), .continueToNextBook(book)]
 
