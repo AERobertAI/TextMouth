@@ -20,9 +20,14 @@ final class SettingsScreens: ScreenWalk {
             try found(settings.buttons["Edit"].firstMatch, "rule to edit").click()
         }
         try read("New View", showing: "Sort By") { try show("Library", press: "New View…") }
+        // Add Condition lies at the sheet's lower edge, where a click added none on January 1, 2027.
+        try read("New View, with a condition", showing: "Remove condition 1") {
+            try show("Library", press: "New View…")
+            try press("Add Condition")
+        }
         try read("Edit View, with a condition", showing: "Remove condition 1") {
             try show("Library")
-            // A built-in view that has one. A click on Add Condition in a new view added none (January 1, 2027).
+            // A built-in view that has one.
             try press("Unopened, built in", partly: true)
             try press("Edit…")
         }

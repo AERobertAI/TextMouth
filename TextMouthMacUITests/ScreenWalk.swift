@@ -126,7 +126,9 @@ class ScreenWalk: MacUITestCase, WalkThroughScreens {
         let button = try found(places.matching(named).firstMatch, "button \(name)")
         let list = app.windows.scrollViews.containing(named).firstMatch
         for _ in 0..<15 {
-            guard !button.isHittable, list.exists else { break }
+            // One that lies half under the list's lower edge counts as hittable, but a click on its middle can land on what is there.
+            guard list.exists, !button.isHittable || button.frame.maxY > list.frame.maxY else { break }
+            print("PRESS \(name): \(button.frame) isn't whole in \(list.frame)")
             list.scroll(byDeltaX: 0, deltaY: -200)
         }
         button.click()
