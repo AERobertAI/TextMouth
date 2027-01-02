@@ -398,7 +398,7 @@ final class BrailleDocumentWriterTests: XCTestCase {
     /// not a letter, and its cells are read by the rules of the table, "ence"
     /// and a semicolon among them.
     static let escapesReadBack = [
-        "'oux\"diseac''oux\"disccence''oux\"dis.,''oux\"discca''oux\"disccbb''oux\".:\"'",
+        "'oux\"diseac''oux\"disccence''oux\"..,''oux\"discca''oux\".:;''oux\".:\"'",
         "'oux.ebbd''ouxffen?\u{2032}'",
         "'ouyeaf!.;'",
     ]
