@@ -32,6 +32,8 @@ import runner_settings  # noqa: E402
 import time_limit  # noqa: E402
 
 SCHEME = "TextMouthiOS"
+# Beside the part's results, not among them: what lies there is sent back, and a build takes 1.8 GB.
+DERIVED = ROOT / "build" / "remote-DerivedData-ios"
 # The test that asks the least of the app: Where Am I? with a book open.
 TEST = "TextMouthiOSUITests/AppActionsUITests/testWhereAmIAnswersForTheOpenBook"
 # What the system says when it refuses to run an action for a test, and when it doesn't know the app's actions (yet).
@@ -78,7 +80,7 @@ def run(out, limit_minutes, *, environment=None, run_command=subprocess.run):
         return 1
     started = time.monotonic()
     try:
-        done = run_command(test_command(name, Path(out) / "derived"), cwd=ROOT, stdout=subprocess.PIPE,
+        done = run_command(test_command(name, DERIVED), cwd=ROOT, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, timeout=max(60, limit_minutes * 60 - 180))
         said, status = done.stdout.decode("utf-8", "replace"), done.returncode
     except subprocess.TimeoutExpired as error:
