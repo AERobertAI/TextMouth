@@ -1632,11 +1632,15 @@ final class PagesUpgradeTests: XCTestCase {
             + #"<table:table-row-group table:display="false">"# + odsRow(odsCell("Cost")) + "</table:table-row-group>"
             + odsRow(odsCell("Finished length of every board"))
         let outline = try makeODSPackage(content: odsContentXML(odsTable("Stock", stock)))
-        let letter = try makeODT(body: """
+        let letterText = odfContent(body: """
             <text:h text:outline-level="1">Stock</text:h><text:p>Cut length of every board</text:p>\
             <table:table><table:table-row table:visibility="collapse"><table:table-cell><text:p>Cost</text:p></table:table-cell></table:table-row>\
             </table:table><text:p>Finished length of every board</text:p>
             """)
+        // An import goes by the file's name, so the letter needs one of its own.
+        let letter = try makeSheetPackage(
+            named: "Letter.odt", parts: ["mimetype": "application/vnd.oasis.opendocument.text", "content.xml": letterText]
+        )
         /// What the earlier readers wrote of the hidden row.
         let earlierCost: @Sendable (String) -> String = { $0.replacingOccurrences(of: "Finished length", with: "Cost\n\nFinished length") }
         let stockPlaces = FixturePlaces(position: "Cut length", bookmark: "Finished length", skippedHeading: "Stock")
