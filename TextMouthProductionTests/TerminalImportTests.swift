@@ -10,16 +10,14 @@ import XCTest
 /// The library is a model of the test's own in the tests' data folder. The
 /// commands reach it through a socket in a temporary folder.
 @MainActor
-final class TerminalImportTests: XCTestCase {
+final class TerminalImportTests: XCTestCase, TerminalImportTesting {
     /// The tests' library index, put back after each test.
     private var sandbox: LibraryIndexSandbox?
     private var listener: AppChannelListener?
-    private var channel = FileManager.default.temporaryDirectory
-    /// Where the files given lie.
-    private var sources = FileManager.default.temporaryDirectory
-    private let model = LibraryViewModel(initializeServices: false)
-    /// The library folder that the books go into.
-    private let shelf = BookFolder(name: "Terminal \(UUID().uuidString.prefix(8))")
+    private(set) var channel = FileManager.default.temporaryDirectory
+    private(set) var sources = FileManager.default.temporaryDirectory
+    let model = LibraryViewModel(initializeServices: false)
+    let shelf = BookFolder(name: "Terminal \(UUID().uuidString.prefix(8))")
 
     override func setUp() async throws {
         sandbox = try LibraryIndexSandbox.capture()
@@ -140,12 +138,12 @@ final class TerminalImportTests: XCTestCase {
         let file = try text("Crates")
         var elsewhere = order(file)
         elsewhere.folder = "Cellar"
-        let unknown = try await answer(to: elsewhere)
+        let unknown = try await answer(to: .importItem(elsewhere))
         XCTAssertEqual(unknown, .refused(AppRefusal(code: .noFolder, words: "Your library has no folder called “Cellar”.")))
         XCTAssertEqual(model.library.folders, [shelf])
 
         let hold = try StorageBoundary.shared.holdWork(for: .movingDataDirectory)
-        let held = try await answer(to: order(file))
+        let held = try await answer(to: .importItem(order(file)))
         XCTAssertEqual(held, .refused(AppRefusal(
             code: .unavailable, words: StorageBusyError(reason: .movingDataDirectory).localizedDescription
         )))
@@ -159,14 +157,18 @@ final class TerminalImportTests: XCTestCase {
     }
 
     /// Without room for the library's list no book joins, and its copy goes
-    /// again. Once there is room, the same import works.
+    /// again. So do all those of an archive. Once there is room, the same
+    /// import works.
     func testNoBookJoinsWithoutASavedList() async throws {
         let file = try text("Crates")
+        let archive = try archive("Orders.zip", of: [file, text("Barrels")])
         let obstruction = try WriteObstruction.place(at: TextMouthPaths.libraryIndexFile)
-        let news = try await importing(order(file))
-        XCTAssertEqual(news, ["Crates.txt, not-saved"])
-        XCTAssertEqual(model.library.books, [])
-        assertOnlyListedPackages()
+        for given in [file, archive] {
+            let news = try await importing(order(given))
+            XCTAssertEqual(news, ["\(given.lastPathComponent), not-saved"])
+            XCTAssertEqual(model.library.books, [])
+            assertOnlyListedPackages()
+        }
 
         obstruction.clear()
         let again = try await importing(order(file))
@@ -222,9 +224,7 @@ final class TerminalImportTests: XCTestCase {
         let crates = try text("Crates"), barrels = try text("Barrels")
         _ = try await importing(order(crates))
         let first = try XCTUnwrap(model.library.books.first)
-        let archive = sources.appendingPathComponent("Orders.zip")
-        let files = try [crates, barrels].map { TestZIPEntry($0.lastPathComponent, try Data(contentsOf: $0)) }
-        try FileManager.default.moveItem(at: makeTemporaryZip(prefix: "Orders", orderedEntries: files), to: archive)
+        let archive = try archive("Orders.zip", of: [crates, barrels])
 
         let news = try await importing(order(archive))
         XCTAssertEqual(news.sorted(), ["Crates.txt, in-library, Crates, --keep-both, --replace", "added Barrels"])
@@ -302,13 +302,16 @@ final class TerminalImportTests: XCTestCase {
         for (name, end) in ends {
             let gate = WorkGate()
             gate.arm()
-            queue.stepObserver = { step, _ in if step == .copying { gate.pass() } }
+            queue.stepObserver = { step, _ in
+                guard step == .copying else { return }
+                gate.pass()
+                waitUntilImportIsCancelled()
+            }
             let command = try await begin(order(file))
             let isCopying = await eventually { gate.wasReached }
             XCTAssertTrue(isCopying, name)
             try end(command)
             // The text is copied to its end all the same, as in the app.
-            try await Task.sleep(for: .milliseconds(200))
             gate.release()
             if name != "closed window" {
                 let news = try await hearAll(on: command) { _ in .decline }
@@ -446,118 +449,9 @@ final class TerminalImportTests: XCTestCase {
         assertOnlyListedPackages()
     }
 
-    // MARK: - Fixtures
-
-    /// Where the shelf's packages are.
-    private var shelfDirectory: URL {
-        TextMouthPaths.libraryDir.appendingPathComponent(shelf.fullPath, isDirectory: true)
-    }
-
-    /// A text file called `title`, with words of its own.
-    private func text(_ title: String) throws -> URL {
-        let file = sources.appendingPathComponent("\(title).txt")
-        try Data("Twelve \(title) for the yard.".utf8).write(to: file)
-        return file
-    }
-
-    /// A book of the library, and a copy of its package outside the library.
-    private func package(_ title: String) async throws -> (book: Book, copy: URL) {
-        _ = try await importing(order(try text(title)))
-        let book = try XCTUnwrap(model.library.books.last)
-        let copy = sources.appendingPathComponent("\(title).tmb", isDirectory: true)
-        try FileManager.default.copyItem(at: book.tmbDirectory, to: copy)
-        return (book, copy)
-    }
-
-    private func order(_ file: URL, _ choices: ImportChoice...) -> ImportOrder {
-        ImportOrder(file: file, folder: shelf.fullPath, choices: Set(choices))
-    }
-
-    /// The IDs in library.json.
-    private func savedIDs() throws -> [UUID] {
-        try LibraryPersistenceService.decodeIndex(from: Data(contentsOf: TextMouthPaths.libraryIndexFile)).books.map(\.id)
-    }
-
-    /// The names in the shelf's folder.
-    private func packages() -> [String] {
-        (try? FileManager.default.contentsOfDirectory(atPath: shelfDirectory.path))?.sorted() ?? []
-    }
-
     /// The shelf's folder holds the packages of the library's books and nothing
     /// else, not even a hidden half of one.
     private func assertOnlyListedPackages(line: UInt = #line) {
-        let listed = model.library.books.filter { $0.folderPath == shelf.fullPath }.map(\.tmbDirectoryName)
-        XCTAssertEqual(packages(), listed.sorted(), line: line)
-    }
-
-    // MARK: - The Command's Side
-
-    /// What the app answers to `order`, with the connection.
-    private func ask(_ order: ImportOrder) async throws -> (answer: AppAnswer, command: AppConnection) {
-        let command = try XCTUnwrap(AppConnection(toAppIn: channel), "nobody listens")
-        try command.send(AppChannel.encode(AppRequest.importItem(order)))
-        return (try await hear(on: command), command)
-    }
-
-    /// The answer to an `order` that can't be carried out.
-    private func answer(to order: ImportOrder) async throws -> AppAnswer {
-        try await ask(order).answer
-    }
-
-    /// Has the app import `order`, and goes on.
-    private func begin(_ order: ImportOrder) async throws -> AppConnection {
-        let (answer, command) = try await ask(order)
-        XCTAssertEqual(answer, .importing)
-        return command
-    }
-
-    /// Has the app import `order`, gives `replies` to its questions, and
-    /// declines any more.
-    /// - Returns: All that it told, a line for each.
-    private func importing(_ order: ImportOrder, _ replies: ImportReply...) async throws -> [String] {
-        var replies = replies
-        return try await hearAll(on: begin(order)) { _ in replies.isEmpty ? .decline : replies.removeFirst() }
-    }
-
-    /// All that `command` hears until the import is over, a line for each, with
-    /// `answering` for its questions.
-    private func hearAll(on command: AppConnection, answering: (ImportQuestion) -> ImportReply) async throws -> [String] {
-        var news: [String] = []
-        while true {
-            let next: ImportNews = try await hear(on: command)
-            guard next != .over else { return news }
-            news.append(line(for: next))
-            if case .question(let question) = next { try command.send(AppChannel.encode(answering(question))) }
-        }
-    }
-
-    /// The app's next message to `command`, waited for off the main thread,
-    /// where the app is at work.
-    private func hear<Message: Codable & Sendable>(on command: AppConnection) async throws -> Message {
-        try await OffMainWork.runThrowing {
-            XCTAssertTrue(command.isReady(within: 60), "the app says nothing")
-            return try AppChannel.decode(Message.self, from: command.receive())
-        }
-    }
-
-    /// `news` in short, without the words that are for the listener alone.
-    private func line(for news: ImportNews) -> String {
-        /// The options as they are typed.
-        func typed(_ options: [ImportChoice]) -> String { options.map(\.option).joined(separator: ", ") }
-        switch news {
-        case .added(let book, let isInPlace):
-            return (isInPlace ? "replaced " : "added ") + book.title
-        case .leftOut(let refusal, let file, let book, let options):
-            return ([file, refusal.code.rawValue] + [book?.title, options.isEmpty ? nil : typed(options)].compactMap { $0 })
-                .joined(separator: ", ")
-        case .question(.password(let words)):
-            return "asks for the password: " + words
-        case .question(.choice(let options, _, let book, let isSameFile)):
-            return "asks" + (book.map { " about " + $0.title } ?? "") + (isSameFile ? ", the same file" : "") + ": " + typed(options)
-        case .progress(let words), .note(let words):
-            return words
-        case .over:
-            return "over"
-        }
+        XCTAssertEqual(packages(), listedPackages(), line: line)
     }
 }
