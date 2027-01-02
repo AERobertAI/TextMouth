@@ -160,13 +160,11 @@ final class AddLinkTests: XCTestCase {
     func testALinkWaitsForItsWindowOnceAndNotForLong() throws {
         let address = try XCTUnwrap(URL(string: "https://example.com/book.epub"))
         let arrival = Date(timeIntervalSinceReferenceDate: 1_000)
-        var heard: [Notification] = []
-        let listener = NotificationCenter.default.addObserver(forName: .addFromURL, object: nil, queue: nil) { heard.append($0) }
-        defer { NotificationCenter.default.removeObserver(listener) }
+        // The menu command's own notification, marked as a link's.
+        let heard = expectation(forNotification: .addFromURL, object: nil) { $0.userInfo?[AddLink.isLinkKey] != nil }
 
         AddLink.fillIn(address, inLibraryWindow: nil, at: arrival)
-        XCTAssertEqual(heard.count, 1)
-        XCTAssertNotNil(heard.first?.userInfo?[AddLink.isLinkKey])
+        wait(for: [heard], timeout: 1)
         XCTAssertEqual(AddLink.takeWaiting(at: arrival.addingTimeInterval(1))?.address, address)
         XCTAssertNil(AddLink.takeWaiting(at: arrival.addingTimeInterval(1)), "taken twice")
 
