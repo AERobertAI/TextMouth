@@ -1338,7 +1338,11 @@ final class BookExportModel: ObservableObject, Identifiable {
         // feed engine removes a download it is reading (REV11 F1).
         let reading = books.map(\.id)
         Self.noteExportStarted(reading)
-        defer { Self.noteExportEnded(reading) }
+        Self.exporting.append(self)
+        defer {
+            Self.noteExportEnded(reading)
+            Self.exporting.removeAll { $0 === self }
+        }
         // Each file done, and each chapter of a text conversion (DR23), is
         // shown on the main actor, always the latest told, however the tasks
         // that show them interleave.
@@ -1435,7 +1439,7 @@ final class BookExportModel: ObservableObject, Identifiable {
         }
         summaryWording = Self.didEverything(outcome) ? nil : words
         finishedWording = words
-        VoiceOverAnnouncer.announce(words(), from: window, priority: announcementPriority)
+        if !isOfDeletedBook { VoiceOverAnnouncer.announce(words(), from: window, priority: announcementPriority) }
         return outcome
     }
 
@@ -1524,6 +1528,17 @@ final class BookExportModel: ObservableObject, Identifiable {
     static var booksBeingExported: Set<UUID> {
         exportsReading.bookIDs
     }
+
+    /// The models whose exports are under way.
+    private static var exporting: [BookExportModel] = []
+
+    /// Stops every export of the book `bookID`, which is a temporary book that is deleted (FR131), as Stop does.
+    static func stopExports(of bookID: UUID) {
+        for model in exporting where model.books.contains(where: { $0.id == bookID }) { model.stop() }
+    }
+
+    /// Whether a temporary book was deleted while this exported it (FR131). Nobody is told how the export ended.
+    var isOfDeletedBook: Bool { books.contains { $0.home.isGivenUp } }
 
     /// Notes that an export reads the books `bookIDs` from now until
     /// `noteExportEnded(_:)` says it ended.

@@ -217,6 +217,29 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         XCTAssertEqual(scene.notes.cardEvents.last, .closed)
     }
 
+    /// A temporary book that is deleted takes its card along (FR131). No card tells how its transcription ended, and no event
+    /// moves VoiceOver, since the listener has just answered the question about the book.
+    func testDeletingATemporaryBookTakesItsCardAway() async throws {
+        let scene = try makeScene("Phone Transcribe Temporary", script: TranscriptionUIScripts.longTrack, gate: TranscriptionGate())
+        let file = try makeSandboxDirectory("Phone Transcribe Temporary Source").appendingPathComponent("01.wav")
+        try ToneWriting.writeWAVE([.silence(20)], to: file, sampleRate: 8_000)
+        let sessions = TemporaryBookSessions()
+        defer { sessions.endAll() }
+        let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: file)))
+        let own = try XCTUnwrap(sessions.library(ofBook: id))
+        own.transcriptions = { scene.center }
+        XCTAssertTrue(scene.center.start(try XCTUnwrap(own.bookByID(id)), language: "en-US", library: own, window: nil))
+        XCTAssertEqual(scene.hub.card?.bookID, id)
+
+        sessions.end(id)
+        let ended = try await ending(in: scene)
+        XCTAssertEqual(ended, .cancelled)
+        XCTAssertNil(scene.hub.card)
+        XCTAssertEqual(scene.notes.cardEvents, [.appeared])
+        XCTAssertEqual(scene.tasks.task.finishes, [false])
+        XCTAssertEqual(scene.notes.holdsEnded, 1)
+    }
+
     /// A card still running can't be closed; a transcription that finishes with its sheet closed leaves its card saying
     /// so, with Close; and a new transcription takes the place of a card whose own has ended.
     func testACardStaysWhileItRunsAndGivesWayToTheNextTranscription() async throws {

@@ -21,6 +21,7 @@ final class TemporaryBookSessions {
     static let shared = TemporaryBookSessions()
 
     /// One open temporary book.
+    @MainActor
     private final class Session {
         /// Takes the book's home off the disk at the end.
         let owner: TemporaryBook
@@ -33,6 +34,15 @@ final class TemporaryBookSessions {
         var work: TemporaryBookWork
         /// Follows the library's changes for as long as the book is open.
         var changes: AnyCancellable?
+
+        /// Whether the listener changed something, or may have: a text that is open in an editor counts.
+        var mayBeChanged: Bool { isChanged || library.isOpenForEditing(owner.imported.book.id) }
+
+        /// Whether work that the listener began goes on in the book and would end with it. A conversion for playing isn't
+        /// such work.
+        var isAtWork: Bool {
+            library.bookByID(owner.imported.book.id).map { library.workInTheWay(of: $0, countingConversion: false) != nil } ?? false
+        }
 
         init(owner: TemporaryBook, library: LibraryViewModel) {
             self.owner = owner
@@ -110,9 +120,11 @@ final class TemporaryBookSessions {
     /// Counts the open temporary book `id` as changed: for work that leaves no mark in the book's row, as an edited
     /// recording or a text typed in for it.
     func noteChanged(_ id: UUID) {
-        // An answer given at a quit was for the book as it was then.
-        deletesAtQuit.remove(id)
-        guard let session = sessions[id], !session.isChanged else { return }
+        guard let session = sessions[id] else { return }
+        // An answer given at a quit was for the book as it was then. What the work that went on in it has made since is
+        // covered by that answer.
+        if !session.isAtWork { deletesAtQuit.remove(id) }
+        guard !session.isChanged else { return }
         session.isChanged = true
         mark(session)
     }
@@ -149,11 +161,16 @@ final class TemporaryBookSessions {
     }
 
     /// Whether closing the open temporary book `id` asks the listener first, by the setting (`closing`) and by what was
-    /// done in the book. Always for a book that is being saved, which nobody wants to lose; whoever asks finds the answer
-    /// in that save (`isSaving(_:)`). False for any other book.
+    /// done in the book. Work that goes on in it counts like a change. Always for a book that is being saved, which nobody
+    /// wants to lose; whoever asks finds the answer in that save (`isSaving(_:)`). False for any other book.
     func asksBeforeClosing(_ id: UUID) -> Bool {
         guard let session = sessions[id] else { return false }
-        return isSaving(id) || closing().asks(changed: session.isChanged)
+        return isSaving(id) || closing().asks(changed: session.mayBeChanged || session.isAtWork)
+    }
+
+    /// What the question about the open temporary book `id` explains, as the book stands now.
+    func closeMessage(for id: UUID) -> String {
+        TemporaryBookWording.closeMessage(changed: sessions[id]?.mayBeChanged == true, atWork: sessions[id]?.isAtWork == true)
     }
 
     /// The library of the open temporary book `id`; nil for every other book, which the listener's library answers for.
@@ -241,12 +258,13 @@ final class TemporaryBookSessions {
     }
 
     /// Takes the temporary book `id` off the disk, whatever has it open: its reader has to be closed first, since a reader
-    /// that writes later would make the book's folder again.
+    /// that writes later would make the book's folder again. Work that goes on in the book stops, without a word.
     func end(_ id: UUID) {
         deletesAtQuit.remove(id)
         guard let session = sessions.removeValue(forKey: id) else { return }
         session.changes = nil
         ended.insert(id)
+        session.library.stopWork(on: id)
         session.owner.end()
     }
 

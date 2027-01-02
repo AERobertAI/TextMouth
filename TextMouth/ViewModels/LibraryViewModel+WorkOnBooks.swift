@@ -10,19 +10,22 @@ extension LibraryViewModel {
     ///
     /// A reader that has the book open and a session of Edit Text or Edit Manifest are not named. They work on the book only
     /// for moments, and what becomes of them is up to who asks.
-    /// - Parameter namingBook: Whether the words name the book, which a dialog about that book does itself.
-    func workInTheWay(of book: Book, namingBook: Bool = true) -> String? {
+    /// - Parameters:
+    ///   - namingBook: Whether the words name the book, which a dialog about that book does itself.
+    ///   - countingConversion: Whether a conversion of its audio counts. That one only serves the playing, and begins again
+    ///     when the book is next played.
+    func workInTheWay(of book: Book, namingBook: Bool = true, countingConversion: Bool = true) -> String? {
         let id = book.id
         /// `reason`, after the title of the book when nothing else names it.
         func worded(_ reason: String) -> String { namingBook ? SentenceWording.labelled(book.title, reason) : reason }
         if audioEditActivity.isBeingEdited(id) { return worded(RecentlyDeletedWording.busy) }
         if let words = packageRemovalRefusal(book) ?? readingAgainRefusal(of: id) { return words }
         if PictureDescriptionJobs.shared.isRunning(id) { return worded(PictureWording.waitForDescriptions) }
+        if reloadingWebBooks.contains(id) || TranscriptStore.rewriting.bookIDs.contains(id)
+            || TranscriptAttachments.shared.bookIDs.contains(id) { return worded(RecentlyDeletedWording.busy) }
+        guard countingConversion else { return nil }
         if oggConversion.pendingBookIDs.contains(id) { return worded(ReaderOggWording.beingConverted) }
-        guard isPackageBeingWritten(id) || reloadingWebBooks.contains(id) || removalWaits(for: [id])
-                || TranscriptStore.rewriting.bookIDs.contains(id) || TranscriptAttachments.shared.bookIDs.contains(id)
-        else { return nil }
-        return worded(RecentlyDeletedWording.busy)
+        return isPackageBeingWritten(id) || removalWaits(for: [id]) ? worded(RecentlyDeletedWording.busy) : nil
     }
 
     /// Stops what is about to copy `book` as a whole while something works on it.
@@ -31,7 +34,26 @@ extension LibraryViewModel {
         if let work = workInTheWay(of: book, namingBook: false) { throw LibraryEditFailure(message: work) }
     }
 
+    /// Stops all that works on the book `id`, a temporary book that is being deleted (FR131), and takes no more edits of its
+    /// files. None of it is waited for. What hears of it late finds no files any more (`LibraryHome.remove()`), and tells
+    /// nobody how it ended (`LibraryHome.isGivenUp`).
+    func stopWork(on id: UUID) {
+        bookTextEditor().end(id)
+        BookManifestEditor.shared.end(id)
+        if transcriptions().current?.bookID == id { transcriptions().cancel() }
+        PictureDescriptionJobs.shared.cancellable[id]?.cancel()
+        BookExportModel.stopExports(of: id)
+        _ = cancelWebDownload(for: id)
+        if oggConversion.holds(id) { Task { await stopConversions(of: [id]) } }
+    }
+
     // MARK: - Files open in another app
+
+    /// Whether the text or the manifest of the book `id` is open for editing. What was typed last may not be saved, or not
+    /// be taken yet.
+    func isOpenForEditing(_ id: UUID) -> Bool {
+        textEditSessions.isEditing(id) || BookManifestEditor.shared.sessions.isEditing(id)
+    }
 
     /// Takes what the listener saved for Edit Text or Edit Manifest of `book` and no check has found yet. The book's row has
     /// it once this returns.

@@ -73,6 +73,7 @@ final class TemporaryBook: Sendable {
     /// Queues the removal with the home alone, as this object may be on its way out.
     private func removeHome() {
         let home = imported.book.home
+        home.giveUp()
         Self.removals.async { home.remove() }
     }
 

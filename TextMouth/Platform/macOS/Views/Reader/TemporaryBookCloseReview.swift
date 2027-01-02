@@ -14,7 +14,7 @@ enum TemporaryBookCloseReview {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = TemporaryBookWording.closeQuestion(title: book.title)
-        alert.informativeText = TemporaryBookWording.closeMessage(changed: sessions.isChanged(book.id))
+        alert.informativeText = sessions.closeMessage(for: book.id)
         // The choices in the order of their buttons.
         var choices: [TemporaryBookCloseChoice] = [.cancel, .delete]
         if sessions.offersSave {

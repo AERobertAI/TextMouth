@@ -148,7 +148,9 @@ extension LibraryViewModel {
     /// VoiceOver when it is nil. Once the reload has closed the reader that
     /// had the book open as it began (`wasOpen`), as the iPhone's does for a
     /// changed audiobook (B192), they wait for the reader's screen to leave.
+    /// Nothing is said of a temporary book that was deleted meanwhile (FR131).
     func sayOfReload(_ words: String, of bookID: UUID, wasOpen: Bool, by announce: (@MainActor (String) -> Void)?) {
+        guard !home.isGivenUp else { return }
         if let announce {
             announce(words)
         } else if wasOpen, !isBookOpenNow(bookID) {

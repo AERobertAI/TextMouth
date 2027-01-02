@@ -446,6 +446,12 @@ final class PhoneBookTextEditing {
     private func close(_ bookID: UUID) async {
         guard edits[bookID] != nil else { return }
         await putBackRefusedSave(of: bookID)
+        end(bookID)
+    }
+
+    /// Ends the session of the book `bookID`, and nothing is put back:
+    /// called alone when the book goes with its files (FR131).
+    func end(_ bookID: UUID) {
         guard let edit = edits.removeValue(forKey: bookID) else { return }
         results.forget(bookID)
         edit.sessions.end(bookID)

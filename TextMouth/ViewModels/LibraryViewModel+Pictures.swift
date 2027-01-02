@@ -172,7 +172,8 @@ extension LibraryViewModel {
     ///   - announce: Given, about once a minute while a long run goes on,
     ///     how far it is (`PictureWording.progress(done:total:)`), for the
     ///     caller to have VoiceOver say from its own window.
-    /// - Returns: What to tell the user, as VoiceOver says it.
+    /// - Returns: What to tell the user, as VoiceOver says it. Empty when a
+    ///   temporary book was deleted meanwhile (FR131), which tells nothing.
     func describePictures(
         of book: Book, describer: PictureDescriber? = nil,
         announcingProgress announce: (@MainActor (String) -> Void)? = nil
@@ -187,6 +188,7 @@ extension LibraryViewModel {
         let result = await jobs.run(book.id) {
             await self.describeAndSavePictures(of: book, describer: describer, jobs: jobs, announce: announce)
         }
+        guard !home.isGivenUp else { return "" }
         return result ?? PictureWording.failed(PictureWording.tryAgain)
     }
 

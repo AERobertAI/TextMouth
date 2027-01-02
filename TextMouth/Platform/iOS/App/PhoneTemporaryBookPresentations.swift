@@ -24,7 +24,7 @@ struct PhoneTemporaryBookQuestion: ViewModifier {
             Button(CommonWording.delete, role: .destructive) { session.answerTemporaryBookQuestion(about: book.id, .delete) }
             Button(CommonWording.cancel, role: .cancel) { session.answerTemporaryBookQuestion(about: book.id, .cancel) }
         } message: { book in
-            Text(TemporaryBookWording.closeMessage(changed: session.temporaryBookIsChanged(book.id)))
+            Text(session.temporaryBookMessage(book.id))
         }
         .phoneAlert(
             ImportDecisionWording.duplicateTitle,

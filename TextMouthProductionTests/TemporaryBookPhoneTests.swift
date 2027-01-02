@@ -134,7 +134,7 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
         let first = try XCTUnwrap(session.reader)
         await waitForReaderToLoadYielding(first)
         XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 3, label: "the tide"))
-        XCTAssertTrue(session.temporaryBookIsChanged(id))
+        XCTAssertEqual(session.temporaryBookMessage(id), TemporaryBookWording.closeMessage(changed: true, atWork: false))
         XCTAssertFalse(session.savesTemporaryBooks)
 
         session.leaveReader()

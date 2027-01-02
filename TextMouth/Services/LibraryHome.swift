@@ -13,6 +13,7 @@ final class LibraryHome: Sendable, Equatable {
     private let identity: FileIdentity?
     let writes = DispatchQueue(label: "com.textmouth.privateBook", qos: .utility)
     private let lastSave = OSAllocatedUnfairLock(initialState: Result<Void, Error>.success(()))
+    private let givenUp = OSAllocatedUnfairLock(initialState: false)
 
     /// Only temporary() may supply a directory, and only `staged(at:)` another package.
     private init(directory: URL? = nil, package: URL? = nil, identity: FileIdentity? = nil) {
@@ -26,6 +27,13 @@ final class LibraryHome: Sendable, Equatable {
     func staged(at staged: URL) -> LibraryHome {
         directory.map { LibraryHome(directory: $0, package: staged) } ?? self
     }
+
+    /// Whether the book of this home was given up, so that its files are going. Nothing that still works on the book tells
+    /// anybody how it ended.
+    var isGivenUp: Bool { givenUp.withLock { $0 } }
+
+    /// The book of this private home is given up, before `remove()` takes its files.
+    func giveUp() { givenUp.withLock { $0 = true } }
 
     /// Two private readers never share a writer.
     static func == (lhs: LibraryHome, rhs: LibraryHome) -> Bool { lhs === rhs }

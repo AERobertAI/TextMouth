@@ -22,15 +22,24 @@ enum TemporaryBookWording {
         InterfaceText.line("temporaryBook.closeQuestion", "Delete the temporary book “\(title)”?")
     }
 
-    /// What the question explains: that the book isn't in the library, and, when the listener `changed` something in it,
-    /// that the changes go with it. A whole sentence for each case, so every language words each in its own way.
-    static func closeMessage(changed: Bool) -> String {
-        if changed {
+    /// What the question explains: that the book isn't in the library, and what goes with it: what the listener `changed`
+    /// in it, and the work that TextMouth is still `atWork` on. Whole sentences for each case, so every language words each
+    /// in its own way.
+    static func closeMessage(changed: Bool, atWork: Bool) -> String {
+        switch (changed, atWork) {
+        case (true, true):
+            // Translators: Alert text when a temporary book that the listener changed is closed while TextMouth transcribes it, describes its pictures or the like.
+            return InterfaceText.line("temporaryBook.closeMessage.changedAtWork", "It is not in the library, and TextMouth is still working on it. Deleting it stops that work and deletes what you changed in it.")
+        case (false, true):
+            // Translators: Alert text when a temporary book is closed while TextMouth transcribes it, describes its pictures or the like.
+            return InterfaceText.line("temporaryBook.closeMessage.atWork", "It is not in the library, and TextMouth is still working on it. Deleting it stops that work.")
+        case (true, false):
             // Translators: Alert text when a temporary book with the listener's changes (bookmarks, notes, edits, settings) is closed.
             return InterfaceText.line("temporaryBook.closeMessage.changed", "It is not in the library. Deleting it also deletes what you changed in it.")
+        case (false, false):
+            // Translators: Alert text when an unchanged temporary book is closed.
+            return InterfaceText.line("temporaryBook.closeMessage.unchanged", "It is not in the library.")
         }
-        // Translators: Alert text when an unchanged temporary book is closed.
-        return InterfaceText.line("temporaryBook.closeMessage.unchanged", "It is not in the library.")
     }
 
     // MARK: - Save to Library

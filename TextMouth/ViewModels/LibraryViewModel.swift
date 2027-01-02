@@ -523,6 +523,8 @@ final class LibraryViewModel: ObservableObject {
     /// so (ST04): the app's, made only when a session is to end; tests give
     /// their own, with the sessions they give `textEditSessions`.
     var bookTextEditor: @MainActor () -> BookTextEditor = { BookTextEditor.shared }
+    /// What transcribes the books: the app's center, unless a test gives its own.
+    var transcriptions: @MainActor () -> TranscriptionJobCenter = { TranscriptionJobCenter.shared }
     /// The re-reads in another encoding under way, app-wide, which a quit
     /// waits for (`TextRereads`): the app's, unless a test gives its own.
     var textRereads: TextRereads = .shared

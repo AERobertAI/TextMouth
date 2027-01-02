@@ -428,6 +428,12 @@ final class PhoneTranscriptionHub: ObservableObject {
         // iOS's stop, when it took effect: a transcription that finished first says so, and needs no card of iOS's.
         let bySystem = stoppedBySystemJobID == job.id && event.ending == .cancelled
         stoppedBySystemJobID = nil
+        // Nobody is told of a temporary book that was deleted (FR131), by a card either. VoiceOver is not in the card then:
+        // the question about the book was just answered.
+        guard !event.words.isEmpty else {
+            card = nil
+            return
+        }
         let hadCard = card != nil
         // A failure the open sheet shows, with its Close, needs no card too.
         let sheetShowsIt = isFailure && sheetBookID == job.bookID && isAppActive

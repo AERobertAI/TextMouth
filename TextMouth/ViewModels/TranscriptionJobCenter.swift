@@ -123,7 +123,8 @@ struct TranscriptionJobEndingEvent: Equatable, Sendable {
     /// How it ended.
     let ending: TranscriptionJobEnding
     /// What VoiceOver heard of the end, once: the ending's own words (`TranscriptionJobEnding.announcement`), or, for a
-    /// cancel the person did not make, the words it was cancelled with (`TranscriptionJobCenter.cancel(saying:)`).
+    /// cancel the person did not make, the words it was cancelled with (`TranscriptionJobCenter.cancel(saying:)`). Empty
+    /// for a temporary book that was deleted meanwhile (FR131): nobody hears of that.
     let words: String
 }
 
@@ -298,7 +299,7 @@ final class TranscriptionJobCenter: ObservableObject {
                 ending = .ending(for: error)
                 failureLog = book.isFeedItem ? error.logSummary : TranscriptionLog.failureLog(for: error)
             }
-            self?.finish(job, ending, diagnosticTitle: book.diagnosticTitle, failureLog: failureLog)
+            self?.finish(job, ending, of: book, failureLog: failureLog)
         }
         return true
     }
@@ -334,7 +335,8 @@ final class TranscriptionJobCenter: ObservableObject {
         }
         // Passed quarters are noted whether or not they are said, so turning the saying on later says no old one.
         announcedMilestones.formUnion(passed)
-        if announcesMilestones, let highest = passed.max() {
+        // One that was cancelled has nothing more to tell than its end.
+        if announcesMilestones, task?.isCancelled != true, let highest = passed.max() {
             VoiceOverAnnouncer.announceProgress(
                 TranscriptionWording.milestone(bookTitle: job.bookTitle, percent: highest),
                 from: announcingWindow,
@@ -359,25 +361,25 @@ final class TranscriptionJobCenter: ObservableObject {
         library?.bookUpdates.transcriptReplaced(bookID: bookID, with: installation.text)
     }
 
-    /// Ends `job` as `ending` says: no transcription is under way any more,
-    /// the end is logged and announced, once, and published for the sheet
-    /// showing it, with the words VoiceOver heard.
-    private func finish(_ job: TranscriptionJob, _ ending: TranscriptionJobEnding, diagnosticTitle: String, failureLog: String?) {
+    /// Ends `job`, the transcription of `book`, as `ending` says: no
+    /// transcription is under way any more, the end is logged and announced,
+    /// once, and published for the sheet showing it, with the words
+    /// VoiceOver heard.
+    private func finish(_ job: TranscriptionJob, _ ending: TranscriptionJobEnding, of book: Book, failureLog: String?) {
         guard current?.id == job.id else { return }
         current = nil
         task = nil
         // The words of a cancel the person did not make are for a cancelled end alone, and for this transcription alone.
         let cancelledWords = self.cancelledWords
         self.cancelledWords = nil
-        let words = ending == .cancelled
-            ? cancelledWords ?? ending.announcement(bookTitle: job.bookTitle)
-            : ending.announcement(bookTitle: job.bookTitle)
+        let words = book.home.isGivenUp ? ""
+            : (ending == .cancelled ? cancelledWords : nil) ?? ending.announcement(bookTitle: job.bookTitle)
         transcribedBooks.setTranscribing(nil)
         DiagnosticLog.event(
             .storage,
             TranscriptionLog.ended(
                 ending,
-                bookTitle: diagnosticTitle,
+                bookTitle: book.diagnosticTitle,
                 elapsed: Date().timeIntervalSince(job.startedAt),
                 failureLog: failureLog
             )

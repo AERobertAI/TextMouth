@@ -540,8 +540,8 @@ final class PhoneSession: ObservableObject {
 
     // MARK: - The Question About a Temporary Book
 
-    /// Whether the listener changed something in the temporary book `id`, which its question says (FR131).
-    func temporaryBookIsChanged(_ id: UUID) -> Bool { temporaryBooks.isChanged(id) }
+    /// What the question about the temporary book `id` explains (FR131).
+    func temporaryBookMessage(_ id: UUID) -> String { temporaryBooks.closeMessage(for: id) }
 
     /// Whether a temporary book's question offers Save to Library.
     var savesTemporaryBooks: Bool { temporaryBooks.offersSave }

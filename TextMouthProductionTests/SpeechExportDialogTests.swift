@@ -1508,6 +1508,47 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertEqual(model.finishedWords?.hasPrefix("Export stopped."), true, "the person's own Stop was blamed on iOS: \(String(describing: model.finishedWords))")
     }
 
+    /// The export of a temporary book that is deleted stops (FR131). Neither VoiceOver nor the card, which goes, tells how it
+    /// ended.
+    func testDeletingATemporaryBookTakesItsExportAndCardAway() async throws {
+        let gate = Gate()
+        defer { gate.open() }
+        let synthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000, beforeWrite: { utterance in
+            if utterance.text.contains("Six") { gate.pass() }
+        })
+        let temporary = TemporaryBookSessions()
+        defer { temporary.endAll() }
+        let id = try XCTUnwrap(temporary.begin(try TemporaryBook.make(from: writeSource(named: "Harbour Pilots.md"))))
+        let own = try XCTUnwrap(temporary.library(ofBook: id))
+        own.updateLocalVoiceAndSpeed(bookID: id, voiceID: Self.ordinaryVoice, wpm: nil, pitch: nil)
+        let model = BookExportModel(
+            books: [try XCTUnwrap(own.bookByID(id))], library: own, destination: try makeSandboxDirectory("Speech Session Deleted"),
+            speechEnvironment: try makeEnvironment(synthesizer: synthesizer), speechDefaults: makeSandboxedPreferences("Speech Session Deleted"),
+            substitutionService: TextSubstitutionService(rules: []), speechExportsUnderWay: SpeechExportsUnderWay()
+        )
+        await model.load()
+        checkOnlySpokenAudio(model)
+        let isMade = await eventually { model.speechOptions != nil }
+        XCTAssertTrue(isMade)
+        let session = PhoneExportSession(tasking: .none)
+        let events = CardEvents(session)
+        let run = ExportRun(of: model, through: session)
+        let reached = await eventually { model.progressText == "Speaking chapter 3 of 3…" }
+        XCTAssertTrue(reached, "the progress says \(String(describing: model.progressText))")
+        session.sheetClosed(model)
+        XCTAssertTrue(session.cardModel === model)
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+
+        temporary.end(id)
+        gate.open()
+        let outcome = try await end(of: run)
+        XCTAssertTrue(outcome.wasCancelled)
+        XCTAssertNil(session.cardModel)
+        XCTAssertEqual(events.seen, [.appeared])
+        XCTAssertEqual(announcements.messages, [])
+    }
+
     /// A second export cannot begin while one runs: Export is dimmed in the second sheet (`isBusy`), and the session refuses
     /// it, so the first export's task and card are left as they are. When the first ends, the second may begin.
     func testASecondExportIsRefusedWhileOneRuns() async throws {

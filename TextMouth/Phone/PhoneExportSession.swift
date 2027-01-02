@@ -200,6 +200,8 @@ final class PhoneExportSession: ObservableObject {
         watching = nil
         handle?.finish(success: outcome.map { $0.failures.isEmpty && !$0.wasCancelled } ?? false)
         handle = nil
+        // A temporary book that was deleted leaves no card that names it (FR131).
+        if cardModel === model, model.isOfDeletedBook { cardModel = nil }
         if cardModel === model {
             cardEvents.send(.ended)
         } else {

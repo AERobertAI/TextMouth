@@ -204,4 +204,126 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         let notes = book.home.localFolder(MachineLocalPaths.conversionJournals)
         XCTAssertEqual(OggTestFixtures.names(in: notes), [], "the note of an unfinished conversion stayed")
     }
+
+    // MARK: - Closing while something works on the book
+
+    /// Begins to transcribe the temporary audiobook `opened`, whose one track is "01.wav". The recognizer hears its first
+    /// sentence and then waits at `gate`.
+    @MainActor
+    private func transcribe(_ opened: Opened, until gate: TranscriptionGate = TranscriptionGate()) async throws -> TranscriptionJobCenter {
+        let center = makeScriptedCenter(
+            script: TranscriptionUIScripts.longTrack, gate: gate, transcribedBooks: .shared, progressGap: .zero
+        )
+        opened.library.transcriptions = { center }
+        XCTAssertTrue(center.start(try opened.book(), language: "en-US", library: opened.library, window: nil))
+        let isHeard = await eventuallyHolds { center.current?.progress?.fractionDone ?? 0 > 0 }
+        XCTAssertTrue(isHeard, "the transcription never began")
+        return center
+    }
+
+    /// Opens the text of the temporary book `opened` for editing, in no app. What it returns ends the session.
+    @MainActor
+    private func editText(of opened: Opened) async throws -> BookTextEditor {
+        let editor = EditorRecorder()
+            .textEditor(of: opened.library.textEditSessions, preferences: makeSandboxedPreferences("Temporary Text"))
+        editor.files.temporaryBooks = opened.sessions
+        opened.library.bookTextEditor = { editor }
+        await editor.edit(try opened.book(), choosingApp: false, in: opened.library, from: nil)
+        XCTAssertTrue(opened.library.textEditSessions.isEditing(opened.id))
+        return editor
+    }
+
+    /// An unchanged book that is being transcribed is asked about, by its window and by a quit, unless the listener chose to
+    /// be asked nothing. A text that is open in another app may hold changes. Once neither goes on, nothing is asked.
+    @MainActor
+    func testWorkThatGoesOnIsAskedAbout() async throws {
+        let audio = try open(track("01.wav", seconds: 20))
+        let (id, sessions) = (audio.id, audio.sessions)
+        let closing = LockedValue(TemporaryBookClosing.askWhenChanged)
+        sessions.closing = { closing.value }
+        XCTAssertFalse(sessions.asksBeforeClosing(id))
+
+        let center = try await transcribe(audio)
+        XCTAssertTrue(sessions.asksBeforeClosingWindow(of: id))
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [id])
+        XCTAssertEqual(sessions.closeMessage(for: id), TemporaryBookWording.closeMessage(changed: false, atWork: true))
+        closing.value = .deleteSilently
+        XCTAssertFalse(sessions.asksBeforeClosing(id))
+        closing.value = .askWhenChanged
+
+        center.cancel()
+        let isOver = await eventuallyHolds { center.current == nil }
+        XCTAssertTrue(isOver)
+        XCTAssertFalse(sessions.asksBeforeClosing(id))
+
+        let text = try open(note())
+        text.sessions.closing = { .askWhenChanged }
+        let editor = try await editText(of: text)
+        XCTAssertTrue(text.sessions.asksBeforeClosing(text.id))
+        XCTAssertEqual(text.sessions.closeMessage(for: text.id), TemporaryBookWording.closeMessage(changed: true, atWork: false))
+        editor.endAll()
+        XCTAssertFalse(text.sessions.asksBeforeClosing(text.id))
+        XCTAssertEqual(text.sessions.closeMessage(for: text.id), TemporaryBookWording.closeMessage(changed: false, atWork: false))
+    }
+
+    /// Delete stops a transcription, the descriptions of pictures and Edit Text, and VoiceOver says nothing of it. The
+    /// books' files go, and the listener's library stays as it is.
+    @MainActor
+    func testDeleteStopsAllWorkWithoutAWord() async throws {
+        let (audio, text) = (try open(track("01.wav", seconds: 20)), try open(note()))
+        let folders = [try directory(of: audio.book()), try directory(of: text.book())]
+        try await leavingTheLibraryAlone {
+            let center = try await transcribe(audio)
+            let editor = try await editText(of: text)
+            defer { editor.endAll() }
+            // Stands for a run of Describe Pictures, whose recognizer no test reaches. It gives up after 10 seconds.
+            let wasCancelled = LockedValue(false)
+            let pictures = Task { @MainActor in
+                _ = await PictureDescriptionJobs.shared.run(text.id) {
+                    for _ in 0..<2_000 where !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+                    wasCancelled.value = Task.isCancelled
+                    return ""
+                }
+            }
+            let isRunning = await eventuallyHolds { PictureDescriptionJobs.shared.isRunning(text.id) }
+            XCTAssertTrue(isRunning)
+            let announcements = AnnouncementCapture()
+            defer { announcements.stop() }
+
+            audio.sessions.end(audio.id)
+            text.sessions.end(text.id)
+            await pictures.value
+            let isOver = await eventuallyHolds { center.current == nil }
+            XCTAssertTrue(isOver)
+            XCTAssertEqual(center.lastEnding?.ending, .cancelled)
+            XCTAssertEqual(center.lastEnding?.words, "")
+            XCTAssertTrue(wasCancelled.value)
+            XCTAssertFalse(text.library.textEditSessions.isEditing(text.id))
+            TemporaryBook.waitForRemovals()
+            XCTAssertEqual(announcements.messages, [])
+        }
+        for folder in folders { XCTAssertFalse(isThere(folder)) }
+    }
+
+    /// The listener answers Delete at a quit while the book is transcribed. What the transcription still brings into the book
+    /// is covered by that answer. What they change after its end is not.
+    @MainActor
+    func testDeleteAtAQuitCoversWhatTheWorkStillMakes() async throws {
+        let opened = try open(track("01.wav", seconds: 20))
+        let (id, sessions) = (opened.id, opened.sessions)
+        sessions.closing = { .askWhenChanged }
+        let center = try await transcribe(opened)
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [id])
+        sessions.noteDeleteAtQuit([id])
+        sessions.noteChanged(id)
+        XCTAssertTrue(sessions.isChanged(id))
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [])
+
+        center.cancel()
+        let isOver = await eventuallyHolds { center.current == nil }
+        XCTAssertTrue(isOver)
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [])
+        XCTAssertTrue(opened.library.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 0, label: "the bell"))
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [id])
+    }
 }
