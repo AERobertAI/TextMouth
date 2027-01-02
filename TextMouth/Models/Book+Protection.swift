@@ -59,8 +59,8 @@ extension Book {
     }
 
     /// `withBookLogging(_:)` for work that waits, in the caller's isolation.
-    func withAsyncBookLogging<Value>(
-        isolation: isolated (any Actor)? = #isolation, _ body: () async throws -> Value
+    nonisolated(nonsending) func withAsyncBookLogging<Value>(
+        _ body: nonisolated(nonsending) () async throws -> Value
     ) async rethrows -> Value {
         guard privateForLogs else { return try await body() }
         return try await DiagnosticLog.$protectedBookID.withValue(id, operation: body)
