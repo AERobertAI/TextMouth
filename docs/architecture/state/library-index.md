@@ -24,16 +24,20 @@ The editor's Sort By and Order save under the same key as the Sort menu.
 An older TextMouth keeps these keys, reading every key of folderSortSettings and writing them back.
 
 ### Who may write the library
-<!-- id: who-may-write-library; keys: save queue, debounce, atomic write, library index, checkpoint journal, flush, autosave, OnDiskMemory; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/LibraryLoadResult.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/ConflictCopies.swift -->
+<!-- id: who-may-write-library; keys: save queue, debounce, atomic write, library index, checkpoint journal, flush, autosave, OnDiskMemory; src: TextMouth/Models/Library.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/LibraryLoadResult.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/ConflictCopies.swift -->
 
 Who may write it: LibraryViewModel and its extensions, on the main actor.
-Each change is followed by save(), which hands a snapshot to LibraryPersistenceService.save(_:).
-That waits half a second on the service's serial queue, and only the newest snapshot is written, so an older snapshot never lands after a newer one.
-A reading checkpoint goes through saveReadingCheckpoint(_:of:writingWithin:) instead, which lets its snapshot wait up to five minutes (readingCheckpointDelay), since the book's record holds the checkpoint meanwhile.
-Any ordinary save writes it sooner, and writePendingIndexSoon() brings it forward when a reader closes (unregisterOpenBook) and when a record cannot take its checkpoint, being only in the cloud or failing to be written.
+After each change `save()` hands `LibraryPersistenceService.save(_:)` a snapshot.
+Its serial queue waits half a second and writes only the newest.
+`saveReadingCheckpoint(_:of:writingWithin:)` lets the index wait up to five minutes (`readingCheckpointDelay`) while the book's record holds the checkpoint.
+An ordinary save writes it sooner.
+`writePendingIndexSoon()` also brings it forward when a reader closes or a record is in the cloud or fails to save.
 Until an index write holds every checkpoint, ReadingCheckpointJournal names the books whose records are ahead in reading-checkpoints.json, noting each before its record is written.
-And launch's repair gives each book it names its record's newer position and last-opened date (booksWithCheckpointsAhead() and adoptNewerRecordedPositions). flushPendingSave() writes a waiting snapshot before the app quits.
-The save queue writes changed [feed indexes](library-index-reading-feeds.md) first, then the library’s own books as compact JSON with sorted keys.
+Launch takes each named book's newer position and last-opened date from its record (`booksWithCheckpointsAhead`, `adoptNewerRecordedPositions`).
+`flushPendingSave()` writes a waiting snapshot before quit.
+The queue writes changed [feed indexes](library-index-reading-feeds.md) first.
+`Library.BooksLast` puts the books after the other sections in compact, sorted JSON so a cut within them spares the folders and Reading List.
+`StoredKeyScan` looks for the outer books key, skipping any nested one.
 Each write of library.json ends with the next `indexNumber` (`Library.IndexNumber`), by which sync tells [an older copy](library-sync-devices.md#an-older-libraryjson).
 The bytes are remembered and compared without it.
 `SavedFile.OnDiskMemory` remembers the bytes read or written in this directory.
@@ -180,8 +184,10 @@ Titles as the lists read them (the Leading articles setting): what a leading art
   `takeArrangementFromSync` matches folder IDs by path and supplies a missing list from this device's projection, including at launch without an index.
   That list lacks feed items, reported by `restoredFromSyncSentence`.
   An ID without a book survives until the next list change.
-  Snapshots taken meanwhile are dropped, never kept for later, and no feed's index is written either, since each is written with library.json (see [Feed items](library-index-reading-feeds.md)). areIndexWritesSuspended makes data-directory moves refuse.
-  Package records are still written, so reading positions are not lost.
+  If the arrangement is lost with sync off, `SyncLocalFiles.forgetLibraryWhileOff` keeps only content versions in each baseline.
+  The device can then join again without sending the loss to others.
+  Suspension drops snapshots and blocks feed index writes and data-directory moves.
+  Package records still save reading positions.
 
 ## Rows this TextMouth cannot read
 <!-- id: rows-this-textmouth-cannot-read; keys: downgrade, forward compatibility, newer TextMouth, unknown book format, preserved rows, V03; src: TextMouth/Models/Library.swift, TextMouth/Base/JSONValue.swift, TextMouth/Models/LibraryFeedShelf.swift, TextMouth/Services/Feeds/FeedIndex.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->

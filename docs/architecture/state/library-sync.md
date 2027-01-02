@@ -158,7 +158,8 @@ A null value is a removal mark; a book or folder is removed when its mark is lat
 `FeedCenter.applySync` applies the `SyncFeedApplication` after folders and books.
 A new feed waits for its folder to arrive or for a removal that leaves it without one.
 `SyncFeedAliases` groups live subscriptions by `FeedAddress.comparisonKey`.
-The earliest subscription, then the lowest ID, receives an episode's edits for the group.
+Each change to an episode or its bookmarks goes to every known surviving copy with the same stamp.
+So a device that retires the oldest subscription while offline cannot undo a newer place or restore a deleted bookmark.
 Each device reads the winners under its own ID, keeping its links and packages.
 Address changes, settings and Delete Feed reach each copy, in values that older versions can read.
 [Deleting a feed](feeds.md#deleting-a-feed) from another device waits for a later sync if any download is busy, uses this device's Trash setting and leaves the library folder to its own keys.
