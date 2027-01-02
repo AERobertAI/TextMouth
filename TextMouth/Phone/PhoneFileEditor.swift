@@ -75,6 +75,9 @@ struct PhoneFileEditorDocument {
     var notice: String?
     /// Only a copy is available when the original cannot be opened.
     var recoveryNotice: String?
+    /// Called as unsaved changes are about to be kept: a temporary book that
+    /// has some is a changed one, which comes back after a stop (FR131).
+    var keepsDraft: @MainActor () -> Void = {}
     /// Saves the text given, and says what came of it.
     let save: @MainActor (String) async -> PhoneFileEditorSaveOutcome
     /// Called once as the editor closes, saved or not: ends what `save`
@@ -360,6 +363,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     private func keep(_ text: String, in drafts: PhoneFileEditorDrafts, waiting: Bool) {
         draftRevision += 1
         let revision = draftRevision
+        document.keepsDraft()
         if waiting {
             reportDraft(drafts.keepNow(text, openedDigest: openedDigest, for: document.kind), revision: revision)
         } else {
@@ -405,6 +409,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         let revision = draftRevision
         var draftProblem: String?
         if let drafts {
+            document.keepsDraft()
             // Enqueue before yielding. Hopping to a global queue first
             // could put this older draft behind a newer background write.
             draftProblem = await withCheckedContinuation { continuation in

@@ -1281,6 +1281,7 @@ extension LibraryViewModel {
             // What the listener did while the library's copy was made is only in the private record. Once the library's
             // book has been opened, its own state counts.
             if (listed.lastOpened ?? .distantPast) <= (left.lastOpened ?? .distantPast) { takeOver(left) }
+            PhoneFileEditorDrafts.shared.takeDrafts(ofBook: left.id, from: left.home)
             owner.end()
             return false
         })
@@ -1340,6 +1341,7 @@ extension LibraryViewModel {
         if let latest = own.bookByID(id) { takeOver(latest) }
         readers.forEach { $0.turn(to: self) }
         let stopped = own.endFileEdits(ofReplaced: start)
+        PhoneFileEditorDrafts.shared.takeDrafts(ofBook: id, from: own.home)
         sessions.finishSaved(id, in: self)
         // One announcement: a second would cut off the first.
         VoiceOverAnnouncer.announce(SentenceWording.joined([TemporaryBookWording.saved] + stopped))

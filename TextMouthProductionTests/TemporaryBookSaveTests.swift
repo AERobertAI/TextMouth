@@ -685,7 +685,8 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
 
     /// TextMouth ends during a save, at each point of it, with a copy of the same file in the library and without one.
     /// The next start finds the book in one place, the library once it has the book's row and the temporary books
-    /// before, with all that was done in it, the last bookmark included, which the copy lacks. From there it can be saved.
+    /// before, with all that was done in it, the last bookmark included, which the copy lacks, and an edit that the iPhone's
+    /// editor kept unsaved. From there it can be saved.
     @MainActor
     func testASaveThatWasCutOffLeavesTheBookInOnePlace() async throws {
         for (round, hasCopy) in [false, true].enumerated() {
@@ -704,6 +705,9 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
                 XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 2, label: "before"))
                 try beginSave(of: id, in: sessions, into: first, until: point)
                 XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 5, label: "meanwhile"))
+                let drafts = PhoneFileEditorDrafts.shared
+                addTeardownBlock { drafts.remove(.bookText(id), waiting: true) }
+                XCTAssertNil(drafts.forHome(own.home).keepNow("Unsaved words.", openedDigest: "opened", for: .bookText(id)))
                 try own.home.waitForSaves()
 
                 let (library, next, talk) = startAgain(with: folder)
@@ -723,6 +727,8 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
                 }
                 XCTAssertEqual(library.library.books.filter { $0.id == id }.count, 1, story)
                 XCTAssertEqual(notes(of: library.bookByID(id)), ["before", "meanwhile"], story)
+                let draft = await drafts.draft(for: .bookText(id))
+                XCTAssertEqual(draft, PhoneFileEditorDraft(text: "Unsaved words.", openedDigest: "opened"), story)
                 XCTAssertEqual(try packages(of: id).count, 1, story)
                 TemporaryBook.waitForRemovals()
                 XCTAssertFalse(isThere(folder), story)

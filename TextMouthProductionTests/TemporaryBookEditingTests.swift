@@ -321,6 +321,33 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         XCTAssertEqual(OggTestFixtures.names(in: notes), [], "the note of an unfinished conversion stayed")
     }
 
+    // MARK: - The iPhone's editor
+
+    /// The iPhone's editor keeps a text that isn't saved yet, since iOS can end the app at any time. The temporary book is a
+    /// changed one from then on, and so comes back at the next start. Its editor finds the text again, and the listener's
+    /// drafts never have it.
+    @MainActor
+    func testAnUnsavedEditOnTheIPhoneMakesTheBookAChangedOne() async throws {
+        let opened = try open(note())
+        let editing = PhoneBookTextEditing(preferences: makeSandboxedPreferences("Temporary Draft"), announce: { _ in })
+        let document = try await editing.open(opened.book(), in: opened.library).get()
+        let model = PhoneFileEditorModel(document: document, drafts: .shared, announce: { _ in }, finished: { _, _ in })
+        let typed = document.text + "\n\nA fourth ferry waits for nobody."
+        model.currentText = { typed }
+        XCTAssertFalse(opened.sessions.isChanged(opened.id))
+        model.keepDraftNow()
+        XCTAssertTrue(opened.sessions.isChanged(opened.id))
+        let mark = try directory(of: opened.book()).appendingPathComponent(TemporaryBookSessions.changedMarkName)
+        XCTAssertTrue(isThere(mark))
+        await document.close()
+
+        let (kind, home) = (PhoneFileEditorDocument.Kind.bookText(opened.id), opened.library.home)
+        let kept = await PhoneFileEditorDrafts.shared.forHome(home).draft(for: kind)
+        XCTAssertEqual(kept?.text, typed)
+        let shared = await PhoneFileEditorDrafts.shared.draft(for: kind)
+        XCTAssertNil(shared)
+    }
+
     // MARK: - Reload from Web
 
     /// A temporary book from a web address takes a changed page into its own package while its reader has it open, and

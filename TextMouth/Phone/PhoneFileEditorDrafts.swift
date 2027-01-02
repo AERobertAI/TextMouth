@@ -63,6 +63,29 @@ final class PhoneFileEditorDrafts: Sendable {
         return PhoneFileEditorDrafts(queue: home.writes, writeFile: writeFile) { home.localFolder(MachineLocalPaths.editorDrafts) }
     }
 
+    /// Takes the drafts of the book `id` out of its private `home`, now that it
+    /// is a book of the library (FR131): an edit that was never saved is the
+    /// listener's work too. A draft that the library's book has already stays.
+    func takeDrafts(ofBook id: UUID, from home: LibraryHome) {
+        let own = forHome(home)
+        // Behind whatever either editor asked for last.
+        home.writes.sync { queue.sync {
+            for kind in [PhoneFileEditorDocument.Kind.bookText(id), .manifest(id)]
+            where own.currentFile(kind) != nil && currentFile(kind) == nil {
+                do {
+                    let files = FileManager.default
+                    try files.createDirectory(at: folder(), withIntermediateDirectories: true)
+                    // The baseline goes first, as in `write(_:openedDigest:for:)`, and an old one never stays.
+                    try delete(kind)
+                    try? files.moveItem(at: own.openedDigestURL(for: kind), to: openedDigestURL(for: kind))
+                    try files.moveItem(at: own.textURL(for: kind), to: textURL(for: kind))
+                } catch {
+                    DiagnosticLog.event(.storage, "EDITOR_DRAFT_NOT_KEPT: \(Self.fileName(for: kind)): \(error.localizedDescription)") // l10n: no (debug log text)
+                }
+            }
+        } }
+    }
+
     // MARK: Keeping
 
     /// Keeps `text` as the draft of `kind`, opened with a text whose digest

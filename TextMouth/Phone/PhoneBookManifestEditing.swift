@@ -143,6 +143,7 @@ final class PhoneBookManifestEditing {
             title: PhoneFileEditorWording.manifestTitle(bookTitle: book.title),
             text: text,
             notice: explanationTheFirstTime(),
+            keepsDraft: { [weak library] in library?.workKept(bookID) },
             save: { [weak self] text in
                 await self?.save(text, using: lease) ?? .refused(BookManifestEditWording.cannotBegin(bookTitle: book.title, reason: BookManifestEditWording.unreadable))
             },

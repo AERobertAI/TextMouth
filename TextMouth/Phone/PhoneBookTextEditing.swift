@@ -149,6 +149,7 @@ final class PhoneBookTextEditing {
             title: PhoneFileEditorWording.textTitle(bookTitle: book.title),
             text: text,
             notice: explanationTheFirstTime(),
+            keepsDraft: { [weak library] in library?.workKept(bookID) },
             save: { [weak self] text in
                 await self?.save(text, of: bookID) ?? .refused(BookTextEditWording.refused(.failed(BookTextEditWording.recordUnavailable), bookTitle: book.title))
             },
