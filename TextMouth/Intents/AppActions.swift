@@ -24,6 +24,9 @@ enum AppActions {
         /// Plays the book in reach, or else the one last read, which opens for
         /// it, and never pauses one. False when there is no book to play.
         var playFromAnywhere: () -> Bool = { false }
+        /// Why no book may start just now, in the app's own sentence, or nil
+        /// when one may: the iPhone plays nothing into a recording.
+        var whyNothingMayPlay: () -> String? = { nil }
         /// Pauses the book heard, and any that is about to play.
         var pause: () -> Void = {}
         /// A folder for copies of the files that a shortcut gives. The app
@@ -83,6 +86,17 @@ enum AppActions {
         }
     }
 
+    /// Refuses to open a book while `library` moves to another place (FR02),
+    /// in the sentence that a Library window shows then. The window would
+    /// refuse it too, but to VoiceOver alone, and whoever asked would hear of
+    /// a book that opened.
+    private static func refuseToOpenWhileMoving(_ library: LibraryViewModel) throws {
+        // The sentence is the same for every book.
+        guard library.dataDirectoryMove != nil,
+              let words = DataDirectoryMoveWording.refusal(of: .openBookWindow(UUID())) else { return }
+        throw ActionRefusal(words: words)
+    }
+
     // MARK: - Books by Name
 
     /// How many of the books opened last an action offers to choose from: a
@@ -122,8 +136,15 @@ enum AppActions {
 
     /// Goes on with the book in reach, or else the one last read, which the
     /// library names. A book that plays already plays on.
+    ///
+    /// What the app's Play refuses, the action refuses before it plays, in
+    /// Play's words: Play itself tells only VoiceOver, a moment later.
     static func continueListening() async throws {
-        if app.readerInReach() == nil { _ = try await library() }
+        if let words = app.whyNothingMayPlay() { throw ActionRefusal(words: words) }
+        if app.readerInReach() == nil {
+            // The book last read opens for it, which a moving library refuses.
+            try refuseToOpenWhileMoving(try await library())
+        }
         guard app.playFromAnywhere() else { throw ActionRefusal(words: ReaderViewModel.noBookIsLoaded) }
     }
 
@@ -140,6 +161,7 @@ enum AppActions {
         guard library.bookByID(bookID) != nil else {
             throw ActionRefusal(words: AudioEditError.bookNotInLibrary.localizedDescription)
         }
+        try refuseToOpenWhileMoving(library)
         library.readerOpener(bookID)
     }
 

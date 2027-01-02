@@ -83,6 +83,45 @@ final class AppActionsTests: XCTestCase {
         XCTAssertEqual(words, "No book is loaded.")
     }
 
+    /// The iPhone plays no book into a recording, and Play says why. The action
+    /// says it instead, and presses no Play.
+    func testContinueListeningRefusesInPlaysWordsWhatPlayRefuses() async throws {
+        var presses = 0
+        AppActions.install(AppActions.App(
+            playFromAnywhere: { presses += 1; return true }, whyNothingMayPlay: { PhoneAudioWording.cannotPlayNow }
+        ))
+        let words = await refusal { _ = try await ContinueListeningIntent().perform() }
+        XCTAssertEqual(words, "Can't play: a call or another app is using the audio.")
+        XCTAssertEqual(presses, 0)
+    }
+
+    /// A Library window refuses to open a book while the library moves, and
+    /// tells VoiceOver alone. The actions refuse in its words.
+    func testWhileTheLibraryMovesNoBookIsOpenedAndTheActionSaysWhy() async throws {
+        let last = makeBook("Towpath", by: "B. Lock", opened: 5)
+        let shelf = shelve([last])
+        var opened: [UUID] = []
+        var presses = 0
+        shelf.readerOpener = { opened.append($0) }
+        AppActions.install(AppActions.App(library: { shelf }, playFromAnywhere: { presses += 1; return true }))
+        shelf.dataDirectoryMove = DataDirectoryMoveProgress(destination: URL(fileURLWithPath: "/Volumes/Ferry"))
+
+        let action = OpenBookIntent()
+        action.target = BookEntity(last)
+        let ofOpening = await refusal { _ = try await action.perform() }
+        XCTAssertEqual(ofOpening, "Books can't be opened while the library is moving.")
+        XCTAssertEqual(opened, [])
+
+        // With no book open, Continue Listening would open the one last read.
+        let ofContinuing = await refusal { _ = try await ContinueListeningIntent().perform() }
+        XCTAssertEqual(ofContinuing, "Books can't be opened while the library is moving.")
+        XCTAssertEqual(presses, 0)
+
+        shelf.dataDirectoryMove = nil
+        _ = try await action.perform()
+        XCTAssertEqual(opened, [last.id])
+    }
+
     /// The system may run an action before the app it started has its library.
     func testAnActionWaitsForTheLibraryAndNotForEver() async throws {
         let late = LibraryViewModel(initializeServices: false)
