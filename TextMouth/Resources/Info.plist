@@ -77,6 +77,22 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<!-- The link by which another program, such as a shortcut in the share sheet,
+	     hands TextMouth a web address (FR73): textmouth://add?url=ADDRESS. It
+	     opens Add from URL with the address filled in (AddLink). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.textmouth.TextMouth.add</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>textmouth</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

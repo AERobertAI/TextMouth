@@ -29,6 +29,45 @@ final class PhoneAddFromURLHub: BookImportSheetHub<AddFromURLModel> {
         )
     }
 
+    /// A link that came while TextMouth was not on the screen, as at a launch
+    /// for it, until it is (`offerWaitingLink(in:)`). A later one replaces it.
+    private var waitingLink: URL?
+
+    /// Takes `link` from another program (FR73): offered at once when the
+    /// app is on the screen (`isActive`), where a sheet can open and what is
+    /// in front can be told, and otherwise as soon as it is.
+    func take(link: URL, in library: LibraryViewModel, isActive: Bool) {
+        guard isActive else { return waitingLink = link }
+        offer(link: link, in: library)
+    }
+
+    /// The app came to the screen: offers the link that waited for it.
+    func offerWaitingLink(in library: LibraryViewModel) {
+        guard let link = waitingLink else { return }
+        waitingLink = nil
+        offer(link: link, in: library)
+    }
+
+    /// A link from another program (FR73, `AddLink`): opens the sheet for
+    /// the library's top folder with the link's web address filled in, or,
+    /// for a link that can't be used, empty and saying why. Only Add fetches.
+    ///
+    /// It opens over the Library or a reader alone (`isRootInFront`): never
+    /// in place of another address sheet, and never over any other sheet,
+    /// which may hold unsaved text. A library that is shut takes no book.
+    func offer(
+        link: URL, in library: LibraryViewModel,
+        isRootInFront: Bool = MagicTapWindow.current?.rootIsInFront != false
+    ) {
+        guard model == nil, isRootInFront, library.hasStartedLibrary else {
+            return DiagnosticLog.event(.import, "\(AddLink.ignoredLogTag): a sheet is open, or the library is shut")
+        }
+        let address = AddLink.address(in: link)
+        model = AddFromURLModel(
+            library: library, folderPath: "", address: address, refusal: address == nil ? AddLink.refusal : nil
+        )
+    }
+
     /// Called only for an explicit Paste. Use the Mac's provider reader for
     /// links as well as text, without ever reading a test host's clipboard.
     static func clipboard() -> [NSItemProvider] {

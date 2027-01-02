@@ -499,6 +499,11 @@ enum GlobalAction: Equatable {
     /// or a launch to open them: a Library window imports them, showing its
     /// progress and any question or failure, and each book then opens.
     case openFiles([URL])
+    /// A link from another program that hands over a web address (FR73,
+    /// `AddLink`): a Library window opens Add from URL with the address
+    /// filled in, or for a link it can't use, nil, with why. Nothing is
+    /// fetched until the listener presses Add.
+    case addFromURL(URL?)
     /// Open a book's reader window, or bring it forward when it is already
     /// open: a book just imported, or a package from Finder the library
     /// already lists.
@@ -515,7 +520,7 @@ enum GlobalAction: Equatable {
         switch self {
         case .openBookWindow(let bookID), .continueToNextBook(let bookID):
             return bookID
-        case .openBookFile, .newFromText, .importDAISYFolder, .goToLibrary, .openFiles:
+        case .openBookFile, .newFromText, .importDAISYFolder, .goToLibrary, .openFiles, .addFromURL:
             return nil
         }
     }
@@ -569,6 +574,9 @@ enum GlobalAction: Equatable {
             return "Go to Library"
         case .openFiles(let items):
             return "open \(items.count) item(s) from Finder"
+        case .addFromURL(let address):
+            // Never the address: another program wrote it.
+            return address == nil ? "Add from URL, for a link that can't be used" : "Add from URL, for a link"
         case .openBookWindow(let bookID):
             return "open book \(bookID.logTag)"
         case .continueToNextBook(let bookID):

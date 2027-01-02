@@ -70,7 +70,7 @@ enum DataDirectoryUnavailableText {
     /// such as bringing the Library window forward.
     static func refusal(of action: GlobalAction) -> String? {
         switch action {
-        case .openBookFile, .newFromText, .importDAISYFolder, .openFiles:
+        case .openBookFile, .newFromText, .importDAISYFolder, .openFiles, .addFromURL:
             // Translators: Library window refusal when adding a book while library is unavailable.
             return InterfaceText.line("dataDirectoryUnavailable.refusal.openBookFile", "Books can't be added while the library isn't available.")
         case .openBookWindow, .continueToNextBook:
