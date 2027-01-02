@@ -271,28 +271,33 @@ struct PhoneReaderView: View {
     /// What stands in Book content's place (FR78): the plain text, the
     /// formatted text, or, while Show text as says Hidden, nothing, so Play's
     /// row is the first thing on the screen. Either text has Book content's
-    /// height.
+    /// height, and the plain text stands in for a page that isn't in yet.
     @ViewBuilder
     private func bookText(scaledLines: Double) -> some View {
-        switch shownText {
-        case .plain:
-            PhoneBookContent(
-                model: model,
-                snapshot: session.snapshot,
-                followsInBraille: { PhoneReaderView.followsInBraille }
-            )
-            .atBookContentHeight(scaledLines: scaledLines)
-        case .formatted:
-            if let reader = session.reader {
-                // A view of each reader's own, as the Mac's reader is keyed
-                // by its book: the page, and all the coordinator keeps of
-                // it, belong to one book.
-                PhoneFormattedText(model: model, reader: reader)
+        let shown = shownText
+        let plainStandsIn = shown == .formatted && session.reader.map { textMode.plainTextStandsIn(for: $0) } == true
+        if shown != .hidden {
+            ZStack {
+                if shown == .formatted, let reader = session.reader {
+                    // A view of each reader's own, as the Mac's reader is keyed
+                    // by its book: the page, and all the coordinator keeps of
+                    // it, belong to one book.
+                    PhoneFormattedText(
+                        model: model, reader: reader, isStoodInFor: plainStandsIn, pageIsIn: textMode.page
+                    )
                     .id(ObjectIdentifier(reader))
-                    .atBookContentHeight(scaledLines: scaledLines)
+                }
+                // The one view from "Loading Moby-Dick" on, so VoiceOver stays
+                // on it as the book's text comes.
+                if shown == .plain || plainStandsIn {
+                    PhoneBookContent(
+                        model: model,
+                        snapshot: session.snapshot,
+                        followsInBraille: { PhoneReaderView.followsInBraille }
+                    )
+                }
             }
-        case .hidden:
-            EmptyView()
+            .atBookContentHeight(scaledLines: scaledLines)
         }
     }
 

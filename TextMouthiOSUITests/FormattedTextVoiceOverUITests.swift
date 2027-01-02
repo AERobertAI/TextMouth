@@ -456,6 +456,92 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         }
     }
 
+    /// VoiceOver finds the text from the first moment of the opening, as a listener swipes back from Play at once (B389): the
+    /// plain text until the page is in, and then the page. After a cold start of the simulator VoiceOver passed over the text
+    /// for as long as 25 seconds after the launch.
+    func testVoiceOverFindsTheTextFromTheFirstMoment() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "formatted-opening")
+        try turnOn(service, record: record)
+        _ = try launch(
+            sendingBookAt: writeFileToSend(named: "\(Self.pauseTitle).txt", data: Data(Self.pauseText.utf8)),
+            arguments: ["-bookContentMode", "formatted"]
+        )
+        let way = crossTheText(service, record: record, for: 120)
+        let lines = record.lines.joined(separator: "\n")
+        XCTAssertEqual(way.misses, 0, "VoiceOver passed over the text in \(way.misses) of \(way.crossings) moves across:\n\(lines)")
+        XCTAssertTrue(way.foundThePage, "VoiceOver never came to the page:\n\(lines)")
+    }
+
+    /// Where VoiceOver is on the reader's screen, by its words.
+    private enum Spot: Equatable {
+        /// Above the text: on the title or Back.
+        case above
+        /// In the text, at the paragraph of this index in `marks`; the plain text begins with the first.
+        case text(Int)
+        /// On Skip backward, the first control after the text.
+        case skipBackward
+        /// On Play or a control after it.
+        case below
+
+        /// The place `words` tell of; nil when VoiceOver said nothing, or an announcement in place of where it is.
+        @MainActor
+        init?(_ words: String?) {
+            guard let words else { return nil }
+            if let index = FormattedTextVoiceOverUITests.paragraph(in: words) {
+                self = .text(index)
+            } else if words.hasPrefix("Skip backward") {
+                self = .skipBackward
+            } else if words.hasPrefix("Play") || words.hasPrefix("Skip forward") {
+                self = .below
+            } else if words.hasSuffix("Heading") || words.hasSuffix("Back button") {
+                self = .above
+            } else {
+                return nil
+            }
+        }
+    }
+
+    /// Moves VoiceOver to and fro across the text's place, between Skip backward and what stands above the text, until it
+    /// comes to the page or `seconds` have passed. It begins as the reader opens, which takes VoiceOver to Play and has it say
+    /// the title there.
+    /// - Returns: How often it went across or into the text, how often it found nothing there, and whether it came to the page:
+    ///   to its last paragraph, or to its second one from above.
+    @available(iOS 27.0, *)
+    private func crossTheText(
+        _ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, for seconds: TimeInterval
+    ) -> (crossings: Int, misses: Int, foundThePage: Bool) {
+        let end = Date().addingTimeInterval(min(seconds, record.secondsLeft))
+        while Date() < end {
+            let words = try? service.currentSpeech().utterance
+            if words == Self.pauseTitle || Spot(words) == .below { break }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        var spot: Spot? = .below, crossings = 0, misses = 0
+        while Date() < end {
+            // Back from the controls, and forward from above the text, from its first words, and from an unknown place.
+            let goesBack = spot == .below || spot == .skipBackward
+            let words = record.speech(goesBack ? "back" : "forth") {
+                try goesBack ? service.moveBackward() : service.moveForward()
+            }
+            let new = Spot(words)
+            switch (spot, new) {
+            case (.skipBackward, .above), (.above, .skipBackward):
+                crossings += 1
+                misses += 1
+                record.note("passed over the text, \(misses) of \(crossings) moves across")
+            case (.above, .text), (.skipBackward, .text):
+                crossings += 1
+            default:
+                break
+            }
+            // The plain text is one element, and its words begin with the first paragraph's.
+            if case .text(let index) = new, index > 0 { return (crossings, misses, true) }
+            spot = new
+        }
+        return (crossings, misses, false)
+    }
+
     /// Opens the pause test's book as formatted text, by `open` after the launch, with VoiceOver on from before the launch, as
     /// a listener has it. Then it moves VoiceOver back from Play, as a listener swipes, to the text's last three paragraphs,
     /// and forward to Play again.
@@ -482,10 +568,12 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         try open(app, service, record)
         listenToTheOpening()
 
-        let back = (1...4).compactMap { step in record.speech("back \(step)") { try service.moveBackward() } }
+        let way = crossTheText(service, record: record, for: 60)
+        let back = (1...2).compactMap { step in record.speech("back \(step)") { try service.moveBackward() } }
         let forth = (1...4).compactMap { step in record.speech("forth \(step)") { try service.moveForward() } }
         let lines = record.lines.joined(separator: "\n")
-        XCTAssertEqual(back.compactMap { Self.paragraph(in: $0) }, [19, 18, 17], "VoiceOver passed over the text:\n\(lines)")
+        XCTAssertEqual(way.misses, 0, "VoiceOver passed over the text:\n\(lines)")
+        XCTAssertEqual(back.compactMap { Self.paragraph(in: $0) }, [18, 17], "VoiceOver didn't go back through the text:\n\(lines)")
         XCTAssertEqual(forth.last?.hasPrefix("Play"), true, "The way back from the text didn't lead to Play:\n\(lines)")
         let twice = (back + forth).filter { $0.components(separatedBy: " is paragraph ").count > 2 }
         XCTAssertEqual(twice, [], "VoiceOver said a paragraph twice:\n\(lines)")
