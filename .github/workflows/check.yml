@@ -1,6 +1,6 @@
 # Reproducibility gate for TextMouth.
 #
-# For every push to main and every pull request it checks, in two sets of jobs that run side by side:
+# For every push to main and every pull request it checks, in two sets of jobs that run side by side, and a last one:
 #
 # - `gate` runs `make check --without-tests` (Scripts/check.sh): regenerate the Xcode project, resolve
 #   Swift packages exactly as the committed Package.resolved pins them, and build Release from scratch,
@@ -14,6 +14,9 @@
 #   It runs only for a push to main and for a pull request from this repository, not from a fork: it starts
 #   5 macOS jobs (the gate and 4 shards), and GitHub runs 5 at once, so a fork's pull request could keep
 #   TestBuild's runs waiting. A fork's pull request still gets the gate.
+# - `older` takes the app that `gate` built to the oldest macOS GitHub still has, where its command reads and converts a
+#   book and the app opens three (Scripts/agents/probes/older-mac/run.py, Q108). The jobs above have the newest macOS, so
+#   nothing else here tries the older ones that project.yml promises. It begins once the gate's Mac is free.
 #
 # What the suite is not, compared with the fourth step of `make check` (Scripts/check.sh) on a Mac:
 # - The 103 tests of Scripts/agents/runner-skips.conf are left out, as they are on TestBuild, so no job on
@@ -84,6 +87,19 @@ jobs:
       - name: Run the gate
         run: make check CHECK_ARGS=--without-tests
 
+      # ditto keeps the app's links, permissions and signature, which an artifact's own ZIP loses.
+      - name: Pack the app
+        run: ditto -c -k --keepParent build/TextMouth.app build/gate-app/TextMouth.zip
+
+      - name: Hand the app on to the older macOS
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: gate-app
+          path: build/gate-app/TextMouth.zip
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
       - name: Upload the gate's logs
         if: failure() || cancelled()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -105,3 +121,35 @@ jobs:
       # (test-build.yml's runs build that). Strict baselines are asked for and skipped on a runner (see above).
       # requests/head are left out: no train reads this.
       request-json: '{"areas":["all"],"classes":[],"full":true,"shards":4,"cold":true,"ios":false,"strict_performance":true,"no_warnings":true}'
+
+  older:
+    name: the app on macOS 15
+    needs: gate
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the app that the gate built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gate-app
+          path: build/gate-app
+
+      - name: Unpack the app
+        run: ditto -x -k build/gate-app/TextMouth.zip build/older-mac
+
+      - name: Use the command and the app
+        run: python3 -I -B Scripts/agents/probes/older-mac/run.py build/older-mac-results 25 build/older-mac/TextMouth.app
+
+      - name: Upload the app's logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: older-mac-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/older-mac-results/
+          if-no-files-found: ignore
+          retention-days: 14
