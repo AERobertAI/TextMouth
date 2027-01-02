@@ -902,6 +902,36 @@ final class DAISYMalformedXMLTests: XCTestCase {
         XCTAssertEqual(file, "book/book.xml")
     }
 
+    /// Adding a DAISY book whose content breaks off names the damaged file and
+    /// keeps the original, and a whole book says nothing (B505).
+    func testImportOfADAISYBookSaysThatItsContentBreaksOff() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let folderPath = "DAISY Breaks Off \(UUID().uuidString.prefix(8))"
+        let folderURL = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        defer {
+            sandbox.restore()
+            try? FileManager.default.removeItem(at: folderURL)
+        }
+        /// Imports the book of `files` whole, with a byte after the end of its text in `name`, and with that text
+        /// cut off inside the tag before the second sounding.
+        func check(_ name: String, of files: [String: String]) throws {
+            let text = try XCTUnwrap(files[name])
+            let end = try XCTUnwrap(text.range(of: "The second sounding")).lowerBound
+            for (content, isWhole) in [(text, true), (text + "\u{1A}", true), (String(text[..<end].dropLast()), false)] {
+                let zip = try makeTemporaryDAISYZip(entries: files.merging([name: content]) { $1 })
+                defer { try? FileManager.default.removeItem(at: zip) }
+                let imported = try FileImportService.importFileWithReport(from: zip, toFolder: folderPath)
+                let said = imported.report.message
+                XCTAssertEqual(imported.keepsOriginal, !isWhole, said)
+                XCTAssertEqual(said.contains(name), !isWhole, said)
+                let loaded = try BookContentAnalysisService.load(book: imported.book).content
+                XCTAssertTrue(loaded.chapters.contains { $0.text.contains("nine fathoms") }, "the text before the cut is kept")
+            }
+        }
+        try check("book/book.xml", of: ["book/package.opf": Self.opf, "book/book.xml": Self.dtbook])
+        try check("text.html", of: Self.daisy202Package())
+    }
+
     /// Content damaged before any text fails the book, whether the package
     /// names it in an OPF or holds it as a standalone DTBook file.
     func testDAISY3BookWithContentDamagedBeforeAnyTextFails() throws {

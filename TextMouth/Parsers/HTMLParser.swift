@@ -29,6 +29,19 @@ package enum HTMLParser {
         )
     }
 
+    /// Whether the page `html` ends inside a tag or a comment with its body
+    /// still open, as only a page that breaks off does (B505). Elements left
+    /// open say nothing: many whole pages leave out their last end tags.
+    package static func breaksOff(_ html: String) -> Bool {
+        let bytes = html.utf8
+        guard let open = bytes.lastIndex(of: UInt8(ascii: "<")) else { return false }
+        let tail = bytes[open...].dropFirst()
+        // "3 < 4" opens no tag.
+        guard let first = tail.first, Ascii.isLetter(first) || "/!?".utf8.contains(first),
+              !tail.contains(UInt8(ascii: ">")) else { return false }
+        return html.range(of: "</(body|html)", options: [.regularExpression, .caseInsensitive]) == nil
+    }
+
     private static func extractMetaAuthor(_ doc: Document) -> String? {
         guard let meta = try? doc.select("meta[name=author]").first() else { return nil }
         return try? meta.attr("content")

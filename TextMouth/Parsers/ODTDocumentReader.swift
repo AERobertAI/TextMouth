@@ -157,6 +157,15 @@ package enum ODTDocumentReader {
         return RTFHTMLWriter.html(of: try reader.finish(), includesPages: includesPages, equations: reader.equations)
     }
 
+    /// Whether a table of the document at `url` hides a row or a column, which
+    /// were read until B506.
+    package static func hidesTableParts(at url: URL) -> Bool {
+        let content = DocumentSourceCheck.beginsAsMarkup(url)
+            ? try? DocumentByteLimit.contents(of: url)
+            : try? Package(at: url).part(Package.contentPath)
+        return content.map { HiddenTableParts.occur(in: $0, countingEach: true) } ?? false
+    }
+
     // MARK: The Package
 
     /// An OpenDocument package: a ZIP archive whose parts are read one at a

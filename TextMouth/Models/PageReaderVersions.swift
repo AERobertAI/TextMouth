@@ -227,8 +227,10 @@ enum PageReaderVersions {
             // once. At "1.2.0" a picture's description is marked as one, so
             // that the Pictures setting applies to it (B257), and a picture
             // without one says so (FR62), so every such book is read again once
-            // more. "1.3.0" is for what rich text's "1.4.0" is.
-            return equationReaders[format]?.now
+            // more. "1.3.0" is for what rich text's "1.4.0" is. At "1.3.3" the
+            // hidden rows and columns of a table are left out (B506), so only a
+            // document with one is read again.
+            return hiddenCellReaders[format]?.now
         case .wordml:
             // Word 2003 XML (FMT53) is read by TextMouth's own reader from
             // "1.1.0", with the same policy for hidden text and notes. At
@@ -475,7 +477,7 @@ enum PageReaderVersions {
             // At 1.1.1 the shared writer uses Arabic and Persian digits too (FU127).
             // At 1.1.2 the OpenDocument reader skips hidden groups (B456).
             // Only a sheet with such a group needs its cells read again.
-            return sheetGroupReader.now
+            return hiddenCellReaders[format]?.now
         default:
             return nil
         }
@@ -491,9 +493,12 @@ enum PageReaderVersions {
     ]
 
     /// Only the source can say whether text came from a differently named
-    /// part in Word or from a hidden group in an OpenDocument spreadsheet.
+    /// part in Word, or from a hidden row or column in OpenDocument: one in a
+    /// hidden group of a spreadsheet (B456), any in a text document (B506).
     private static let wordPartsReader = (before: "1.6.2", now: "1.6.3")
-    private static let sheetGroupReader = (before: "1.1.1", now: "1.1.2")
+    private static let hiddenCellReaders: [BookFormat: (before: String, now: String)] = [
+        .spreadsheet: ("1.1.1", "1.1.2"), .odt: ("1.3.2", "1.3.3"),
+    ]
 
     /// The page readers since they leave out ruby's notes and the words in
     /// place of a film, a recording or a script (FU148). EPUB's also reads a
@@ -710,9 +715,9 @@ enum PageReaderVersions {
         } else if format == .docx, version == wordPartsReader.now {
             before = wordPartsReader.before
             isInFile = { DOCXParser.usesRenamedParts(at: file) }
-        } else if format == .spreadsheet, version == sheetGroupReader.now {
-            before = sheetGroupReader.before
-            isInFile = { SpreadsheetReader.hasHiddenGroups(in: file) }
+        } else if let step = hiddenCellReaders[format], version == step.now {
+            before = step.before
+            isInFile = { format == .odt ? ODTDocumentReader.hidesTableParts(at: file) : SpreadsheetReader.hasHiddenGroups(in: file) }
         } else {
             return earlierChange(of: book, stamp: stamp, through: version)
         }

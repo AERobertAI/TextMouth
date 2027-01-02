@@ -101,6 +101,16 @@ package struct ExtractionReport: Equatable, Sendable {
         )
     }
 
+    /// The file ends in the middle of its text (B505). What was read stands.
+    package mutating func noteBreakOff() {
+        guard documentProblem == nil else { return }
+        documentProblem = DocumentProblem(
+            // Translators: Import warning: the file was cut short. Its text so far was imported.
+            message: InterfaceText.line("extractionReport.breaksOff", "This file is incomplete: it breaks off before its end. Get a fresh copy, then import it again."),
+            logMessage: "This file is incomplete: it breaks off before its end." // l10n: no (debug log)
+        )
+    }
+
     /// A listed part with no usable target is missing even without a path.
     mutating func noteBrokenReference(from source: String) {
         noteUnreadPart(OfficePartPaths.relationshipsPath(ofPartAt: source), reason: OfficeRelationships.missingTarget)
