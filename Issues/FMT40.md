@@ -2,16 +2,16 @@
 id: FMT40
 title: eBraille (.ebrl)
 kind: format
-status: open
+status: done
 priority: P2
 platform: both
 assignee:
 created: 2026-10-17
-updated: 2026-12-08
+updated: 2027-01-02
 found-by: the research of 2026-10-17
 branch:
 merged:
-reason:
+reason: Done; what is left has its own issue, named in the comment of January 1, 2027.
 related: FMT20, FMT21
 docs:
 labels:
@@ -74,3 +74,12 @@ Which tables keep braille characters: macOS brings the tables of five translator
 `AXBrailleTable` gave no table at all to an interface test's process on GitHub's Mac, so the list by translator is still missing. It wouldn't settle the design either: the interface names a locale's default table, not the one that the listener chose.
 
 So E3 as a text of braille characters could only be a choice that is off by itself. The two checks with the user's own display (`humanQuestions/2026-12-28.md`) come first.
+
+### 2027-01-02, orchestrator, at dc97f93ab5 (main), 2 lines
+
+eBraille books are read on both apps, with the choice of table (5fe50c73b, 977670606; `EBrailleReaderTests`, `EBrailleImportTests`, `EBraillePackageTests` and two more).
+Left: running heads are spoken on every page and an untitled page isn't named by its label (FU171); and the book's own cells on a braille display, which waits for the user's check (FR135).
+
+### 2027-01-02, orchestrator, 1 line
+
+Closed as done: Done; what is left has its own issue, named in the comment of January 1, 2027.
