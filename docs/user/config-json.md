@@ -14,6 +14,7 @@ When it is read:
 - While TextMouth runs, it notices a saved edit within a moment and applies it.
 - Every change you make in Settings saves the file again, a moment after the last change, so a slider dragged through many steps writes it once, and quitting writes a save still waiting.
   An edit saved to the file in that moment is merged with the changes, not written over.
+  So is one saved after TextMouth couldn't write the file; where both changed a setting, the edit wins.
 - When config.json is only in the cloud, TextMouth neither reads it, which would wait for a download, nor writes over it, which would replace what another Mac saved: the settings on this Mac stand, and the first save that finds the file on this Mac merges it as an edit.
 - While the library isn't available, TextMouth neither reads, writes, nor watches the file, which may hold another library's settings.
   Once the library is back, a setting changed meanwhile keeps its new value, and every other one takes the file's.
