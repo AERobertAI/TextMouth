@@ -1,3 +1,4 @@
+import AppIntents
 import AppIntentsTesting
 import XCTest
 
@@ -40,6 +41,23 @@ final class AppActionsMacUITests: TextMouthMacUITestCase {
         XCTAssertEqual(found.count, 1, "\(found)")
         _ = try await actions["OpenBookIntent"].makeIntent(target: XCTUnwrap(found.first)).run()
         XCTAssertTrue(reader.waitForExistence(timeout: Self.patience), "No reader came up:\n\(app.debugDescription)")
+    }
+
+    /// Add to Library takes a file as a shortcut gives one: the book is listed in the Library window, and Open Book's own
+    /// search then finds it. The action has no phrase for Siri, so nothing but the app's own use of its type keeps it in
+    /// the program. The book is a letter, "Café hours – résumé day".
+    func testAddToLibraryAddsAFileThatAShortcutGives() async throws {
+        let app = try launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: Self.patience), "No window:\n\(app.debugDescription)")
+        let file = IntentFile(fileURL: Self.ownBook("format-samples/eml/cafe-hours.eml"))
+        _ = try await actions["AddToLibraryIntent"].makeIntent(files: [file]).run()
+
+        let named = NSPredicate(format: "label CONTAINS[cd] %@ OR value CONTAINS[cd] %@ OR title CONTAINS[cd] %@",
+                                "cafe hours", "cafe hours", "cafe hours")
+        let row = app.windows.descendants(matching: .any).matching(named).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "The book was never listed:\n\(app.debugDescription)")
+        let found = try await known.entities["BookEntity"].entities(matching: "hours")
+        XCTAssertEqual(found.count, 1, "\(found)")
     }
 
     /// The system starts TextMouth for the action. What comes up then is printed: no window may come to the front for an
