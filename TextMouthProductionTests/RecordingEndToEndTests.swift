@@ -208,8 +208,9 @@ final class RecordingEndToEndTests: XCTestCase {
         let queue = library.importOperationQueue
         defer { queue.stepObserver = nil }
         // The two nil entries stand for a failed encode and unreadable
-        // encoder output. All other failures run through the real import.
-        let steps: [ImportStep?] = [nil, nil, .preparingPackage, .copying, .readingAudio, .savingRecord, .publishing]
+        // encoder output. All other failures run through the real import,
+        // which tells of its steps once it has a package.
+        let steps: [ImportStep?] = [nil, nil, .copying, .readingAudio, .savingRecord, .publishing]
         for (index, step) in steps.enumerated().shuffled(using: &random) {
             let left = await RecordingTakeFiles.readLeftBehind(in: folder)
             let take = try XCTUnwrap(left.first?.take)
