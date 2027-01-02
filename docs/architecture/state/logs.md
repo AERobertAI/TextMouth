@@ -29,7 +29,7 @@ The diagnostic logs.
   A move copies Logs with the rest, and lines go into the moved folder once the move publishes; a line written during the copy, after Logs was copied, stays in the old folder, which the move leaves where it was.
 
 ### Who may write a log line
-<!-- id: who-may-write-log-line; keys: event vs trace, TRACE_SUPPRESSED, traceLinesPerSecond, log privacy, DiagnosticLog.Category, source scan, BuildIdentity; src: TextMouth/Base/DiagnosticLog.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/LibraryWindowRouter.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/DataDirectoryAvailability.swift, TextMouth/Parsers/BookContentIndex.swift, TextMouth/Base/BuildIdentity.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthProductionTests/SourceScanTestSupport.swift, Scripts/test/source_rules.py -->
+<!-- id: who-may-write-log-line; keys: event vs trace, TRACE_SUPPRESSED, traceLinesPerSecond, log privacy, DiagnosticLog.Category, source scan, BuildIdentity, temporary book; src: TextMouth/Base/DiagnosticLog.swift, TextMouth/Models/FeedBookLink.swift, TextMouth/Models/Book+Protection.swift, TextMouth/Services/OffMainWork.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/LibraryWindowRouter.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/DataDirectoryAvailability.swift, TextMouth/Parsers/BookContentIndex.swift, TextMouth/Base/BuildIdentity.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthProductionTests/SourceScanTestSupport.swift, Scripts/test/source_rules.py -->
 
 - Who may write it: any code, through DiagnosticLog.event, for a line that is always written and echoed to the console, or DiagnosticLog.trace, for routine lines written only while tracing is on and at most 20 a second in each category; DiagnosticLog.log takes the level as an argument.
   Every call names its category: playback, focus, import, storage, statistics, feeds, or app.
@@ -40,15 +40,23 @@ The diagnostic logs.
   - name files by their place inside the data directory or this Mac's own TextMouth folder (ImportScratchSpace.loggablePath),
   - name a data directory by its folder and the one holding it (DataDirectoryPaths.shortName(of:)),
   - name a feed by its host, never its whole address, which can carry a private feed's token,
-  - and give book titles only in event lines.
+  - and give a book's title only in event lines, as Book.diagnosticTitle gives it.
+
+  The log doesn't tell what a podcast's episode or a temporary book (FR131) was: each is named by the start of an ID (Book.opaqueLogTag), and an error about it by its domain and code (Book.loggable(_:as:)).
+  A file in a temporary book's folder is "a temporary book's file" to loggablePath.
+  Work whose own lines can quote a book's files or words, such as a reader, a converter, or an export, runs in Book.withBookLogging.
+  For a protected or a temporary book it cuts each line to PROTECTED_BOOK, the start of the ID, and the category.
+  That scope is a task local (DiagnosticLog.protectedBookID), which AsyncBridge and OffMainWork.run carry along.
+  TemporaryBookEditingTests works on temporary books and then looks for their names and words in the log.
 
   A line is English in every interface language: a count or a number is written plainly (`CountWording.englishSeconds(_:)`), never as the interface writes it, and only an error's own description is logged as it comes.
 
   LogContentPolicyTests scans the source, read through AppSourceFile (TextMouthProductionTests/SourceScanTestSupport.swift) as UncheckedConcurrencyPolicyTests reads it, for calls that break these rules, and fails when
   - any file but DiagnosticLog.swift calls TextMouthPaths.appendLog,
+  - an event of another category than import and feeds holds a book's title,
   - or any file but TextMouthPaths.swift calls LogWriter.shared.append.
 
-  No file is exempt from either check.
+  No file is exempt from any of these checks.
   A CONTENT_INDEX_REJECTED line carries the reason BookContentIndex gives, out of the scan's sight, which names a relabeled heading by where its labels first differ and how long each is, never by its words (alignmentFailure(with:countingWords:)).
 
 ### How the logs are observed
