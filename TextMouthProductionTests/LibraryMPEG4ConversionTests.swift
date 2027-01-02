@@ -323,26 +323,29 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska])
     }
 
-    /// A file with an MPEG-4 name keeps its chapters as it is converted in
-    /// place. Those that found no room are told of in the same way, and the
-    /// original, which alone holds them all, stays in the package (B480).
+    /// Chapters that found no room are told of in the same way, and the
+    /// original, which alone holds them all, stays in the package: of a file
+    /// that is converted in place (B480), and of one that takes a new name
+    /// (B507).
     func testAFileWithChaptersLeftOutIsToldOfAndItsOriginalKept() async throws {
-        let (world, _) = try makeWorld("MPEG-4 Many Chapters")
-        world.library.oggConversion.tool.ffmpeg = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, chaptersLeftOut: 3))
-        let matroska = Data(matroskaFile(tracks: [MatroskaTrack(type: 2)])) + Self.sound
-        let (book, tracks) = try makeBookOfTracks(endingWith: "03.m4a", holding: matroska, in: world)
+        for name in ["03.m4a", "03.mp3"] {
+            let (world, _) = try makeWorld("MPEG-4 Many Chapters \(name)")
+            world.library.oggConversion.tool.ffmpeg = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, chaptersLeftOut: 3))
+            let matroska = Data(matroskaFile(tracks: [MatroskaTrack(type: 2)])) + Self.sound
+            let (book, tracks) = try makeBookOfTracks(endingWith: name, holding: matroska, in: world)
 
-        let result = await convert(book, in: world)
+            let result = await convert(book, in: world)
 
-        XCTAssertEqual(result, .converted(
-            tracks: 2,
-            notice: "3 chapter markers were left out because the file reached its chapter limit. "
-                + "The original audio is kept with the book, and Export offers it."
-        ))
-        XCTAssertNotEqual(try Data(contentsOf: tracks.appendingPathComponent("03.m4a")), matroska)
-        let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
-        XCTAssertEqual(kept.map(\.lastPathComponent), ["03.m4a"])
-        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska])
+            XCTAssertEqual(result, .converted(
+                tracks: 2,
+                notice: "3 chapter markers were left out because the file reached its chapter limit. "
+                    + "The original audio is kept with the book, and Export offers it."
+            ), name)
+            XCTAssertNotEqual(try Data(contentsOf: tracks.appendingPathComponent("03.m4a")), matroska, name)
+            let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+            XCTAssertEqual(kept.map(\.lastPathComponent), [name])
+            XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska], name)
+        }
     }
 
     /// Converted files that come out short of what they were made from lack
