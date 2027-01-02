@@ -1507,7 +1507,8 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(try read([verse]).blocks, Array(repeating: lines.map(paragraph), count: 8).flatMap { $0 })
 
         let pages = try sampleBRFPages("brf/pride-and-prejudice-ch1-grade1.brf")
-        let quoting = try read([[pages[0], setIn(setInText, first: 4, margin: 4), pages[1]]])
+        let first = try XCTUnwrap(pages.first), second = try XCTUnwrap(pages.dropFirst().first)
+        let quoting = try read([[first, setIn(setInText, first: 4, margin: 4), second]])
         XCTAssertTrue(quoting.blocks.contains(paragraph(setInText)), "\(quoting.blocks)")
         XCTAssertEqual(quoting.blocks.prefix(6), try read([pages]).blocks.prefix(6))
     }

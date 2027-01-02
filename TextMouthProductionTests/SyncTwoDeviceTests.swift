@@ -164,8 +164,9 @@ final class SyncTwoDeviceTests: XCTestCase {
         _ = try await world.sync(world.mac.engine, holding: mac)
         var phone = try await world.sync(world.phone.engine, holding: Library()).library
 
-        phone.edit(books[2].id) { $0.folderPath = "" }
-        phone.readingList.remove([books[0].id])
+        let first = try XCTUnwrap(books.first), third = try XCTUnwrap(books.last)
+        phone.edit(third.id) { $0.folderPath = "" }
+        phone.readingList.remove([first.id])
         phone = try await world.sync(world.phone.engine, holding: phone).library
         let new = SyncTestFixtures.book(title: "Four", folderPath: "Essays")
         mac.books.append(new)
@@ -178,11 +179,12 @@ final class SyncTwoDeviceTests: XCTestCase {
         phone = try await world.sync(world.phone.engine, holding: phone).library
 
         for (device, library) in [(world.mac, mac), (world.phone, phone)] {
-            XCTAssertEqual(library.readingList.bookIDs, [books[1].id, books[2].id], device.identity.name)
+            XCTAssertEqual(library.readingList.bookIDs, books.dropFirst().map(\.id), device.identity.name)
             XCTAssertEqual(library.readingList.continuation, .stop, device.identity.name)
+            // A duplicate is a failure to report, even when both copies landed in the same folder.
             XCTAssertEqual(
-                Dictionary(uniqueKeysWithValues: library.books.map { ($0.title, $0.folderPath) }),
-                ["One": "Radio", "Two": "Radio", "Three": "", "Four": "Essays"], device.identity.name
+                Dictionary(grouping: library.books, by: \.title).mapValues { $0.map(\.folderPath) },
+                ["One": ["Radio"], "Two": ["Radio"], "Three": [""], "Four": ["Essays"]], device.identity.name
             )
             XCTAssertEqual(library.folders.map(\.fullPath).sorted(), ["Essays", "Radio"], device.identity.name)
             let merge = await device.engine.application(for: library, feeds: [feed], voices: nil)

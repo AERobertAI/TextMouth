@@ -251,7 +251,8 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         await host.script("document.getElementById('plain').click(); document.getElementById('described').click()")
         let played = await host.wait { !host.played.isEmpty }
         XCTAssertTrue(played, "the picture pressed did not play")
-        XCTAssertEqual(host.played, [place(offset(of: "A gull on a post", in: shown.chapters[0].text))])
+        let chapter = try XCTUnwrap(shown.chapters.first)
+        XCTAssertEqual(host.played, [place(offset(of: "A gull on a post", in: chapter.text))])
     }
 
     /// A paragraph the book's style hides, whose words the reader reads

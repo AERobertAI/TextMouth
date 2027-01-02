@@ -245,9 +245,17 @@ final class FormattedTextAlignmentTests: XCTestCase {
                     characterOffset: chapter.utf16Offset(of: range.lowerBound), length: words.utf16.count, source: source, digest: digest)
             }
             let result = Alignment.align(chapter: 0, of: [chapter], pictures: lines, page: page)
-            return stride(from: 0, to: result.pictures.count, by: 2).map { index in
-                "\(result.pictures[index]): " + String(decoding: Array(chapter.utf16)[result.pictures[index + 1]...].prefix(6), as: UTF16.self)
+            // A broken map must fail the assertion without trapping the host.
+            var pairs = result.pictures.makeIterator(), found: [String] = []
+            let text = Array(chapter.utf16)
+            while let number = pairs.next() {
+                guard let offset = pairs.next(), text.indices.contains(offset) else {
+                    XCTFail("Missing or invalid offset for picture \(number)")
+                    return []
+                }
+                found.append("\(number): " + String(decoding: text[offset...].prefix(6), as: UTF16.self))
             }
+            return found
         }
         // By the computer, one after each paragraph.
         XCTAssertEqual(

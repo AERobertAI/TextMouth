@@ -198,7 +198,9 @@ struct LibraryIndexSandbox {
     /// alphabet (FU132).
     static func booksFirst(in index: Data) throws -> Data {
         let comma = try booksPlace(in: index).lowerBound
-        return Data("{".utf8) + index[(comma + 1)..<(index.count - 1)] + Data(",".utf8) + index[1..<comma] + Data("}".utf8)
+        let books = index.suffix(from: comma).dropFirst().dropLast()
+        let rest = index.prefix(upTo: comma).dropFirst()
+        return Data("{".utf8) + books + Data(",".utf8) + rest + Data("}".utf8)
     }
 
     /// JSON reserialized with sorted keys, so two encodings of the same index

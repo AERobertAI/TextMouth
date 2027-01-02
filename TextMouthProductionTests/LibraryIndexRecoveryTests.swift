@@ -598,6 +598,7 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         var index = indexHolding(first)
         index.books.append(second)
         index.readingList = ReadingList(bookIDs: [second.id, first.id], continuation: .playBookAbove, skipsFinished: false)
+        let shelfID = try XCTUnwrap(index.folders.first).id
         for damage in [LibraryIndexDamage.unreadableLayout, .cutAmongItsBooks] {
             try sandbox.stage(damage, of: index, at: sandbox.indexURL)
             let model = LibraryViewModel(initializeServices: false)
@@ -607,7 +608,7 @@ final class LibraryIndexRecoveryTests: XCTestCase {
             XCTAssertEqual(model.library.readingList, index.readingList, "\(damage)")
             XCTAssertEqual(model.readingListBooks.map(\.id), [second.id, first.id], "\(damage)")
             XCTAssertEqual(model.library.folderSortSettings[shelf], index.folderSortSettings[shelf], "\(damage)")
-            XCTAssertEqual(model.feedFolderPath(forFolderID: index.folders[0].id), shelf, "\(damage)")
+            XCTAssertEqual(model.feedFolderPath(forFolderID: shelfID), shelf, "\(damage)")
 
             let outcome = model.rebuildLibraryIndex()
 
@@ -617,7 +618,7 @@ final class LibraryIndexRecoveryTests: XCTestCase {
             let written = try XCTUnwrap(LibraryPersistenceService.load().library)
             XCTAssertEqual(written.readingList, index.readingList, "\(damage)")
             XCTAssertEqual(written.folderSortSettings[shelf], index.folderSortSettings[shelf], "\(damage)")
-            XCTAssertEqual(written.folders.first { $0.fullPath == shelf }?.id, index.folders[0].id, "\(damage)")
+            XCTAssertEqual(written.folders.first { $0.fullPath == shelf }?.id, shelfID, "\(damage)")
         }
     }
 

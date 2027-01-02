@@ -2354,10 +2354,11 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
     /// subscription reaches the iPhone, before the old record goes at last and in the moment it does (B381).
     func testWhatIsHeardAfterSubscribingAgainOutlivesTheOldRecord() async throws {
         let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-subscribed-again"))
-        let folders = [BookFolder(name: "Show"), BookFolder(name: "Show 2")], mac = world.mac.engine, phone = world.phone.engine
+        let original = BookFolder(name: "Show"), replacement = BookFolder(name: "Show 2")
+        let folders = [original, replacement], mac = world.mac.engine, phone = world.phone.engine
         let address = try XCTUnwrap(URL(string: "https://example.com/again"))
-        let old = Feed(feedURL: address, folderID: folders[0].id, subscribedDate: Date(timeIntervalSince1970: 1_000))
-        var new = Feed(feedURL: address, folderID: folders[1].id, subscribedDate: Date(timeIntervalSince1970: 2_000))
+        let old = Feed(feedURL: address, folderID: original.id, subscribedDate: Date(timeIntervalSince1970: 1_000))
+        var new = Feed(feedURL: address, folderID: replacement.id, subscribedDate: Date(timeIntervalSince1970: 2_000))
         let items = ["guid:one", "guid:two"].map { id in
             var item = FeedItem(id: id, title: "Test", firstSeen: new.subscribedDate)
             item.playedDate = Date(timeIntervalSince1970: 3_000)
