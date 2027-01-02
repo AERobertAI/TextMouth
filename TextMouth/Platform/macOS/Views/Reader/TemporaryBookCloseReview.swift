@@ -13,8 +13,10 @@ enum TemporaryBookCloseReview {
         alert.messageText = TemporaryBookWording.closeQuestion(title: book.title)
         alert.informativeText = TemporaryBookWording.closeMessage(changed: changed)
         if offersSave { alert.addButton(withTitle: TemporaryBookWording.saveToLibrary) }
-        alert.addEscapeButton(withTitle: CommonWording.cancel)
+        let safe = alert.addButton(withTitle: CommonWording.cancel)
         alert.addButton(withTitle: CommonWording.delete).hasDestructiveAction = true
+        // Once every button is there: Escape is Cancel's, whatever a listener has named the buttons.
+        alert.reserveEscape(for: safe)
         return alert
     }
 
