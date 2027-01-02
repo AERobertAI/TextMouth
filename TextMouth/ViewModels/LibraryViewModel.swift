@@ -139,6 +139,8 @@ enum LibraryCategory: String, CaseIterable, Codable {
 final class LibraryViewModel: ObservableObject {
     /// Survives replacing the entire library, including a reset to an empty one.
     let home: LibraryHome
+    /// When this model was made. Nothing that it imported is older.
+    let madeAt = Date()
     /// The Mac uses the system Trash and never scans the phone's store.
     var recentlyDeleted: RecentlyDeletedBooks?
     /// Where the Library window, on the iPhone the Library screen, is now:
@@ -812,8 +814,9 @@ final class LibraryViewModel: ObservableObject {
         // Clear what ZIP imports interrupted by a crash left extracted.
         removeLeftoverArchiveExtractions()
         // Clear the temporary books that an earlier run left unchanged or half imported (FR131), off the main thread.
-        // Nothing is imported before the library has started, so every folder made until now is an earlier run's.
-        let launch = Date()
+        // Every import of this run goes through this model, so a folder made before the model is an earlier run's,
+        // also when the library starts late, after a Try Again.
+        let launch = madeAt
         // The books that the listener had changed come back (FR131). A process that hosts tests opens none by itself.
         let bringsBack = !TextMouthRuntime.current.isHostedTest
         DispatchQueue.global(qos: .utility).async { [weak self] in
