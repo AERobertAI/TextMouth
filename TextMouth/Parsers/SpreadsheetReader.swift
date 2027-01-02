@@ -114,9 +114,7 @@ package enum SpreadsheetReader {
         default:
             return false
         }
-        let search = ODSReader.GroupSearch(data: content, file: ODTDocumentReader.Package.contentPath)
-        try? search.read()
-        return search.found
+        return HiddenTableParts.occur(in: content, countingEach: false)
     }
 
     // MARK: Telling the Kinds Apart
