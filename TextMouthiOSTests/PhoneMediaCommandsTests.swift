@@ -551,10 +551,12 @@ final class PhoneMediaCommandsTests: XCTestCase {
         reader.phoneHooks.audioMayStart = { true }
         for leave in [false, true] {
             reader.playOrResume()
-            // The reader hears from its speech on the next turn of the main queue.
+            // The reader hears from its speech on the next turn of the main queue,
+            // of a start as of a pause. A preview never ends within that turn.
             XCTAssertTrue(eventually { reader.isPlaybackActivelyAdvancing })
             let goOn = try XCTUnwrap(session.pauseBookForPreview())
             XCTAssertFalse(reader.isPlaybackUnderWay)
+            XCTAssertTrue(eventually { !reader.isPlaybackActivelyAdvancing })
             if leave { reader.withdrawPlaysForLostOutput() }
             goOn()
             XCTAssertEqual(reader.isPlaybackUnderWay, !leave)
