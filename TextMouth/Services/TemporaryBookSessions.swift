@@ -267,7 +267,10 @@ final class TemporaryBookSessions {
     /// - Returns: The IDs of those that are open now, for whoever shows their readers or asks about them.
     func takeBack(_ owners: [TemporaryBook]) -> [UUID] {
         owners.compactMap { owner -> UUID? in
-            guard let id = begin(owner) else { return nil }
+            // A book that this run has open already, as when the library started late, is not taken a second time:
+            // two libraries would write one record.
+            let known = owner.imported.book.id
+            guard !holds(known), saved[known] == nil, let id = begin(owner) else { return nil }
             sessions[id]?.isChanged = true
             return id
         }

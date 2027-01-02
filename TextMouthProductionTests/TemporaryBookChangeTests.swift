@@ -204,6 +204,7 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
         // An end that was clean, with the question unanswered: the next start opens the book again.
         let last = TemporaryBookSessions()
         XCTAssertEqual(last.takeBack([try TemporaryBook.reopen(at: folder)]), [changed.id])
+        XCTAssertEqual(last.takeBack([try TemporaryBook.reopen(at: folder)]), [], "an open book was taken a second time")
         last.endForTermination()
         XCTAssertTrue(last.holds(changed.id))
         XCTAssertEqual(found(in: folder).count, 1)
