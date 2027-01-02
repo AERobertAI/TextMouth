@@ -54,8 +54,12 @@ class PhoneScreenWalk: TextMouthUITestCase, WalkThroughScreens {
         try read(name, showing: own, partly: partly, opening: open) { for button in buttons { try self.tap(button) } }
     }
 
-    /// Taps the button called `title`.
-    func tap(_ title: String) throws { try found(app.buttons[title].firstMatch, "button \(title)").tap() }
+    /// Taps the button called `title`: the one that can be touched, when the screen under a sheet has one of that name as well.
+    func tap(_ title: String) throws {
+        let buttons = app.buttons.matching(identifier: title)
+        let first = try found(buttons.firstMatch, "button \(title)")
+        (buttons.allElementsBoundByIndex.first { $0.isHittable } ?? first).tap()
+    }
 
     /// Holds the row whose words begin with `title`, and taps `command` in the menu that comes.
     func choose(_ command: String, of title: String) throws {

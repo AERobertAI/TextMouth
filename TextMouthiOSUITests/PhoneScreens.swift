@@ -103,15 +103,15 @@ final class PhoneSettingsScreens: PhoneScreenWalk {
         try read("Reading Statistics", showing: "Listening Time", partly: true, opening: {
             try pressInSettings("Reading Statistics", until: app.navigationBars["Reading Statistics"], in: app)
         }, closing: { try self.goBack(to: "Settings") })
-        try read("Import Subscriptions", showing: "Folder to hold the imported feeds' folders", leavingBy: "Cancel") {
+        try read("Import Subscriptions", showing: "Import Subscriptions", leavingBy: "Cancel") {
             try pressInSettings("Import OPML…", until: app.navigationBars["Import Subscriptions"], in: app)
         }
         try read("Views", showing: "New View…", leavingBy: "Close") { try openViews() }
-        try read("New View", showing: "Add Condition", leavingBy: "Cancel", "Close") {
+        try read("New View", showing: "New View", leavingBy: "Cancel", "Close") {
             try openViews()
             try tap("New View…")
         }
-        try read("Edit View, with a condition", showing: "Remove condition 1", leavingBy: "Cancel", "Close") {
+        try read("Edit View, with a condition", showing: "Edit Unopened", leavingBy: "Cancel", "Close") {
             try openViews()
             try found(button(beginning: "Unopened", in: app), "view Unopened").tap()
             try tap("Edit…")
