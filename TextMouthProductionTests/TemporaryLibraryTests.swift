@@ -102,7 +102,7 @@ final class TemporaryLibraryTests: XCTestCase {
         let next = try LibraryHome.temporary()
         folders.append(try XCTUnwrap(next.directory))
         XCTAssertEqual(try files.attributesOfItem(atPath: parent.path)[.posixPermissions] as? NSNumber, 0o700)
-        // Whatever is made there later stays out of backups too, as when a late cache makes a book's folder again.
+        // Whatever is made there later stays out of backups too.
         let folder = try URL(fileURLWithPath: parent.path, isDirectory: true).resourceValues(forKeys: [.isExcludedFromBackupKey])
         XCTAssertEqual(folder.isExcludedFromBackup, true)
         var refused: URL?
@@ -625,7 +625,6 @@ final class TemporaryLibraryTests: XCTestCase {
         Writer.saveBookInfo(for: book, decidingReadingChoices: true)
         let index = BookContentIndex.build(fromChapters: [], format: .txt)
         Writer.saveBookInfo(for: book, contentIndex: index)
-        XCTAssertNil(try Writer.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil))
         XCTAssertThrowsError(try Writer.retirePackage(of: book))
         XCTAssertThrowsError(try Writer.reinstatePackage(of: book))
         XCTAssertNotNil(Writer.leaveSharedPackage(of: book).recordDeletionError)
@@ -638,6 +637,89 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertNil(book.storedBookInfo())
         XCTAssertNotNil(real.storedBookInfo())
         XCTAssertEqual(try snapshot(), before)
+    }
+
+    /// An analysis, moved places and Edit Text's shorter spelling go into the private record, after every save made there
+    /// before them and into what it wrote. The listener's book of the same ID keeps its own record, and its change that
+    /// waits to be written.
+    @MainActor
+    func testAnAnalysisGoesIntoThePrivateRecordAlone() throws {
+        var real = try XCTUnwrap(listener.books.first)
+        let book = try privateBook()
+        try book.saveBookInfoThrowing()
+        var expected = try snapshot()
+        let realRecord = TextMouthPaths.bookInfoPath(in: real.tmbDirectory).path
+        expected[realRecord] = nil
+        real.title = "The waiting change"
+        Writer.saveBookInfo(for: real)
+
+        // What the reader saved meanwhile is still on its way to the disk.
+        var row = book
+        row.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 9)
+        row.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 4, label: "Return")]
+        book.home.writes.async { Thread.sleep(forTimeInterval: 0.2) }
+        book.home.save(Library(books: [row], home: book.home), updating: row)
+        /// The fingerprint of a text that holds only `words`.
+        func print(of words: String) -> FileFingerprint {
+            let bytes = Data(words.utf8)
+            return FileFingerprint(
+                stamp: FileStamp(byteCount: Int64(bytes.count), modificationTimeNanoseconds: 0),
+                digest: FingerprintHasher.md5.digestOfData(bytes)
+            )
+        }
+        var index = BookContentIndex.build(fromChapters: [Chapter(title: "Opening", text: "Some text")], format: .txt)
+        let read = TextCacheFingerprint(source: print(of: "source"), cache: print(of: "long"))
+        index.textCacheFingerprint = read
+        let encoding = TextEncodingRecord(identifier: "windows-1252", source: .chosen)
+        let analyzed = try XCTUnwrap(Writer.saveContentAnalysis(
+            for: book, index: index, cacheFormatVersion: "1", textEncoding: encoding
+        ))
+        for found in [analyzed, try stored(book)] {
+            XCTAssertEqual(found.readingPosition?.characterOffset, 9)
+            XCTAssertEqual(found.bookmarks.map(\.label), ["Return"])
+            XCTAssertEqual(found.textCacheFingerprint, read)
+            XCTAssertEqual(found.textEncodingRecord, encoding)
+            XCTAssertEqual(found.home, book.home)
+        }
+        XCTAssertEqual(book.storedBookInfo()?.contentIndex, index)
+
+        // A row that knows nothing of the analysis yet takes none of it back.
+        book.home.save(Library(books: [row], home: book.home), updating: row)
+        let original = analyzed.relocatablePlaces
+        var moved = original
+        moved.position = ReadingPosition(chapterIndex: 0, characterOffset: 7)
+        let moves = MovedPlaces(bookID: book.id, original: original, moved: moved, snapshot: nil)
+        XCTAssertEqual(try Writer.saveMovedPlaces(moves, for: book)?.readingPosition?.characterOffset, 7)
+        XCTAssertNotNil(try Writer.saveCacheSpelling(print(of: "short"), of: book, replacing: read))
+        let last = try stored(book)
+        XCTAssertEqual(last.readingPosition?.characterOffset, 7)
+        XCTAssertEqual(last.textCacheFingerprint?.cache, print(of: "short"))
+        XCTAssertEqual(last.textEncodingRecord, encoding)
+
+        Writer.flushPendingSave()
+        XCTAssertEqual(try BookInfo.load(from: real.tmbDirectory).metadata.title, real.title)
+        var after = try snapshot()
+        after[realRecord] = nil
+        XCTAssertEqual(after, expected)
+    }
+
+    /// Work that ends after its book has gone finds nowhere to put what it has.
+    func testALateAnalysisMakesNoHomeAgain() throws {
+        let before = try snapshot(), book = try privateBook()
+        try book.saveBookInfoThrowing()
+        XCTAssertTrue(book.home.remove())
+        let index = BookContentIndex.build(fromChapters: [Chapter(title: "Opening", text: "Some text")], format: .txt)
+        XCTAssertThrowsError(try Writer.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    /// The row that the record of `book` holds.
+    private func stored(_ book: Book) throws -> Book {
+        Book(
+            record: try BookInfo.load(from: book.tmbDirectory), filePath: book.filePath, folderPath: book.folderPath,
+            tmbDirectoryName: book.tmbDirectoryName, home: book.home
+        )
     }
 
     /// Check ownership before a checkpoint hands only a book ID to the writer.

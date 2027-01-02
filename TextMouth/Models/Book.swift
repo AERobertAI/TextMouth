@@ -1888,22 +1888,32 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         notingMoveToLibraryAt movedToLibrary: Date? = nil
     ) throws -> Data {
         guard belongsToSharedLibrary || tmbDir == home.package else { throw CocoaError(.fileWriteNoPermission) }
+        guard belongsToSharedLibrary else { return try savePrivateRecord(contentIndex: contentIndex).bytes }
         let stored = try StoredBookRecord.toReplace(in: tmbDir)
-        if home != .shared {
-            // A single serial writer owns the latest places. A protected book
-            // keeps its words inside the wrapper and its notes sealed (FR41).
-            let protected = isPasswordProtected || isProtectedForDisplay
-            if protected && bookmarks.contains(where: \.needsSealing) { throw CocoaError(.fileWriteNoPermission) }
-            let row = protected ? withoutPrivateDetails() : self
-            var record = row.bookInfo(
-                replacing: protected ? nil : stored, contentIndex: protected ? nil : contentIndex,
-                revisionFloor: stored?.info.state.revision ?? 0, takingStandingReadingState: false
-            )
-            if !protected { record.noteKeys = stored?.info.noteKeys }
-            return try record.saveRecord(to: tmbDir)
-        }
         return try bookInfo(replacing: stored, contentIndex: contentIndex, notingMoveToLibraryAt: movedToLibrary)
             .saveRecord(to: tmbDir)
+    }
+
+    /// Writes the record of a book in a private home over the one there (FR131). Only that home's own queue may call it
+    /// once a reader has the book, so this row always has the latest places. A protected book keeps its words inside the
+    /// wrapper and its notes sealed (FR41). The last two parameters are those of
+    /// `bookInfo(replacing:contentIndex:revisionFloor:decidingTextEncoding:decidingBrailleFileCode:)`.
+    /// - Returns: The exact record bytes written, and the metadata they hold.
+    func savePrivateRecord(
+        contentIndex: BookContentIndex?, decidingTextEncoding: Bool = false, decidingBrailleFileCode: Bool = false
+    ) throws -> (bytes: Data, metadata: BookMetadata) {
+        guard !belongsToSharedLibrary else { throw CocoaError(.fileWriteNoPermission) }
+        let stored = try StoredBookRecord.toReplace(in: tmbDirectory)
+        let protected = isPasswordProtected || isProtectedForDisplay
+        if protected && bookmarks.contains(where: \.needsSealing) { throw CocoaError(.fileWriteNoPermission) }
+        let row = protected ? withoutPrivateDetails() : self
+        var record = row.bookInfo(
+            replacing: protected ? nil : stored, contentIndex: protected ? nil : contentIndex,
+            revisionFloor: stored?.info.state.revision ?? 0, decidingTextEncoding: decidingTextEncoding,
+            decidingBrailleFileCode: decidingBrailleFileCode, takingStandingReadingState: false
+        )
+        if !protected { record.noteKeys = stored?.info.noteKeys }
+        return (try record.saveRecord(to: tmbDirectory), record.metadata)
     }
 
     /// The record now in this book's package, with its content index, or

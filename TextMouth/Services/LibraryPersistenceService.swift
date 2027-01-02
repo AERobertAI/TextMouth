@@ -788,7 +788,9 @@ enum LibraryPersistenceService {
     /// the same analysis fields (`Book.contentAnalysisFields`); nil when
     /// nothing was written, because the book has no package or the result
     /// was dropped. Batch migrations commit each book this way instead of
-    /// retaining every full index until the end.
+    /// retaining every full index until the end. A temporary book's goes into
+    /// the one record of its private home in the same way
+    /// (`onRecordQueue(of:_:)`, FR131).
     ///
     /// `analyzed` is the book as the analysis saw it when it started, which
     /// may be minutes out of date. On the metadata queue the result is merged
@@ -895,11 +897,10 @@ enum LibraryPersistenceService {
         webSource: WebSource? = nil,
         replacingAudioIndex original: BookContentIndex? = nil
     ) throws -> Book? {
-        guard LibraryHome.acceptsSharedWrite(analyzed.belongsToSharedLibrary), !analyzed.tmbDirectoryName.isEmpty else { return nil }
         // Nothing of a protected book's text or headings is saved (FR41).
-        guard !analyzed.isPasswordProtected else { return nil }
+        guard !analyzed.tmbDirectoryName.isEmpty, !analyzed.isPasswordProtected else { return nil }
 
-        return try bookInfoSaveQueue.sync { () throws -> Book? in
+        return try onRecordQueue(of: analyzed) { () throws -> Book? in
             guard let state = try latestDurableState(of: analyzed) else {
                 logDroppedAnalysis(of: analyzed, because: "its record is only in the cloud")
                 return nil
@@ -932,8 +933,9 @@ enum LibraryPersistenceService {
             if addingPictures {
                 if let latest = state.latest.editedText, latest.cacheDigest != editedText?.writtenOver?.first { return nil }
                 let file = MarkdownCacheService.cacheURL(for: state.book)
+                let access = recordAccess(of: state.book)
                 guard let digest = index.textCacheFingerprint?.cache.digest,
-                      try recordAccess.read(file, { try recordAccess.hasher.digestOfFile(file) }) == digest else { return nil }
+                      try access.read(file, { try access.hasher.digestOfFile(file) }) == digest else { return nil }
             } else if editedText == nil, isOvertaken(index, of: state.book) {
                 return nil
             }
@@ -1002,8 +1004,7 @@ enum LibraryPersistenceService {
     /// analysis and index, including their original source and reader versions.
     /// A pending checkpoint still owns the latest places, as in a rebuild.
     static func saveCacheSpelling(_ cache: FileFingerprint, of book: Book, replacing old: TextCacheFingerprint) throws -> Book? {
-        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return nil }
-        return try bookInfoSaveQueue.sync {
+        try onRecordQueue(of: book) {
             guard let state = try latestDurableState(of: book), state.pendingContentIndex == nil,
                   contentChange(from: state.book, to: state.latest) == nil, state.latest.editedText == nil,
                   let info = DatalessFiles.withoutDownloading({ state.book.storedBookInfo() }),
@@ -1046,13 +1047,12 @@ enum LibraryPersistenceService {
     ///   discarded. A write that throws keeps the copy and rethrows.
     @discardableResult
     static func saveMovedPlaces(_ movedPlaces: MovedPlaces, for book: Book) throws -> Book? {
-        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return nil }
         guard !book.tmbDirectoryName.isEmpty else {
             movedPlaces.discardSnapshot()
             return nil
         }
 
-        return try bookInfoSaveQueue.sync { () throws -> Book? in
+        return try onRecordQueue(of: book) { () throws -> Book? in
             guard let state = try latestDurableState(of: book) else { return nil }
             guard state.latest.id == book.id else {
                 movedPlaces.discardSnapshot()
@@ -1072,6 +1072,19 @@ enum LibraryPersistenceService {
             movedPlaces.discardSnapshot()
             return takingDecisions(of: written, into: merged)
         }
+    }
+
+    /// Runs `body` where the record of `book` is written, so that no other write of it comes between: on the metadata
+    /// queue, or for a book of a private home (FR131) on that home's own queue, once every save made there is on the disk.
+    /// What `body` calls keeps a private book away from the queued writes and the marks here, which go by a book's ID: a
+    /// book that was saved to the library has the same one there.
+    private static func onRecordQueue<Result>(of book: Book, _ body: () throws -> Result) rethrows -> Result {
+        try (book.belongsToSharedLibrary ? bookInfoSaveQueue : book.home.writes).sync(execute: body)
+    }
+
+    /// How the record of `book` and what lies beside it are read: a private home is never in the cloud.
+    private static func recordAccess(of book: Book) -> MaintenanceFileAccess {
+        book.belongsToSharedLibrary ? recordAccess : .live
     }
 
     /// A book's latest durable state, as a merge into it needs it.
@@ -1094,13 +1107,13 @@ enum LibraryPersistenceService {
     /// `book` itself only when neither exists (a damaged record counts as
     /// none, as it does for every save). Nil when the merge would have to go
     /// into a record only in the cloud (FR02), which is never read. Throws
-    /// what `storedRecord(of:)` does. Must run on bookInfoSaveQueue.
+    /// what `storedRecord(of:)` does. Must run in `onRecordQueue(of:_:)`.
     private static func latestDurableState(of book: Book) throws -> LatestDurableState? {
         // A book captured before a data-directory move published names its
         // file under the old root: both copies get their place under the
         // current one, where a write resolves the package (TODO S04).
         let book = StorageBoundary.shared.rebasedToCurrent(book)
-        let waiting = pendingBookInfos[book.id]
+        let waiting = book.belongsToSharedLibrary ? pendingBookInfos[book.id] : nil
         let pending = waiting.map { StorageBoundary.shared.rebasedToCurrent($0.book) }
         // The record is read only when no snapshot waits, and never
         // downloaded: one only in the cloud leaves nothing to merge into.
@@ -1145,8 +1158,8 @@ enum LibraryPersistenceService {
     /// state outlives the lost result. `decidingTextEncoding` and
     /// `decidingBrailleFileCode` are passed on to the record
     /// (`Book.bookInfo(replacing:contentIndex:revisionFloor:
-    /// decidingTextEncoding:decidingBrailleFileCode:)`). Must run on
-    /// bookInfoSaveQueue.
+    /// decidingTextEncoding:decidingBrailleFileCode:)`). Must run in
+    /// `onRecordQueue(of:_:)`.
     private static func writeMerged(
         _ merged: Book,
         contentIndex: BookContentIndex?,
@@ -1154,6 +1167,11 @@ enum LibraryPersistenceService {
         decidingTextEncoding: Bool = false,
         decidingBrailleFileCode: Bool = false
     ) throws -> BookMetadata? {
+        guard merged.belongsToSharedLibrary else {
+            return try merged.savePrivateRecord(
+                contentIndex: contentIndex, decidingTextEncoding: decidingTextEncoding, decidingBrailleFileCode: decidingBrailleFileCode
+            ).metadata
+        }
         guard let written = try writeBookInfo(
             merged,
             contentIndex: contentIndex,
@@ -1238,12 +1256,13 @@ enum LibraryPersistenceService {
     /// took an edit, and ended after it. Recorded, it would have the next
     /// launch take that text for an edit of the listener's (V06). A rebuild
     /// writes content.md before its index comes here, so its own passes. Must
-    /// run on bookInfoSaveQueue, where the record can't change meanwhile.
+    /// run in `onRecordQueue(of:_:)`, where the record can't change meanwhile.
     private static func isOvertaken(_ index: BookContentIndex, of book: Book) -> Bool {
+        let access = recordAccess(of: book)
         guard let read = index.textCacheFingerprint?.cache.digest,
-              let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: recordAccess)?.cache.digest,
+              let recorded = BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access)?.cache.digest,
               recorded != read,
-              (try? recordAccess.hasher.digestOfFile(MarkdownCacheService.cacheURL(for: book))) == recorded else { return false }
+              (try? access.hasher.digestOfFile(MarkdownCacheService.cacheURL(for: book))) == recorded else { return false }
         logDroppedAnalysis(of: book, because: "its text changed meanwhile") // l10n: no (debug log text)
         return true
     }
@@ -1523,7 +1542,7 @@ enum LibraryPersistenceService {
     /// record, and its removal marker are first checked without reading
     /// them, and a read refused because the record went to the cloud
     /// meanwhile also leaves it there. The package's content index is never
-    /// read here (`StoredBookRecord`). Must run on bookInfoSaveQueue.
+    /// read here (`StoredBookRecord`). Must run in `onRecordQueue(of:_:)`.
     /// - Throws: Why a record that is there can't be read or set aside now
     ///   (`StoredBookRecord.toReplace(in:)`): the save fails, and is told
     ///   and tried again like any other.
@@ -1531,11 +1550,12 @@ enum LibraryPersistenceService {
         let package = book.tmbDirectory
         let record = TextMouthPaths.bookInfoPath(in: package)
         let marker = TextMouthPaths.removedFromLibraryMarkerPath(in: package)
-        if let inCloud = [package, record, marker].first(where: recordAccess.isInCloud) {
+        let access = recordAccess(of: book)
+        if let inCloud = [package, record, marker].first(where: access.isInCloud) {
             return .inCloud(inCloud)
         }
         do {
-            return .readable(try recordAccess.read(record) { try StoredBookRecord.toReplace(in: package) })
+            return .readable(try access.read(record) { try StoredBookRecord.toReplace(in: package) })
         } catch where DatalessFiles.isDownloadRefusal(error) {
             return .inCloud(record)
         }

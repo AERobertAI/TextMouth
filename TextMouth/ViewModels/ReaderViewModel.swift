@@ -2019,15 +2019,12 @@ final class ReaderViewModel: ObservableObject {
         // the copy stays and the next launch finishes the move. The reader
         // takes them into its own copy back on the main actor.
         if let moved = analysis.movedPlaces {
-            // A private book's one record is saved with its row, as the reader takes the moves.
-            if book.home == .shared {
-                _ = try? LibraryPersistenceService.saveContentAnalysis(
-                    for: book,
-                    index: analysis.index,
-                    cacheFormatVersion: analysis.cacheFormatVersion,
-                    movedPlaces: moved
-                )
-            }
+            _ = try? LibraryPersistenceService.saveContentAnalysis(
+                for: book,
+                index: analysis.index,
+                cacheFormatVersion: analysis.cacheFormatVersion,
+                movedPlaces: moved
+            )
             movedPlaces.append(moved)
         }
         // The backstop for every path a rebuild did not take (a feed article
