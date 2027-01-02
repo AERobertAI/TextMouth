@@ -34,6 +34,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Audio edits](docs/architecture/state/audio-edits.md)
 - [Audio edits in books of sections](docs/architecture/state/audio-edits-sections.md)
 - [Audio edits set aside](docs/architecture/state/audio-edits-set-aside.md)
+- [Audio edits from another device](docs/architecture/state/audio-edits-two-devices.md)
 - [Picture descriptions](docs/architecture/state/picture-descriptions.md): the evidence, the model sentence, descriptions.json, and the marker.
 - [Text caches and content indexes](docs/architecture/state/text-caches.md)
   - [Page markers and the page reader's version](docs/architecture/state/page-markers.md)

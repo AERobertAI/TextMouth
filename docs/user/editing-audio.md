@@ -164,6 +164,8 @@ Its chapters were timed to the audio as it was downloaded, and an edited file no
 Undo and redo go back through every edit of a file, across launches and Macs, since the edits are kept in the book's package.
 If another device edits the same file while your editor is open, your next command does nothing, and you hear that the audio was edited elsewhere.
 The editor then has the other device's edits, and your cursor and selection are still at their sound, so you can give the command again.
+If the other device has also saved, the selection is cleared and the cursor keeps its time.
+Save doesn't wait for that: it saves the other device's edits with yours.
 Saving writes the edits into the book's file, in its own format where TextMouth can write it: AAC in .m4a or .m4b, MP3, which TextMouth writes itself (below), Apple Lossless, WAVE, AIFF, or uncompressed CAF.
 An MP3 cut is saved with no short silence at the cut and without the occasional refusal ("The edited audio couldn't be written.") that earlier versions had.
 To remove an old gap from a book saved before, choose Revert to Original, redo the edits, and save.

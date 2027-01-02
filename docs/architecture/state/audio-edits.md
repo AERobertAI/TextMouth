@@ -72,12 +72,13 @@ From the list to sound: previewing, saving, and exporting edited audio.
   Under the history's lock, an imported file never rendered into has its original kept first, a clone, unless the policy keeps none.
   The edits are rendered into a hidden file beside the book's file, in its own format where TextMouth can write it (AudioRenderFormat.inPlace), and read back and checked for length.
   Once its bytes are on the disk it is put in the file's place in one step, or under a new name, the old file then deleted only once the book's record names the new one (LibraryPersistenceService.writePendingBookInfoNow).
-  Under the lock again, the list notes what the file holds.
+  Under the lock, the list notes what the file holds.
   After `BookContentAnalysisService.analyzeAudio`, the row and record take the new file, fingerprint, length, chapters, index and [checksum](imports-duplicates.md).
   AudioEditSession.savedFileRoute (AudioEditorTimeMap.Route) records the length before and after each edit, undo and redo, cancelling opposite steps.
-  It starts from the saved list unless the file holds edits the list has lost, in which case places stay put and AUDIO_EDITS_SAVED says why.
-  Before rendering, saveAudioEdits reads the old chapters (BookContentAnalysisService.load).
-  AudioEditPlaces.follow moves bookmarks and the saved position through the edits into the new chapters, timing each place on the whole file or on its own track.
+  It starts from the saved list, or [leads back](audio-edits-two-devices.md) from edits the list has lost.
+  If it can't, places stay put and AUDIO_EDITS_SAVED says why.
+  saveAudioEdits first reads the old chapters (BookContentAnalysisService.load).
+  AudioEditPlaces.follow moves bookmarks and the saved position through the edits into the new chapters, timing each place on the whole file or its track.
   `ReadingPosition.dateOnceMoved` adds a second so the move wins over the old position and loses to later reading (B197).
   Before clearing the note, `AudioEditHistoryStore.finishSave` keeps routes and checksums in `audioEdits/places.json` for [sync](library-sync.md#places-in-edited-recordings) (B213).
   No link in place of the folder or its content is followed (FU134).
