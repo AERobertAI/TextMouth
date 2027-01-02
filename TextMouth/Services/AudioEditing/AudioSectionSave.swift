@@ -9,41 +9,19 @@ final class AudioSectionSave {
     typealias Exchange = @Sendable (URL, URL) -> Int32?
     let stage: ImportStaging
     let previous: BookContentIndex
-    private let before: [String: Stamp]
+    private let before: PackageStamps
     private let oldText: BookContentTranscriptIndex?
     private var edit: AudioSectionEdit?
 
-    /// Identity and status time include a write that restores the old
-    /// modification date, or a new recording under a familiar name.
-    private struct Stamp: Equatable {
-        let file: FileIdentity
-        let changed: Int64
-        let size: Int64
-    }
-
     /// Examine hidden items too. A missing download, a link or a special
     /// file cannot safely be copied and then exchanged as part of a book.
-    private static func snapshot(_ package: URL) throws -> [String: Stamp] {
-        var pending = [(package, "")]
-        var result: [String: Stamp] = [:]
-        while let (url, path) = pending.popLast() {
-            var info = stat()
-            guard lstat(url.path, &info) == 0 else { throw POSIXError(errno: errno) }
+    private static func snapshot(_ package: URL) throws -> PackageStamps {
+        try PackageStamps(of: package) { url, info in
             let kind = info.st_mode & S_IFMT
             guard kind == S_IFDIR || kind == S_IFREG else { throw AudioEditError.fileOutsidePackage }
             guard !DatalessFiles.isDataless(url) else { throw AudioEditError.audioInCloud }
             guard info.st_flags & UInt32(UF_IMMUTABLE) == 0 else { throw POSIXError(errno: EPERM) }
-            if kind == S_IFDIR {
-                let items = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
-                pending += items.map { ($0, path + "/" + $0.lastPathComponent) }
-            }
-            // Renaming the package changes the root's status time. Every
-            // item inside must still match under its relative name.
-            let changed = path.isEmpty ? 0 : FileStamp.nanoseconds(since1970: info.st_ctimespec)
-            let stamp = Stamp(file: FileIdentity(info), changed: changed, size: Int64(info.st_size))
-            guard result.updateValue(stamp, forKey: path) == nil else { throw AudioEditError.fileChanged }
         }
-        return result
     }
 
     /// Use the existing single-file save unchanged for ordinary tracks.
@@ -67,7 +45,7 @@ final class AudioSectionSave {
             try request.checkCancellation()
             // Inspect the copy itself before following any of its paths.
             // A link or a lost file during the copy also stops the save.
-            guard try Self.snapshot(staging.directory).keys == before.keys else { throw AudioEditError.fileChanged }
+            guard try Self.snapshot(staging.directory).paths == before.paths else { throw AudioEditError.fileChanged }
             let copy = staging.staged(book, file: request.bookFile)
             if let expected = request.expectedManifest {
                 guard let location = AudioManifestLocation.find(in: copy.bookFileURL),
