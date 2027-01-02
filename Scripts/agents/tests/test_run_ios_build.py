@@ -161,6 +161,17 @@ class CommandTests(unittest.TestCase):
         self.assertIn("CODE_SIGNING_ALLOWED=NO", command)
         self.assertNotIn("test", command[1:2])
 
+    def test_only_a_github_runner_signs_the_build_and_then_to_run_locally(self):
+        """The system runs the app's actions for a test in no unsigned build (FR128), and nothing is signed on the Mac."""
+        here = ios.build_command("build/x", environment={})
+        self.assertIn("CODE_SIGNING_ALLOWED=NO", here)
+        self.assertNotIn("CODE_SIGN_IDENTITY=-", here)
+        there = ios.build_command("build/x", environment={"GITHUB_ACTIONS": "true"})
+        self.assertNotIn("CODE_SIGNING_ALLOWED=NO", there)
+        for setting in ("CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "CODE_SIGNING_REQUIRED=NO"):
+            self.assertIn(setting, there)
+        self.assertFalse([word for word in there if "DEVELOPMENT_TEAM" in word or "keychain" in word.lower()])
+
     def test_the_command_builds_for_one_architecture_only(self):
         """Both architectures compiled every file twice on the runner; the command names the machine's own."""
         self.assertIn("ARCHS=arm64", ios.build_command("build/x", architecture="arm64"))

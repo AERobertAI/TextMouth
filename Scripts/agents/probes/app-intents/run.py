@@ -62,7 +62,7 @@ def test_command(name, derived):
             f"-only-testing:{TEST}", "-parallel-testing-enabled", "NO",
             "-retry-tests-on-failure", "-test-iterations", str(TRIES),
             "-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "600",
-            "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "CODE_SIGNING_REQUIRED=NO", "COMPILER_INDEX_STORE_ENABLE=NO"]
+            *runner_settings.SIGNED_TO_RUN_LOCALLY, "COMPILER_INDEX_STORE_ENABLE=NO"]
 
 
 def run(out, limit_minutes, *, environment=None, run_command=subprocess.run):

@@ -4,7 +4,8 @@
 The workflow's `ios` job (.github/workflows/tests.yml) calls this once the project is generated. It runs
 `xcodebuild build-for-testing` on the scheme TextMouthiOS, which compiles the app (TextMouthiOS) and both of its test
 bundles, TextMouthiOSTests and TextMouthiOSUITests, for a generic iOS Simulator destination. It runs no test, signs
-nothing (CODE_SIGNING_ALLOWED=NO), and needs the Simulator SDK but no simulator device. It writes three files into the
+the products to run locally, with no keychain and no team (runner_settings.simulator_signing: the system runs the app's
+actions for a test in no unsigned build), and needs the Simulator SDK but no simulator device. It writes three files into the
 output folder, which the workflow uploads and the Mac downloads:
 
   ios-summary.txt   a few lines: "iOS build: PASSED" or "iOS build: FAILED", the error count by file count, the
@@ -155,16 +156,18 @@ def host_architecture(machine=None):
     return {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}.get(machine.lower())
 
 
-def build_command(derived_data, architecture=None, *, release=False):
-    """The argv of the build: build-for-testing of the TextMouthiOS scheme into `derived_data`, unsigned, for one
-    architecture (this machine's, see host_architecture, unless `architecture` is given)."""
+def build_command(derived_data, architecture=None, *, release=False, environment=None):
+    """The argv of the build: build-for-testing of the TextMouthiOS scheme into `derived_data`, signed as
+    runner_settings.simulator_signing says for `environment` (this process's, unless given), for one architecture (this
+    machine's, see host_architecture, unless `architecture` is given)."""
+    signing = runner_settings.simulator_signing(os.environ if environment is None else environment)
     architecture = architecture or host_architecture()
     only = [f"ARCHS={architecture}"] if architecture else []
     # The candidate's unit tests exercise the full profile. Interface tests need the Debug launch hooks.
     settings = size_settings.testable(size_settings.FULL) if release else []
     return ["xcodebuild", "build-for-testing", "-project", "TextMouth.xcodeproj", "-scheme", SCHEME,
             "-destination", DESTINATION, "-derivedDataPath", str(derived_data),
-            "CODE_SIGNING_ALLOWED=NO", "COMPILER_INDEX_STORE_ENABLE=NO", *only, *settings]
+            *signing, "COMPILER_INDEX_STORE_ENABLE=NO", *only, *settings]
 
 
 def relative(path, root):
@@ -264,7 +267,8 @@ def write_results(out, errors, log_text, status, timed_out, seconds, limit_minut
     lines = [f"iOS build: {'PASSED' if passed else 'FAILED'}",
              f"Errors in the app: {len(errors)} in {len(files)} files",
              f"Built: scheme {SCHEME} (the app and its test bundles TextMouthiOSTests and TextMouthiOSUITests), "
-             f"{DESTINATION}, build-for-testing, unsigned; no test was run",
+             f"{DESTINATION}, build-for-testing, "
+             f"{'signed to run locally' if runner_settings.on_github_runner(os.environ) else 'unsigned'}; no test was run",
              f"Minutes: {seconds / 60:.1f}", *([retried] if retried else []),
              *[f"Reason: {reason}" for reason in reasons]]
     (out / "ios-summary.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
