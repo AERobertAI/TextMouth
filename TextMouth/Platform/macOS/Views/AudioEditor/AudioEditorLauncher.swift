@@ -84,7 +84,7 @@ enum AudioEditorAlerts {
         alert.addButton(withTitle: CommonWording.edit)
         alert.addEscapeButton(withTitle: CommonWording.cancel)
         alert.window.initialFirstResponder = popUp
-        guard await run(alert, on: window) == .alertFirstButtonReturn else { return nil }
+        guard await alert.run(on: window) == .alertFirstButtonReturn else { return nil }
         let index = popUp.indexOfSelectedItem
         return tracks.indices.contains(index) ? tracks[index] : nil
     }
@@ -97,7 +97,7 @@ enum AudioEditorAlerts {
         alert.informativeText = reason.explanation
         alert.addButton(withTitle: AudioEditorWording.startOverButton)
         alert.addEscapeButton(withTitle: CommonWording.cancel)
-        return await run(alert, on: window) == .alertFirstButtonReturn
+        return await alert.run(on: window) == .alertFirstButtonReturn
     }
 
     /// Shows `message`, why the editor couldn't open, with OK.
@@ -107,19 +107,6 @@ enum AudioEditorAlerts {
         alert.messageText = AudioEditorWording.openFailedTitle
         alert.informativeText = message
         alert.addEscapeButton(withTitle: CommonWording.ok)
-        Task { _ = await run(alert, on: window) }
-    }
-
-    /// Shows `alert` as a sheet on `window`, or on its own without one, and
-    /// returns the button pressed.
-    static func run(_ alert: NSAlert, on window: NSWindow?) async -> NSApplication.ModalResponse {
-        guard let window, window.isVisible, window.attachedSheet == nil else {
-            return alert.runModal()
-        }
-        return await withCheckedContinuation { continuation in
-            alert.beginSheetModal(for: window) { response in
-                continuation.resume(returning: response)
-            }
-        }
+        Task { _ = await alert.run(on: window) }
     }
 }

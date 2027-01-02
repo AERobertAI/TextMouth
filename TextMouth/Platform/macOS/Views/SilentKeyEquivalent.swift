@@ -196,6 +196,22 @@ final class KeptWindowKeysView: NSView {
 }
 
 extension NSAlert {
+    /// Shows the alert and returns the button pressed: as a sheet on
+    /// `window`, or as a dialog of its own where that can show no sheet.
+    /// The run loop runs that dialog, not a block of the main queue, which
+    /// would stop that queue, and a book that plays, until the answer.
+    func run(on window: NSWindow?) async -> NSApplication.ModalResponse {
+        await withCheckedContinuation { continuation in
+            if let window, window.isVisible, window.attachedSheet == nil {
+                beginSheetModal(for: window) { continuation.resume(returning: $0) }
+            } else {
+                RunLoop.main.perform(inModes: [.common]) {
+                    MainActor.assumeIsolated { continuation.resume(returning: self.runModal()) }
+                }
+            }
+        }
+    }
+
     /// Add the safe response last. If more buttons follow the safe one,
     /// finish the alert with reserveEscape(for:) instead.
     @discardableResult
