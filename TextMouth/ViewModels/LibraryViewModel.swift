@@ -820,7 +820,8 @@ final class LibraryViewModel: ObservableObject {
             TemporaryBookSessions.clearLeftovers(madeBefore: launch)
             guard bringsBack else { return }
             let left = TemporaryBookSessions.changedBooksLeft()
-            DispatchQueue.main.async { self?.bringBackTemporaryBooks(left) }
+            guard let self else { return }
+            DispatchQueue.main.async { self.bringBackTemporaryBooks(left) }
         }
         // The question before a temporary book goes offers Save to Library through this library.
         TemporaryBookSessions.shared.saver = { [weak self] id in await self?.saveTemporaryBook(id) ?? false }

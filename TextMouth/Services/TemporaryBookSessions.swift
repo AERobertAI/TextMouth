@@ -243,7 +243,7 @@ final class TemporaryBookSessions {
             let folder = parent.appendingPathComponent(name, isDirectory: true)
             guard files.fileExists(atPath: folder.appendingPathComponent(changedMarkName, isDirectory: false).path) else { return nil }
             let count = folder.appendingPathComponent(reopeningMarkName, isDirectory: false)
-            let tries = (try? String(contentsOf: count, encoding: .utf8)).flatMap(Int.init) ?? 0
+            let tries = (try? String(contentsOf: count, encoding: .utf8)).flatMap { Int($0) } ?? 0
             guard tries < reopeningLimit, let owner = try? TemporaryBook.reopen(at: folder) else {
                 DiagnosticLog.event(.storage, "Left a changed temporary book on the disk unopened") // l10n: no (a log line)
                 return nil
