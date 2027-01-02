@@ -200,6 +200,8 @@ Plain text, until you choose, is the text described under Book content above.
 
 - Formatted text takes Book content's place, at the same height.
   VoiceOver reads it as a web page named Book content: one element to a paragraph, and each heading on the headings rotor.
+  Until the page is ready, VoiceOver finds the plain text there.
+  If you are reading it by then, it stays until you move out of the text or a command such as Go to Spoken Passage takes you to the page.
   Lists, tables, and checklists are described in the next section.
   A page break reads as "Page 12, page break".
   The sentence being spoken has a light background and the word a darker one with an underline, so they differ without color, in light and dark mode and with Increase Contrast.

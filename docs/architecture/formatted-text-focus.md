@@ -51,7 +51,7 @@ It waits 0.25 seconds at most; the longest of 166 waits on GitHub's Mac was 0.05
 VoiceOver read the right place there in 136 of 136 ways in, and in 40 of 135 without this (B290).
 
 ## On the iPhone
-<!-- id: formatted-text-focus-iphone; keys: PhoneFormattedFocusWatcher, landingAfterFocus, tellOfSwipes, voiceOverMovedInText, sayIfVoiceOverStays, B286; src: TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneReaderModel.swift -->
+<!-- id: formatted-text-focus-iphone; keys: PhoneFormattedFocusWatcher, landingAfterFocus, tellOfSwipes, voiceOverMovedInText, sayIfVoiceOverStays, plainTextStandsIn, B286, B389; src: TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneReaderModel.swift -->
 
 - The iPhone's VoiceOver moves no keyboard focus, and UIKit names one element for every paragraph of a page.
   So `PhoneFormattedFocusWatcher` reads from its frame only whether VoiceOver is in the text, outside it (also under a sheet), or unknown, in which the view holds still.
@@ -64,6 +64,12 @@ VoiceOver read the right place there in 136 of 136 ways in, and in 40 of 135 wit
   So the view tells it of each page that comes in while it is outside the text (`pageCameIn`), by a changed layout, which has no sound.
   The notice names no element, so VoiceOver stays where it is.
   Without it VoiceOver went from Skip backward to the title, past the whole text (B357).
+- A page that takes WebKit seconds, as the first one after a cold start or one whose process has ended, comes too late for that: VoiceOver went on passing over the place that had been empty (B389).
+  So while VoiceOver runs, the plain text stands in for the page until that is in (`PhoneTextModeWatcher.plainTextStandsIn(for:)`), and the empty page is hidden from VoiceOver.
+  A listener who is on the plain text by then reads on there.
+  The page takes its place at VoiceOver's next landing outside the text, or at a command that moves VoiceOver into the page (`pageTakesPlace()`).
+  On GitHub's simulators VoiceOver passed over the text in 8 of 8 first openings without this, and in none of 20 with it.
+  The Mac's VoiceOver finds a page that comes in late, so the Mac has no stand-in.
 - iOS doesn't tell of every swipe, so VoiceOver can have left the paragraph it is taken to be on.
   While the book plays, a skip asks it there all the same (`land()`, B286): VoiceOver that never left says nothing.
   Paused, it isn't asked, since the sentence that the skip came to would wait for the answer.
