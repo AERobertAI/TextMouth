@@ -400,6 +400,25 @@ final class TerminalImportTests: XCTestCase {
         assertOnlyListedPackages()
     }
 
+    /// A package is known by its ID and its content. The file that its book was
+    /// made from can be another book by now, and the package comes in beside it:
+    /// there is no option that would bring it in otherwise.
+    func testAPackageIsNotTakenForWhatItsFileHasBecome() async throws {
+        let (book, copy) = try await package("Kegs")
+        try FileManager.default.removeItem(at: book.tmbDirectory)
+        model.library.books = []
+        let file = try text("Kegs")
+        try Data("Nine kegs are left.".utf8).write(to: file)
+        let changed = try await importing(order(file))
+        XCTAssertEqual(changed, ["added Kegs"])
+
+        let news = try await importing(order(copy))
+        XCTAssertEqual(news, ["added Kegs"])
+        XCTAssertEqual(model.library.books.count, 2)
+        XCTAssertEqual(model.library.books.last?.id, book.id)
+        assertOnlyListedPackages()
+    }
+
     /// Remove from Library Only keeps a book's package in the library's folder.
     /// An import takes it back where it is. When that fails, the package stays
     /// out of the library, and stays: it is all that the listener has of it.

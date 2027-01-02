@@ -284,7 +284,7 @@ final class TerminalImport: CollectionQuestions, Sendable {
         let isPackage = Self.isPackage(name)
         if !isPackage, order.choices.contains(.keepBoth) || earlier == .beside { return .beside }
         var agreed = earlier
-        while let match = DispatchQueue.main.sync(execute: { findMatch(for: copy, lacking: missing) }) {
+        while let match = DispatchQueue.main.sync(execute: { findMatch(for: copy, isPackage: isPackage, lacking: missing) }) {
             // The file given would go along with the package it lies in.
             let mayReplace = !isPackage && !FileImportService.lies(
                 order.file.resolvingSymlinksInPath(), inside: match.package.resolvingSymlinksInPath()
@@ -311,15 +311,19 @@ final class TerminalImport: CollectionQuestions, Sendable {
 
     /// The library's book that `copy` is a copy of, or that has its ID in
     /// another package.
-    @MainActor private func findExisting(for copy: Book) -> Book? {
+    /// - Parameter isPackage: Whether it came in a TextMouth package, which is
+    ///   known by its ID and its content alone, as in the app. The file that
+    ///   its book was once made from can be another book by now.
+    @MainActor private func findExisting(for copy: Book, isPackage: Bool) -> Book? {
         if let listed = library.bookByID(copy.id), !FileImportService.isSameItem(listed.tmbDirectory, copy.tmbDirectory) { return listed }
-        return library.duplicateMatch(for: copy)
+        guard isPackage else { return library.duplicateMatch(for: copy) }
+        return library.library.libraryBooks.first { $0.id != copy.id && $0.md5Hash == copy.md5Hash }
     }
 
     /// The library's book that `copy` is a copy of, with the app's question
     /// about the two.
-    @MainActor private func findMatch(for copy: Book, lacking missing: String?) -> Match? {
-        guard let existing = findExisting(for: copy) else { return nil }
+    @MainActor private func findMatch(for copy: Book, isPackage: Bool, lacking missing: String?) -> Match? {
+        guard let existing = findExisting(for: copy, isPackage: isPackage) else { return nil }
         var copy = copy
         // The kind of a copy that isn't made yet is most often the same.
         if copy.filePath.isEmpty { copy.format = existing.format }
@@ -451,7 +455,9 @@ final class TerminalImport: CollectionQuestions, Sendable {
         let keepsBoth = order.choices.contains(.keepBoth)
         // One by one, so that the app can answer its listener in between.
         let new = copies.filter { copy in
-            (keepsBoth && !Self.isPackage(copy.name)) || DispatchQueue.main.sync { findExisting(for: copy.imported.book) } == nil
+            let isPackage = Self.isPackage(copy.name)
+            return (keepsBoth && !isPackage)
+                || DispatchQueue.main.sync { findExisting(for: copy.imported.book, isPackage: isPackage) } == nil
         }.map { $0.imported.book }
         return try DispatchQueue.main.sync {
             // A sync, for example, can have brought one of them meanwhile.
