@@ -65,7 +65,7 @@ TextMouth reads and writes braille with it (see [What TextMouth reads: DAISY and
 - TextMouth adds two files of its own: config.h, in place of the one liblouis's configure script writes, and include/liblouis.h, the release's liblouis.h.in with its one substitution made, 32-bit wide characters (UCS-4), so every Unicode character and braille cell fits.
   Nothing of the release was run (not configure, make, or any script), and nothing from liblouis's tools/ folder, which is GPL 3, is used.
 - project.yml builds it as a static library that the TextMouthBraille helper links, so on the Mac liblouis runs only in that helper and never in TextMouth's own process.
-  The iPhone app links its own build, liblouis_iOS, and runs it in the app, since iOS starts no helper: a crash in it would end the app (FU02).
+  The iPhone app links its own build, liblouis_iOS, and runs it in the app, where a crash in it would end the app (FU02 names what iOS 26 offers against that).
   It is C that reads untrusted braille and text, it has had memory-safety bugs, and it is not thread-safe (see Braille files, in [Imports: braille tables and the translator](../architecture/state/imports-braille-tables.md)).
   Static linking suits the licence while only the source is published, as it does LAME's (QN01 asks what a binary needs): the app's whole source, liblouis's included, is in the repository, so `make build` builds the app from that source, and the app can be rebuilt with a changed liblouis.
 - To update it, replace those files from a newer release, make include/liblouis.h again from its liblouis.h.in, compare config.h with what the new sources read, and run `make check`.

@@ -80,9 +80,20 @@ final class AudioSectionSaveTests: XCTestCase {
         var random = SeededGenerator(state: 463)
         var markers: [AudioEditMarker] = []
 
-        /// A trim discards any redo branch. The marker at zero stays put.
+        /// A marker in the trimmed part falls at zero. Undo adds back
+        /// the trim's length before the marker's sound.
+        func shiftMarkers(by seconds: Double) {
+            markers = markers.map { marker in
+                var moved = marker
+                moved.time = max(0, moved.time + seconds)
+                return moved
+            }
+        }
+
+        /// A trim discards any redo branch.
         func trim() async throws {
             try await session.perform(.trimStart(to: step))
+            shiftMarkers(by: -step)
             cursor += 1
             total = cursor
         }
@@ -98,9 +109,11 @@ final class AudioSectionSaveTests: XCTestCase {
                 session.keepMarkers(markers)
             case .undo:
                 try await session.undo()
+                if cursor > 0 { shiftMarkers(by: step) }
                 cursor = max(0, cursor - 1)
             case .redo:
                 try await session.redo()
+                if cursor < total { shiftMarkers(by: -step) }
                 cursor = min(total, cursor + 1)
             case .refuse:
                 if cursor == 0 { try await trim() }
@@ -477,6 +490,30 @@ final class AudioSectionSaveTests: XCTestCase {
         let changed = try Data(contentsOf: original)
         try await refusesSave()
         XCTAssertEqual(try Data(contentsOf: original), changed)
+    }
+
+    /// Another device saves a cut of the same track first, and this one's row still describes the book of before. A save
+    /// over that one takes the row's bookmark the whole way, whether or not it names its file (B503).
+    func testASaveOverAnotherDevicesSaveMovesTheRowsPlaces() async throws {
+        let (model, book, _) = try sectionBook()
+        let file = "audio/a.wav", fifth = AudioTimeRange(start: 0, end: 0.2)
+        model.library.books[0].bookmarks = [true, false].map { isMarked in
+            var bookmark = Bookmark(number: isMarked ? 1 : 2, chapterIndex: 0, characterOffset: 8)
+            if isMarked { bookmark.audioPlace = .init(file: .init(book: book.md5Hash), at: bookmark.place) }
+            return bookmark
+        }
+        let row = model.library.books[0]
+        try await withSession(of: book, audioFile: file, in: model) { here in
+            try await withSession(of: book, audioFile: file, in: model) { elsewhere in
+                try await elsewhere.perform(.cut(fifth))
+                try await elsewhere.save()
+            }
+            XCTAssertEqual(model.library.books[0].bookmarks.map(\.characterOffset), [6, 6])
+            model.library.books[0] = row
+            try await here.perform(.cut(fifth))
+            try await here.save()
+        }
+        XCTAssertEqual(model.library.books[0].bookmarks.map(\.characterOffset), [4, 4])
     }
 
     /// A reader can fall back to playing files when a manifest goes

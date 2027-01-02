@@ -93,11 +93,10 @@ The agent:
 
 ## Where things stand
 
-- 0.6.21 is published.
-  Local `main` includes the reading and audit fixes for 0.6.22 at `f16309a974`.
-  [The GitHub run](https://github.com/AERobertAI/TextMouth/actions/runs/53064603284) checked both apps.
+- 0.6.22 is published.
+  [The GitHub run](https://github.com/AERobertAI/TextMouth/actions/runs/53229557020) checked both apps, and the Mac's full check ran on `79d0cd6292`.
+  Temporary books (FR131) and the actions for Shortcuts and Siri (FR128) grow on the `feature/0623-*` branches.
 - `issuelib list` shows the open work, with the iPhone's gaps first.
-  Q97 still needs a trace of a missed shortcut.
   The device checks and decisions in `humanQuestions/` remain open.
 - Both apps use `Strings.pack` for their own interface text (FR39).
   The 25 languages have had one review each (`Scripts/l10n/reviews/`).

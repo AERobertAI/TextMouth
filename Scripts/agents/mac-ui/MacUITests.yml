@@ -25,6 +25,8 @@ targets:
       - ../../../TextMouthMacUITests
       # The book and what is asked of it, the same for the iPhone's test.
       - ../../../TextMouthiOSUITests/FormattedTreeSample.swift
+      # How a walk through the app's screens goes, the same on the iPhone.
+      - ../../../TextMouthiOSUITests/WalkThroughScreens.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: true

@@ -75,7 +75,7 @@ The source folders:
 - App: the entry point's seams (LaunchSeams), the menu commands, and the check made before quitting.
 - Models: value types and small rule tables, such as Book, BookInfo, Library, BookContentIndex, SettingsPolicy, and the wording helpers.
 - Services: everything that owns a file, a queue, or a system resource.
-  - InProcessEngine, which runs a C library inside the app on a thread of its own with a time limit, since the iPhone starts no helper program, timed by RunningClock:
+  - InProcessEngine, which runs a C library inside the app on a thread of its own with a time limit, since the iPhone app has no helper program (FU02), timed by RunningClock:
     - liblouis, for braille (see [Imports: braille tables and the translator](state/imports-braille-tables.md));
     - FFmpeg's session (see [Imports: audio only FFmpeg reads](state/imports-audio-ffmpeg.md));
   - Services/Feeds holds the feed engine, whose FeedCenter.shared LibraryViewModel starts and offers as feeds, over the readers and network of the Feeds library;

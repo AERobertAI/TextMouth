@@ -144,7 +144,7 @@ struct BookSettingsLayout: Equatable, Sendable {
                 BookInfoDetail(label: BookDetailsWording.narratorField, value: details.narrator),
                 BookInfoDetail(label: BookDetailsWording.translator, value: CountWording.list(details.translators ?? [])),
                 BookInfoDetail(label: Words.publisherField, value: publication.publisher),
-                BookInfoDetail(label: Words.publicationDateField, value: publication.publicationDate),
+                BookInfoDetail(label: Words.publicationDateField, value: publication.publicationDate.interfaceDate),
                 BookInfoDetail(label: BookDetailsWording.description, value: details.bookDescription ?? ""),
                 BookInfoDetail(label: Words.languageRow, value: publication.language),
                 BookInfoDetail(label: Words.isbnRow, value: publication.isbn),
@@ -171,7 +171,8 @@ struct BookSettingsLayout: Equatable, Sendable {
             common(author: .init(label: Words.artistField, value: metadata.artist), metadata.details, metadata.publication) + [
                 BookInfoDetail(label: Words.albumField, value: metadata.album),
                 BookInfoDetail(label: Words.genreField, value: metadata.genre),
-                BookInfoDetail(label: Words.yearField, value: metadata.year),
+                // Many audio files hold a whole date there.
+                BookInfoDetail(label: Words.yearField, value: metadata.year.interfaceDate),
                 duration(of: book, read: metadata.duration),
                 BookInfoDetail(label: TranscriptionWording.bookInfoLabel, value: transcriptLine ?? ""),
             ]

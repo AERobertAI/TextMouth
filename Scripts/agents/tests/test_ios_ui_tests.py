@@ -330,6 +330,14 @@ class CountingTheTestsTests(TreeCase):
             path.write_text(source)
         return root
 
+    def test_a_class_counts_the_tests_it_inherits_and_an_overridden_one_once(self):
+        """Each walk through the iPhone's screens is such a class. With a count of 0 it cost no time, and no loss showed."""
+        root = self.folder_with(
+            A="class Walk: TextMouthUITestCase {\n    func testA() {}\n    func testB() {}\n}\n",
+            B="class Shelf: Walk {\n    override func testB() {}\n}\nfinal class Box: Shelf {\n    func testC() {}\n}\n",
+        )
+        self.assertEqual(ui.test_counts(root), {"Walk": 2, "Shelf": 2, "Box": 3})
+
     def test_a_test_with_an_attribute_or_modifier_on_its_line_is_counted(self):
         root = self.folder_with(A="final class A: TextMouthUITestCase {\n    @MainActor func testA() {}\n"
                                   "    @available(iOS 26, *) func testB() throws {}\n    override func testC() {}\n"
@@ -391,8 +399,10 @@ class CountingTheTestsTests(TreeCase):
         lost without a red run. Comment lines are left out of the search; a false red here is the safe side."""
         plain = re.compile(r"^(?!\s*//).*\bfunc\s+test\w*\s*\(", re.M)
         # The unit bundle compiles its own folder and the Mac test files project.yml lists for it.
-        for folder, counts, files in ((ui.UI_FOLDER, ui.test_counts(ROOT), ui.swift_files(ROOT / ui.UI_FOLDER)),
-                                      (ui.UNIT_FOLDER, ui.unit_counts(ROOT), ui.unit_source_files(ROOT))):
+        for folder, base, files in ((ui.UI_FOLDER, ui.UI_BASE, ui.swift_files(ROOT / ui.UI_FOLDER)),
+                                    (ui.UNIT_FOLDER, ui.UNIT_BASE, ui.unit_source_files(ROOT))):
+            # The tests that a class inherits are in the sources once.
+            counts = ui._counts_of(files, base, own=True)
             # What the iPhone does not compile (`#if os(macOS)` blocks of shared Mac files) is not counted.
             found = sum(len(plain.findall(ui.without_mac_only(path.read_text(encoding="utf-8")))) for path in files)
             self.assertGreater(found, 0, f"No test found in {folder}: the search itself is broken")

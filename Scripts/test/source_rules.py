@@ -14,6 +14,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import difflint  # noqa: E402
+import screen_walks  # noqa: E402
 import scroll_fields  # noqa: E402
 from swiftui_shape import after_group  # noqa: E402
 
@@ -920,6 +921,10 @@ def check_sources(read_folder):
         # Last, since a commit from before B145's cure lacks its container.
         folder, fixture = "TextMouth", scroll_fields.CONTAINER
         yield from scroll_fields.findings(app)
+        # And after it, since a commit from before B502's tests has no walks.
+        if minimum_app >= 51:
+            folder, fixture = screen_walks.MAC, screen_walks.FIRST_WALK
+            yield from screen_walks.findings(app, {name: sources(name) for name in (screen_walks.MAC, screen_walks.PHONE)})
     except KeyError as error:
         # Only the fixture lookups above require a key. Missing app files
         # are rule breaches, as are malformed fixtures and incomplete scans.

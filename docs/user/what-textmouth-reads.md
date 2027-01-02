@@ -113,7 +113,7 @@ If TextMouth can't make out a MathML equation, it uses the author's alternative 
 An equation saved only as a picture follows the Pictures read setting.
 [Formatted Text](reader-windows.md#what-the-formatted-text-shows-of-the-books-structure) shows it as in print, and with VoiceOver you can explore its parts, such as a fraction's numerator and denominator.
 On the Mac, the line on a braille display then shows only the equation's letters.
-Press VO-Shift-Down Arrow on the equation to go into it, and the display shows a fraction such as a/b whole.
+Press VO-Shift-Down Arrow on the equation to go into it, and the display shows all of it, with the braille signs for its fractions, roots and powers.
 You can [keep the parts of an equation in an EPUB or HTML file](exporting-books.md#where-the-text-comes-from).
 
 For a book already in your library, TextMouth checks for equations when it updates the book's text.

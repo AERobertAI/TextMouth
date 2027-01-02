@@ -199,12 +199,7 @@ struct TranscriptCleanupRuleSet: Codable, Equatable, Sendable {
 
     /// The day `text` names, written as "2026-10-04", in the user's own
     /// words: "October 4, 2026"; `text` itself when it names no day.
-    static func dayName(_ text: String) -> String {
-        guard let day = day(text) else { return text }
-        return day.formatted(Date.FormatStyle(
-            date: .long, time: .omitted, locale: InterfaceLanguage.current.locale, timeZone: TimeZone(identifier: "UTC") ?? .gmt
-        ))
-    }
+    static func dayName(_ text: String) -> String { text.interfaceDate }
 }
 
 // MARK: - Reading a File Written by Hand

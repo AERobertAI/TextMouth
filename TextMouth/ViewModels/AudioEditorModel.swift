@@ -80,13 +80,8 @@ final class AudioEditorModel: ObservableObject {
     /// as the window opens, and every change to them is kept there again
     /// (`AudioEditSession.keepMarkers`).
     @Published var markers: [AudioEditMarker] = [] {
-        didSet {
-            // Revert has already committed the empty list with the undo.
-            if !isReverting { session.keepMarkers(markers) }
-        }
+        didSet { session.keepMarkers(markers) }
     }
-    /// No new marker can join the set the listener agreed to delete.
-    var isReverting = false
     /// Whether Export also writes the chapter markers and the markers
     /// beside the exported audio as an Audacity label file (FMT06,
     /// `exportLabels(beside:)`): off until it is checked in Export Audio,
@@ -228,6 +223,8 @@ final class AudioEditorModel: ObservableObject {
         sessionChanges = session.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
+        session.onMarkersChanged = { [weak self] in self?.markers = $0 }
+        session.onMarkerFailure = { [weak self] in self?.announceFailure($0) }
         player.onTime = { [weak self] time in self?.playerMoved(to: time) }
         player.onStop = { [weak self] in self?.playerStopped() }
         shortcutObserver = NotificationCenter.default.addObserver(
