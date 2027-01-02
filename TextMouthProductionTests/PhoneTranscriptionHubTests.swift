@@ -596,7 +596,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         let scene = try makeScene("Phone Transcribe Offer")
         let book = try scene.world.makeSilentAudioBook(title: "Harbour Bells", trackDurations: [3, 2])
         var looks: [Int] = []
-        scene.hub.refreshTranscribed = { looks.append($0.count) }
+        scene.hub.lookAtAudiobooks = { looks.append($0.library.books.count) }
         scene.hub.listen(to: scene.world.library)
         scene.hub.listen(to: scene.world.library)
 

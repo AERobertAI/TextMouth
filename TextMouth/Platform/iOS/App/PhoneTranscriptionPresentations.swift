@@ -189,7 +189,7 @@ enum PhoneTranscriptionWiring {
             guard let hub, let model else { return }
             hub.appChanged(isActive: true)
             // Another device that shares the library may have transcribed a book meanwhile.
-            hub.lookForTranscripts(in: model.library)
+            Task { await hub.lookAtAudiobooks(model.library) }
         }
         model.lifeCycle.onDidEnterBackground { [weak hub] in
             hub?.appChanged(isActive: false)

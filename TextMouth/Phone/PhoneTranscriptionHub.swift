@@ -164,8 +164,9 @@ final class PhoneTranscriptionHub: ObservableObject {
     /// Begins work the system must let finish should the app leave the screen, and returns what ends it: the life
     /// cycle's hold, which covers a transcription the system gave no continued task.
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
-    /// Looks for the books' transcripts again (`TranscribedBooks.refresh`); a test counts the looks instead.
-    var refreshTranscribed: @MainActor ([Book]) async -> Void = { await TranscribedBooks.shared.refresh($0) }
+    /// Looks again at what the rows of a library's audiobooks can't tell (`LibraryViewModel.lookAtAudiobooks(temporaryBooks:)`);
+    /// a test counts the looks instead.
+    var lookAtAudiobooks: @MainActor (LibraryViewModel) async -> Void = { await $0.lookAtAudiobooks() }
 
     /// The card the Library shows, or nil for none.
     @Published private(set) var card: PhoneTranscriptionCard?
@@ -312,8 +313,8 @@ final class PhoneTranscriptionHub: ObservableObject {
     // MARK: - The Library and the App
 
     /// Starts following `library`, once: an offer to transcribe accepted after an import is kept for its sheet
-    /// (`showAcceptedOffer(in:questionWaiting:)`), and the books' transcripts are looked for whenever the number of
-    /// books changes, as the Mac's Library window looks (`LibraryTranscriptionSupport`), so the rows say Transcribed.
+    /// (`showAcceptedOffer(in:questionWaiting:)`), and the audiobooks are looked at whenever the number of books changes, as
+    /// the Mac's Library window looks (`LibraryTranscriptionSupport`), so the rows say Transcribed and offer Edit Manifest….
     func listen(to library: LibraryViewModel) {
         guard listeningTo == nil else { return }
         listeningTo = library
@@ -328,17 +329,10 @@ final class PhoneTranscriptionHub: ObservableObject {
             .sink { [weak self, weak library] _ in
                 MainActor.assumeIsolated {
                     guard let self, let library else { return }
-                    self.lookForTranscripts(in: library)
+                    Task { await self.lookAtAudiobooks(library) }
                 }
             }
             .store(in: &subscriptions)
-    }
-
-    /// Looks for the books' transcripts again, as when the app becomes active: another device that shares the library
-    /// may have transcribed a book.
-    func lookForTranscripts(in library: LibraryViewModel) {
-        let books = library.library.books
-        Task { await refreshTranscribed(books) }
     }
 
     /// The app became active, or left the screen (`isActive` false).

@@ -49,3 +49,18 @@ final class TrackFolderBooks: ObservableObject {
         bookIDs = found
     }
 }
+
+extension LibraryViewModel {
+    /// Looks again at what no row says of an audiobook: whether it has a
+    /// transcript (`TranscribedBooks`), and whether it plays a folder of tracks
+    /// (`TrackFolderBooks`). The Mac's Library windows and the iPhone's app ask
+    /// for it as they appear, as the number of books changes, and as TextMouth
+    /// becomes active. The open temporary books are looked at too (FR131), since
+    /// their readers offer commands by the same two stores, and a look forgets
+    /// what it isn't shown.
+    func lookAtAudiobooks(temporaryBooks: TemporaryBookSessions = .shared) async {
+        let books = library.books + temporaryBooks.books
+        await TranscribedBooks.shared.refresh(books)
+        await TrackFolderBooks.shared.refresh(books)
+    }
+}

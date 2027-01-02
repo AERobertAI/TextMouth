@@ -182,7 +182,7 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         let second = audiobook("Withdrawals")
         let library = PhoneLibraryFixture.model(books: [first, second])
         let hub = PhoneTranscriptionHub(center: TranscriptionJobCenter(), editor: PhoneFileEditorHub())
-        hub.refreshTranscribed = { _ in }
+        hub.lookAtAudiobooks = { _ in }
         hub.listen(to: library)
         // A book that left between acceptance and dismissal cannot hold up
         // the books still in the Library.

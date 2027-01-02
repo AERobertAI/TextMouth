@@ -756,15 +756,9 @@ struct LibraryTranscriptionSupport: ViewModifier {
             // The rows' facts their packages hold: which audiobooks have a
             // transcript (FR05), and which play a folder of tracks, whose
             // manifest can be edited (FR17).
-            .task(id: library.library.books.count) {
-                await TranscribedBooks.shared.refresh(library.library.books)
-                await TrackFolderBooks.shared.refresh(library.library.books)
-            }
+            .task(id: library.library.books.count) { await library.lookAtAudiobooks() }
             .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didBecomeActiveNotification)) { _ in
-                Task {
-                    await TranscribedBooks.shared.refresh(library.library.books)
-                    await TrackFolderBooks.shared.refresh(library.library.books)
-                }
+                Task { await library.lookAtAudiobooks() }
             }
     }
 }

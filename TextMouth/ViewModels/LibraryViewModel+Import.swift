@@ -1261,6 +1261,7 @@ extension LibraryViewModel {
             // Nobody else has seen the owner, so the book is there to claim.
             guard let id = sessions.begin(owner) else { return .failure(CocoaError(.fileNoSuchFile)) }
             readerOpener(id)
+            Task { await lookAtAudiobooks(temporaryBooks: sessions) }
             return .success(id)
         }
     }
@@ -1289,6 +1290,7 @@ extension LibraryViewModel {
         } else {
             ids.forEach { readerOpener($0) }
         }
+        Task { await lookAtAudiobooks(temporaryBooks: sessions) }
     }
 
     /// Lays over the library's row of a temporary book what the listener did in it after the library's copy was made:

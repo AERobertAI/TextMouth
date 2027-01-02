@@ -89,34 +89,6 @@ enum PhoneFileEditorWiring {
             .sink { _ in
                 PhoneFocusRegistry.shared.returnVoiceOver(to: .bookActions)
             }
-        lookForTrackFolders(in: model.library)
-    }
-
-    /// The subscriptions that look for folders of tracks, kept for the
-    /// app's life.
-    private static var trackFolderLooks = Set<AnyCancellable>()
-
-    /// Keeps the app's store of the audiobooks that play a folder of tracks
-    /// (`TrackFolderBooks`) current on the iPhone, as the Mac's Library
-    /// window does: looked for off the main thread as the app starts, as the
-    /// number of books changes, and as TextMouth becomes active. A Library
-    /// row offers Edit Manifest… by it.
-    private static func lookForTrackFolders(in library: LibraryViewModel) {
-        let look: @MainActor () -> Void = { [weak library] in
-            guard let library else { return }
-            Task { await TrackFolderBooks.shared.refresh(library.library.books) }
-        }
-        // The library sends the new value before storing it. Read the books a turn of the main queue later.
-        library.libraryPublisher
-            .map(\.books.count)
-            .removeDuplicates()
-            .receive(on: DispatchQueue.main)
-            .sink { _ in MainActor.assumeIsolated { look() } }
-            .store(in: &trackFolderLooks)
-        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { _ in MainActor.assumeIsolated { look() } }
-            .store(in: &trackFolderLooks)
     }
 }
 
