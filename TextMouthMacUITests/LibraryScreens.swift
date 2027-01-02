@@ -122,7 +122,8 @@ final class LibraryScreens: ScreenWalk {
     /// The windows that stand beside the Library's.
     private func readWindows() throws {
         try read("About TextMouth", showing: "Version", partly: true, closing: .closeWindow) {
-            try menu("TextMouth", "About TextMouth")
+            // The item has the name of the build that the tests run in.
+            try menu("TextMouth", "About TextMouth Test")
         }
         try read("Search Library", showing: " matches in ", partly: true, closing: .closeWindow) {
             key("f", [.option, .command])
