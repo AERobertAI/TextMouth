@@ -49,6 +49,18 @@ INVOCATION = re.compile(r"^Command line invocation:\n[ \t]+(\S[^\n]*)", re.M)
 TEST_ACTION = re.compile(r"(?<!\S)test(-without-building)?(?!\S)")
 ITERATIONS_SETTING = re.compile(r"(?<!\S)-test-iterations\s+(\d+)")
 RETRY_SETTING = re.compile(r"(?<!\S)-retry-tests-on-failure(?!\S)")
+# The fewest and the most times a request may ask for every test to run.
+FEWEST_ITERATIONS, MOST_ITERATIONS = 2, 100
+
+
+def iterations_of(request):
+    """How many times `request`'s "test_iterations" asks each test to run: FEWEST_ITERATIONS to MOST_ITERATIONS, or 1 for none and
+    for any other value. A shared list refuses a part with such a value (`shared_list.read_part`, TL149)."""
+    count = request.get("test_iterations") if isinstance(request, dict) else None
+    if isinstance(count, bool) or not isinstance(count, int) or not FEWEST_ITERATIONS <= count <= MOST_ITERATIONS:
+        return 1
+    return count
+
 
 # A summary names a failed test even when XCTest gave no source location (a timeout, TL41).
 # The iPhone can add its bundle. Requiring Class.test excludes the closing "FAILED in 5 seconds".

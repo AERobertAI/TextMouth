@@ -187,20 +187,13 @@ def parallel_arguments(request):
             "-maximum-parallel-testing-workers", str(workers)]
 
 
-# The fewest and most times a request may ask for every test to run (a flaky test hunt, sent by hand).
-MIN_TEST_ITERATIONS = 2
-MAX_TEST_ITERATIONS = 100
-
-
 def iteration_arguments(request):
-    """The xcodebuild arguments that run every test the request's "test_iterations" times (MIN_TEST_ITERATIONS to
-    MAX_TEST_ITERATIONS), or none for any other value. A failure in any iteration fails the run, since a run that repeats
-    its tests takes no retry (`test_command.retry_arguments`). A request sent by hand asks for it to prove a fix for a
-    flaky test. A normal suite leaves it unset."""
-    count = request.get("test_iterations")
-    if isinstance(count, bool) or not isinstance(count, int) or not MIN_TEST_ITERATIONS <= count <= MAX_TEST_ITERATIONS:
-        return []
-    return ["-test-iterations", str(count)]
+    """The xcodebuild arguments that run every test the request's "test_iterations" times (`test_tries.iterations_of`), or none
+    without it. A failure in any iteration fails the run, since a run that repeats its tests takes no retry
+    (`test_command.retry_arguments`). A request sent by hand asks for it to prove a fix for a flaky test. A normal suite
+    leaves it unset."""
+    count = test_tries.iterations_of(request)
+    return ["-test-iterations", str(count)] if count > 1 else []
 
 
 def runner_arguments(request, skips):
