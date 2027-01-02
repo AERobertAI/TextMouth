@@ -1,6 +1,7 @@
 import AppIntents
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -240,16 +241,30 @@ final class AppActionsTests: XCTestCase {
 
     // MARK: - Add to Library
 
+    /// The files that an action gave to be imported.
+    private var imported: [URL] = []
+
+    /// Has the actions find an empty library, whose imports only record their
+    /// files in `imported`. The folder of the files goes with the test.
+    private func recordImports() {
+        let shelf = shelve([])
+        AppActions.install(AppActions.App(library: { shelf }, importCopies: { [weak self] in self?.imported += $0 }))
+        addTeardownBlock { @MainActor [weak self] in
+            self?.imported.map { $0.deletingLastPathComponent() }.forEach(WebFetcher.discard)
+        }
+    }
+
+    /// The names of the folders with files to import.
+    private var foldersToImport: Set<String> {
+        Set((try? FileManager.default.contentsOfDirectory(atPath: MachineLocalPaths.webDownloads.path)) ?? [])
+    }
+
     /// The files are copied, since the system takes them back as the action
     /// ends: each under its own name, beside another of that name, and never
-    /// outside the folder.
+    /// outside the folder, which is one of the app's own. An iPhone lets no app
+    /// make a file in the Inbox, where another app's files come.
     func testFilesAreCopiedForTheImportEachUnderANameOfItsOwn() async throws {
-        let folder = try makeSandboxDirectory("ActionCopies").appendingPathComponent("New", isDirectory: true)
-        var imported: [URL] = []
-        let shelf = LibraryViewModel(initializeServices: false)
-        AppActions.install(AppActions.App(
-            library: { shelf }, folderForCopies: { folder }, importCopies: { imported += $0 }
-        ))
+        recordImports()
         let original = try makeSandboxDirectory("ActionOriginals").appendingPathComponent("Towpath.txt")
         try Data("By the lock".utf8).write(to: original)
 
@@ -263,15 +278,35 @@ final class AppActionsTests: XCTestCase {
 
         XCTAssertEqual(imported.prefix(2).map(\.lastPathComponent), ["Towpath.txt", "Towpath 2.txt"])
         XCTAssertEqual(try imported.map { try String(contentsOf: $0, encoding: .utf8) }, ["By the lock", "By the weir", "Outside"])
-        XCTAssertEqual(Set(imported.map { $0.deletingLastPathComponent().standardizedFileURL.path }), [folder.standardizedFileURL.path])
+        let folders = Set(imported.map { $0.deletingLastPathComponent().standardizedFileURL })
+        XCTAssertEqual(folders.count, 1)
+        XCTAssertEqual(
+            folders.first?.deletingLastPathComponent().path, MachineLocalPaths.webDownloads.standardizedFileURL.path
+        )
         XCTAssertTrue(FileManager.default.fileExists(atPath: original.path), "the shortcut's own file was moved")
+    }
+
+    /// A file that can't be copied is told of, and nothing is imported: no copy
+    /// of the files before it stays on the disk.
+    func testAFileThatIsGoneIsToldOfAndLeavesNothing() async throws {
+        recordImports()
+        let gone = try makeSandboxDirectory("ActionGone").appendingPathComponent("Slipway.txt")
+        let before = foldersToImport
+        let action = AddToLibraryIntent()
+        action.files = [IntentFile(data: Data("By the lock".utf8), filename: "Towpath.txt"), IntentFile(fileURL: gone)]
+        let words = await refusal { _ = try await action.perform() }
+        XCTAssertTrue(words?.contains("Slipway.txt") == true, words ?? "It refused nothing")
+        XCTAssertEqual(foldersToImport, before)
+
+        action.files = []
+        let ofNone = await refusal { _ = try await action.perform() }
+        XCTAssertEqual(ofNone, "Nothing Imported")
+        XCTAssertEqual(imported, [])
     }
 
     /// The answer is what TextMouth says as an import begins.
     func testAddToLibraryAnswersThatTheImportBegins() async throws {
-        let folder = try makeSandboxDirectory("ActionAnswer")
-        let shelf = LibraryViewModel(initializeServices: false)
-        AppActions.install(AppActions.App(library: { shelf }, folderForCopies: { folder }))
+        recordImports()
         let words = try await AppActions.add([IntentFile(data: Data("By the lock".utf8), filename: "Towpath.txt")])
         XCTAssertEqual(words, "Importing Towpath")
     }

@@ -184,8 +184,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             aPlayWaits: { [session = model.session] in session.aPlayWaits },
             collectingPlayRefusals: { try await PhoneAudioSession.shared.collectingRefusals(during: $0) },
             pause: { [session = model.session] in session.pauseFromAnywhere() },
-            folderForCopies: { PhoneImportCopier.inboxFolder },
-            importCopies: { PhoneImportCopier.shared.receiveOpenedFiles($0, sayingSo: false) }
+            importCopies: { PhoneImportCopier.shared.addForAnAction($0) }
         ))
     }
 

@@ -62,15 +62,17 @@ final class AppActionsUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "No reader came up:\n\(app.debugDescription)")
     }
 
-    /// Add to Library takes a file as a shortcut in the share sheet gives one, and the book comes into the library and
-    /// opens, as a file that another app sends does. The action has no phrase for Siri, so nothing but the app's own use
-    /// of its type keeps it in the program.
+    /// Add to Library takes a file as a shortcut in the share sheet gives one, and the book is listed in the Library, which
+    /// stays on screen. The action has no phrase for Siri, so nothing but the app's own use of its type keeps it in the
+    /// program.
     func testAddToLibraryAddsAFileThatAShortcutGives() async throws {
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.buttons["Add to Library"].becomesHittable(within: Self.patience), "No Library:\n\(app.debugDescription)")
         let file = IntentFile(fileURL: URL(fileURLWithPath: try Self.bookPath()))
         _ = try await actions["AddToLibraryIntent"].makeIntent(files: [file]).run()
-        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The book never opened:\n\(app.debugDescription)")
+        XCTAssertTrue(button(beginning: Self.bookTitle, in: app).appears(within: Self.patience),
+                      "The book was never listed:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Play"].exists, "The book opened")
     }
 
     /// Add from URL fetches the page at an address, from the tests' own server, and the page is listed in the Library. No

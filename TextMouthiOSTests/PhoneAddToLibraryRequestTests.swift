@@ -91,6 +91,32 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(returns, 1)
     }
 
+    /// What an action in Shortcuts gives (FR128) comes into Library Root and isn't opened, though no book plays: the one
+    /// that the listener reads stays the one that Continue Listening goes on with.
+    @MainActor
+    func testAnActionsFilesComeInUnopened() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        defer {
+            sandbox.restore()
+            for book in library.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        let opened = OpenedBooks(recordingFor: library)
+        let copier = PhoneImportCopier(model: try makeModel(over: library), inbox: nil)
+        let file = try makeSandboxDirectory("action").appendingPathComponent("Tools.txt")
+        try Data("Use a number two screwdriver.".utf8).write(to: file)
+
+        copier.addForAnAction([file])
+
+        XCTAssertTrue(eventually(within: 30) { !library.library.books.isEmpty }, library.errorMessage ?? "Nothing was added")
+        waitForQueuedImports(in: library)
+        XCTAssertEqual(library.library.books.map(\.title), ["Tools"])
+        XCTAssertEqual(library.library.books.map(\.folderPath), [""])
+        XCTAssertTrue(library.readingList.bookIDs.isEmpty)
+        XCTAssertEqual(opened.ids, [])
+    }
+
     /// Remove says that a sent file is gone, and has VoiceOver leave the file's row in Settings, which goes with it (B325).
     /// After Keep the row stays, so a removal that comes later moves nothing. The copier is this test's own, over a folder
     /// that stands for the Inbox.

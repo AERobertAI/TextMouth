@@ -648,12 +648,15 @@ extension LibraryViewModel {
     }
 
     /// At startup, clear abandoned extraction directories and the temporary
-    /// ZIPs a quit left behind, off the main thread. Both sweeps leave
-    /// active imports alone, including another running copy's.
+    /// ZIPs a quit left behind, off the main thread, and the files that came
+    /// from the web or from an action in Shortcuts to be imported: an action's
+    /// stay for a day. The sweeps leave active imports alone, including
+    /// another running copy's.
     func removeLeftoverArchiveExtractions() {
         DispatchQueue.global(qos: .utility).async {
             ArchiveStandIn.removeLeftovers()
             ArchiveExtractionDirectory.removeLeftovers()
+            WebFetcher.sweepStaleDownloads(now: Date())
         }
     }
 

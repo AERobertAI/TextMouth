@@ -1,8 +1,8 @@
 import AppIntents
 
 /// Add to Library as an action in Shortcuts, and so in the share sheet
-/// (FR128): adds books, audio files, and whatever else TextMouth reads, as
-/// files that another app sends.
+/// (FR128): adds books, audio files, and whatever else TextMouth reads to the
+/// library's top folder, and opens none of them.
 struct AddToLibraryIntent: AppIntent {
     // Translators: Title of an action in Shortcuts. Title case.
     static let title = LocalizedStringResource("common.addToLibrary", defaultValue: "Add to Library", table: "Intents")

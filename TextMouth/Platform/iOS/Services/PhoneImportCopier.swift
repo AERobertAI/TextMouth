@@ -299,6 +299,15 @@ final class PhoneImportCopier: ObservableObject {
         }
     }
 
+    /// Copies and imports `urls`, which an action in Shortcuts gave (FR128),
+    /// as if picked over All Items: into Library Root, and not opened. Opened,
+    /// the book would be the one that Continue Listening goes on with. The
+    /// action says "Importing Dune" itself.
+    func addForAnAction(_ urls: [URL]) {
+        let top = LibraryLocation(category: .allItems, folderPath: "")
+        enqueue(Request(urls: urls, destination: .library(PhoneAddToLibraryRequest(location: top))))
+    }
+
     /// Says why the picker gave no files, `error`, in the library's alert, as
     /// the Mac's does: the system's own words, with no file to name. The
     /// sheet only stayed as it was, and nothing was heard (B85).
@@ -326,16 +335,15 @@ final class PhoneImportCopier: ObservableObject {
     /// Takes `urls`, sent by another app: held until the library has
     /// started, then copied and imported. With a book playing, the book goes
     /// on and nothing is said until the import ends; otherwise "Importing
-    /// Dune" is said, unless an action in Shortcuts answers with it
-    /// (`sayingSo`, FR128), and the book opens once imported.
-    func receiveOpenedFiles(_ urls: [URL], numberedNames: [URL: String] = [:], sayingSo: Bool = true) {
+    /// Dune" is said, and the book opens once imported.
+    func receiveOpenedFiles(_ urls: [URL], numberedNames: [URL: String] = [:]) {
         guard !urls.isEmpty else { return }
         guard library.hasStartedLibrary else {
             holding.hold(urls)
             return
         }
         let route = PhoneImportHolding.route(isBookPlaying: model.session.isAnyBookPlaying)
-        if sayingSo, route == .importAndOpen,
+        if route == .importAndOpen,
            let sentence = ImportProgressWording.starting(urls) {
             PhoneAnnouncer.say(sentence)
         }
@@ -730,7 +738,7 @@ final class PhoneImportCopier: ObservableObject {
 
     /// `Documents/Inbox`, where iOS puts a copy of a file Mail and other
     /// apps send; nil if there is no Documents folder.
-    static var inboxFolder: URL? {
+    private static var inboxFolder: URL? {
         #if DEBUG
         if let folder = PhoneLaunchRequest.inbox(ProcessInfo.processInfo.environment) { return folder }
         #endif

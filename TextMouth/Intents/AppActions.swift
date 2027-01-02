@@ -36,11 +36,9 @@ enum AppActions {
         }
         /// Pauses the book heard, and any that is about to play.
         var pause: () -> Void = {}
-        /// A folder for copies of the files that a shortcut gives. The app
-        /// removes them there, once imported or a day later.
-        var folderForCopies: () -> URL? = { nil }
-        /// Imports such copies as files that another app sends. It says nothing
-        /// as it begins, which is the action's to say.
+        /// Imports these files, copies of what a shortcut gave, into the
+        /// library's top folder, and opens none. It says nothing as it begins,
+        /// which is the action's to say.
         var importCopies: ([URL]) -> Void = { _ in }
     }
 
@@ -239,16 +237,16 @@ enum AppActions {
         return words
     }
 
-    /// Adds `files` to the library as files that another app sends, and returns
-    /// what the iPhone says as an import begins.
+    /// Adds `files` to the library as the app's own Add to Library does, and
+    /// returns what the iPhone says as an import begins.
     ///
     /// The files are the action's only while it runs, and the import goes on
     /// after it, so copies of the app's own are imported.
     static func add(_ files: [IntentFile]) async throws -> String {
+        guard !files.isEmpty else { throw ActionRefusal(words: ImportProgressWording.nothingImportedTitle) }
         _ = try await library()
-        guard let folder = app.folderForCopies() else { throw CancellationError() }
         do {
-            let copies = try await Task.detached { try copy(files, into: folder) }.value
+            let copies = try await Task.detached { try Self.copies(of: files) }.value
             app.importCopies(copies)
             return ImportProgressWording.starting(copies) ?? ""
         } catch {
@@ -256,35 +254,33 @@ enum AppActions {
         }
     }
 
-    /// Copies `files` into `folder` by their own names, and returns the copies.
-    private nonisolated static func copy(_ files: [IntentFile], into folder: URL) throws -> [URL] {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return try files.map { try copy($0, into: folder) }
+    /// Copies `files` by their own names into a new folder, and returns the
+    /// copies. The folder lies beside what Add from URL fetches, and as long: a
+    /// question about a file may be answered hours after its import. Nothing
+    /// stays when one of the files can't be copied.
+    private nonisolated static func copies(of files: [IntentFile]) throws -> [URL] {
+        WebFetcher.sweepStaleDownloads(now: Date())
+        let folder = MachineLocalPaths.webDownloads.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return try files.map { try copy($0, into: folder) }
+        } catch {
+            WebFetcher.discard(folder)
+            throw error
+        }
     }
 
-    /// Copies `file` into `folder`, and returns the copy. Two actions at once
-    /// may copy into one folder, as the iPhone's are: a name that the other
-    /// took between the look for a free one and the copy is never written
-    /// over, and the next name is tried.
+    /// Copies `file` into `folder`, and returns the copy.
     private nonisolated static func copy(_ file: IntentFile, into folder: URL) throws -> URL {
-        // How often it looks for another name after it found its own taken.
-        let mostNamesTried = 20
-        var tries = 0
-        while true {
-            let copy = freePlace(for: file.filename, in: folder)
-            do {
-                if let original = file.fileURL {
-                    let isLent = original.startAccessingSecurityScopedResource()
-                    defer { if isLent { original.stopAccessingSecurityScopedResource() } }
-                    try FileManager.default.copyItem(at: original, to: copy)
-                } else {
-                    try file.data.write(to: copy, options: .withoutOverwriting)
-                }
-                return copy
-            } catch let error as CocoaError where error.code == .fileWriteFileExists && tries < mostNamesTried {
-                tries += 1
-            }
+        let copy = freePlace(for: file.filename, in: folder)
+        guard let original = file.fileURL else {
+            try file.data.write(to: copy)
+            return copy
         }
+        let isLent = original.startAccessingSecurityScopedResource()
+        defer { if isLent { original.stopAccessingSecurityScopedResource() } }
+        try FileManager.default.copyItem(at: original, to: copy)
+        return copy
     }
 
     /// A place in `folder` that nothing has yet, for a file called `name`:

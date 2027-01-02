@@ -104,10 +104,12 @@ enum WebFetchResult: Equatable, Sendable {
 }
 
 extension MachineLocalPaths {
-    /// Files fetched from web addresses waiting to be imported (FR67), each
-    /// in a folder of its own, on this device's own disk beside the feeds'
-    /// (`feedDownloads`). A folder an interrupted import left is removed
-    /// when the next fetch begins (`WebFetcher.sweepStaleDownloads(now:)`).
+    /// Files fetched from web addresses (FR67), and copies of those that an
+    /// action in Shortcuts gave (FR128), waiting to be imported, each fetch's
+    /// or action's in a folder of its own, on this device's own disk beside
+    /// the feeds' (`feedDownloads`). A folder that stayed is removed as
+    /// TextMouth starts and when the next fetch or action begins
+    /// (`WebFetcher.sweepStaleDownloads(now:)`).
     static var webDownloads: URL {
         root.appendingPathComponent("Web Downloads", isDirectory: true)
     }
@@ -129,8 +131,8 @@ enum WebFetcher {
     /// (`FeedParser.maximumBytes`).
     static let maximumFileBytes: Int64 = 2 * 1_024 * 1_024 * 1_024
 
-    /// How long a download's folder may wait before the next fetch removes
-    /// it: longer than any import, password question included.
+    /// How long a download's folder may wait before a sweep removes it:
+    /// longer than any import, password question included.
     static let staleAfter: TimeInterval = 24 * 3_600
 
     /// What a request says it takes: web pages and books first, then

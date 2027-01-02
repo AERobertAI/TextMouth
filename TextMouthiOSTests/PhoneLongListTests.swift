@@ -216,21 +216,6 @@ final class PhoneLongListTests: XCTestCase {
         }
     }
 
-    /// The app's model over `library`, with settings, sounds and a session of the test's own.
-    private func makeModel(over library: LibraryViewModel) throws -> PhoneAppModel {
-        let preferences = makeSandboxedPreferences("long-list-model")
-        let config = makeConfigService(fileURL: try makeSandboxDirectory("Long List").appendingPathComponent("config.json"))
-        let settings = SettingsViewModel(
-            notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: preferences
-        )
-        let sounds = SoundEffectService(preferences: preferences, player: SilentSoundEffectPlayer())
-        let session = PhoneSession(
-            library: library, settings: settings, soundEffects: sounds, notificationCenter: NotificationCenter(),
-            preferences: preferences, config: config
-        )
-        return PhoneAppModel(library: library, settings: settings, soundEffects: sounds, session: session, config: config)
-    }
-
     /// Among thousands of rows, Headings opens at the current heading and Bookmarks at the bookmark at the place being read. The
     /// row must be on screen when VoiceOver is asked for it, since VoiceOver can't be sent to one below it.
     func testHeadingsAndBookmarksOpenAtTheirPlace() throws {
@@ -291,5 +276,23 @@ final class PhoneLongListTests: XCTestCase {
     private func shows(_ path: IndexPath, in window: UIWindow) -> Bool {
         guard let list = collection(in: window), let row = list.cellForItem(at: path) else { return false }
         return list.bounds.inset(by: list.adjustedContentInset).contains(row.frame)
+    }
+}
+
+extension XCTestCase {
+    /// The app's model over `library`, with settings, sounds and a session of the test's own.
+    @MainActor
+    func makeModel(over library: LibraryViewModel) throws -> PhoneAppModel {
+        let preferences = makeSandboxedPreferences("phone-model")
+        let config = makeConfigService(fileURL: try makeSandboxDirectory("Phone Model").appendingPathComponent("config.json"))
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false, userDefaults: preferences
+        )
+        let sounds = SoundEffectService(preferences: preferences, player: SilentSoundEffectPlayer())
+        let session = PhoneSession(
+            library: library, settings: settings, soundEffects: sounds, notificationCenter: NotificationCenter(),
+            preferences: preferences, config: config
+        )
+        return PhoneAppModel(library: library, settings: settings, soundEffects: sounds, session: session, config: config)
     }
 }
