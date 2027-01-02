@@ -82,6 +82,24 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
         XCTAssertEqual(asked, [[false, false], [false, true], [true, true]])
     }
 
+    /// A registry that no test gave a setting asks as config.json says, at each question anew.
+    @MainActor
+    func testTheRegistryAsksAsTheStoredSettingSays() throws {
+        let config = ConfigService.shared
+        let stored = config.config.temporaryBookClosing
+        addTeardownBlock { @MainActor in config.config.temporaryBookClosing = stored }
+        let sessions = TemporaryBookSessions()
+        let (id, _, _) = try open(in: sessions)
+        config.config.temporaryBookClosing = .askWhenChanged
+        XCTAssertFalse(sessions.asksBeforeClosing(id))
+        config.config.temporaryBookClosing = .alwaysAsk
+        XCTAssertTrue(sessions.asksBeforeClosing(id))
+        sessions.noteChanged(id)
+        config.config.temporaryBookClosing = .deleteSilently
+        XCTAssertFalse(sessions.asksBeforeClosing(id))
+        sessions.endAll()
+    }
+
     // MARK: - An open book
 
     /// Saving the place changes nothing. A bookmark does, for good: taking it away again leaves the book changed, and the
