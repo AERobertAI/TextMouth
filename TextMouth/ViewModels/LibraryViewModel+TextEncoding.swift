@@ -582,7 +582,7 @@ extension LibraryViewModel {
         let write = MarkdownCacheService.BatchWrite(
             access: access, requiresJournal: true, leavesEditedText: leavesEditedText,
             isForColumnNames: choice == .tableReading(.columnNames) && !book.format.isSpreadsheet,
-            isWebReload: reloaded != nil
+            reloadedFrom: reloaded?.aside
         )
         var journalStays = false
         var saved = false

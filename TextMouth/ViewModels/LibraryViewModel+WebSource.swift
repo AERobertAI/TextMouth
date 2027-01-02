@@ -525,7 +525,7 @@ extension LibraryViewModel {
             // A book this device has yet to fetch holds no copy to protect or compare: it
             // takes what can be read, as the first device did when the address was added.
             isReload: !isFirstLoad,
-            heldBook: isFirstLoad || !download.isArchive ? nil : book
+            heldBook: isFirstLoad ? nil : book
         )
         var copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {

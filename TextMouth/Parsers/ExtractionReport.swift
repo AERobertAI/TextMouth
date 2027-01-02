@@ -142,9 +142,11 @@ package struct ExtractionReport: Equatable, Sendable {
     /// Whether everything the source holds was read: every chapter the
     /// reading order names, the pictures and the contents list of a damaged
     /// book, and, for a PDF, every page that needed OCR.
-    package var isComplete: Bool {
-        documentProblem == nil && omissions.isEmpty && missingPictureCount == 0 && !lacksContentsList && (pdf?.isComplete ?? true)
-    }
+    package var isComplete: Bool { lacksOnlyNamedParts && omissions.isEmpty && (pdf?.isComplete ?? true) }
+
+    /// Whether nothing is missing but whole chapters and pages, which can be
+    /// looked for by name in another copy of the book.
+    package var lacksOnlyNamedParts: Bool { documentProblem == nil && missingPictureCount == 0 && !lacksContentsList }
 
     /// Whether a page keeps the text its book has, since text recognition did
     /// clearly worse on it this time (B56, B225).

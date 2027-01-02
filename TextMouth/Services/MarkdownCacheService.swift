@@ -7,9 +7,15 @@ import TextMouthSearch
 
 extension ExtractionReport {
     /// Add may keep recovered words with a warning. A reload must refuse
-    /// them before publishing a package or rewriting an open book's cache.
-    func requireCompleteForReload() throws {
-        guard isComplete else { throw LibraryEditFailure(message: message) }
+    /// them before publishing a package or rewriting an open book's cache,
+    /// unless `held`, the library's copy, lacks the same. The publisher's file
+    /// then never had it, and the book would never be updated again (B515).
+    /// - Parameter file: The file `held` was read from, where a reload in
+    ///   place has already put another under its name.
+    func requireCompleteForReload(of held: Book? = nil, readFrom file: URL? = nil) throws {
+        guard !isComplete else { return }
+        if let held, MarkdownCacheService.lacksTheSame(held, readFrom: file ?? held.bookFileURL, as: self) { return }
+        throw LibraryEditFailure(message: message)
     }
 }
 
@@ -137,9 +143,9 @@ enum MarkdownCacheService {
         /// Whether the book is read again only to say its tables' column names
         /// (FR25), so a text without any to say stays as it is.
         fileprivate let isForColumnNames: Bool
-        /// A web reload must leave both the old text and index untouched
-        /// when the new file supplied only part of its text.
-        fileprivate let isWebReload: Bool
+        /// The book's earlier file, which a web reload has put aside. The old
+        /// text and index stay untouched when the new file lacks more of its text.
+        fileprivate let reloadedFrom: URL?
         /// A print upgrade must keep each marked word or leave the old text alone.
         fileprivate let checksPDFPlaces: Bool
 
@@ -147,10 +153,10 @@ enum MarkdownCacheService {
         init(
             access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false,
             isForColumnNames: Bool = false, expectedEdit: String? = nil, checksPDFPlaces: Bool = false,
-            isWebReload: Bool = false
+            reloadedFrom: URL? = nil
         ) {
             self.access = access
-            self.isWebReload = isWebReload
+            self.reloadedFrom = reloadedFrom
             self.checksPDFPlaces = checksPDFPlaces
             let protect = leavesEditedText || expectedEdit != nil || checksPDFPlaces
             self.leavesEditedText = protect
@@ -609,7 +615,7 @@ enum MarkdownCacheService {
             }
             // An open book bypasses staged import, which refuses a partial
             // copy. Protect its text here, before anything is written.
-            if batch?.isWebReload == true { try extracted.report.requireCompleteForReload() }
+            if let earlier = batch?.reloadedFrom { try extracted.report.requireCompleteForReload(of: book, readFrom: earlier) }
             if case .fileAskingFirst = source, extracted.report.pdf?.leavesTextsToChoose == true,
                let reading = heldReading(of: book, extracted, beside: earlierText, source: sourceFingerprint) {
                 throw PagesCameBackWithLess(reading: reading)
@@ -1139,6 +1145,23 @@ enum MarkdownCacheService {
               kept.pages.count == pages.pages.count, unread.contains(where: { kept.pageHoldsWord(at: $0 - 1) })
         else { return }
         throw PagesNotReadAgain(report: report)
+    }
+
+    /// Whether `held`, a book from the web, lacks all that `report` says its
+    /// new copy lacks: chapters, by their paths in the EPUB at `file`, or pages
+    /// that text recognition couldn't read, which have no word in the book's
+    /// text. Of anything else, such as a file that breaks off, nobody can say
+    /// whether the new copy has less of it.
+    fileprivate static func lacksTheSame(_ held: Book, readFrom file: URL, as report: ExtractionReport) -> Bool {
+        guard report.lacksOnlyNamedParts else { return false }
+        if let pages = report.pdf {
+            guard pages.recognitionStop == nil, let text = DatalessFiles.withoutDownloading({ try? loadFromCache(for: held) }),
+                  text.pages.count == pages.pages.count else { return false }
+            return !pages.pagesWhereOCRCouldNotRun.contains { text.pageHoldsWord(at: $0 - 1) }
+        }
+        guard held.format == .epub,
+              let known = try? EPUBParser.prepareBook(url: file, includesPages: false).report.omissions else { return false }
+        return Set(report.omissions.map(\.member)).isSubset(of: known.map(\.member))
     }
 
     /// The fingerprint of a cache just written with `digest` and `stamp` from

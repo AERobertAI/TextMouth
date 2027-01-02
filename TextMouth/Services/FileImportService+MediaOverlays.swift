@@ -127,7 +127,7 @@ extension FileImportService {
         let cancellation = ImportCancellation.current.flatMap { $0.isCancelled ? nil : $0 }
         var imported = try ImportCancellation.$current.withValue(cancellation) {
             let publish = { (run: inout ImportRun) in
-                try publishReadableBook(staged, from: staging, run: &run, refusingIncomplete: epub.web?.isReload == true, attachingTranscript: { book, index in
+                try publishReadableBook(staged, from: staging, run: &run, web: epub.web, attachingTranscript: { book, index in
                     try NarrationTranscript.attach(narration, to: book, index: index)
                 })
             }
