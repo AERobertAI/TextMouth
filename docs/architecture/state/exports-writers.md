@@ -165,6 +165,8 @@ Those words stand alone if the picture is missing.
   No export copies it.
 - Adding a writer: one new file plus one line in TextExportWriters.all, where the picker's order is the array's order.
   Scripts/agents/briefs/2026-10-19/export/interface-for-braille.md describes the interface.
+- The [braille writers](exports-braille.md) keep quotation marks, accented capitals and dashes in six-dot Italian.
+  In American and British braille they distinguish typed opening and closing quotation marks even after dots and before a note's number.
 
 ### How the dialog and the job use the writers
 <!-- id: how-dialog-job-use-writers; keys: BookExportConversion, converted files, failure sentence, picker choices, export tests, EPUBCheck tests, Word export failure; src: TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/WordDocExportWriter.swift, Scripts/test/areas.conf, TextMouthProductionTests/EPUBExportWriterTests.swift, TextMouthProductionTests/EPUBExportWriterNavigationTests.swift, TextMouthProductionTests/EPUBLinkAddressTests.swift, TextMouthProductionTests/ExportContentsListTests.swift, TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift, TextMouthProductionTests/EPUBExportRoundTripTests.swift, TextMouthProductionTests/EPUBExportRealBooksTests.swift, TextMouthProductionTests/EPUBCheckTests.swift, TextMouthProductionTests/MarkdownExportWriterTests.swift -->
