@@ -11,10 +11,8 @@ import XCTest
 ///
 /// Every test uses `FakeSpeechBufferSynthesizer`, which makes a quiet tone
 /// in memory, or gives the Mac's synthesizer a voice it refuses before any
-/// synthesizer exists: no test runs a real synthesizer or makes a sound,
-/// except the opt-in last one, skipped unless
-/// `TEXTMOUTH_REAL_SPEECH_EXPORT=1`, which writes a real voice into a file
-/// and plays nothing. Every file goes in a sandbox folder.
+/// synthesizer exists. The last one alone writes a real voice into its file.
+/// No test makes a sound, and every file goes in a sandbox folder.
 final class SpeechChapterRendererTests: XCTestCase {
 
     /// The voice every utterance names: no voice has it, and no test speaks
@@ -595,25 +593,14 @@ final class SpeechChapterRendererTests: XCTestCase {
         XCTAssertEqual(rendered.frameCount, 370 + 22_050)
     }
 
-    // MARK: - The Mac's Voice (opt-in)
+    // MARK: - The Mac's Voice
 
-    /// Opt-in, with `TEXTMOUTH_REAL_SPEECH_EXPORT=1`: the Mac's synthesizer
-    /// writes a sentence in the first installed US English voice that is
-    /// neither a Personal Voice nor a novelty voice into a CAF, through the
-    /// renderer, off the main thread, and the test prints how many seconds
-    /// of audio a second of rendering made. Writing into buffers plays
-    /// nothing aloud.
+    /// The Mac's synthesizer writes a sentence into a CAF, through the
+    /// renderer, off the main thread, and the sentence sounds in the file
+    /// (Q110). The test prints how many seconds of audio a second of
+    /// rendering made. Writing into buffers plays nothing aloud.
     func testTheMacsSynthesizerWritesASentenceIntoAFile() async throws {
-        guard ProcessInfo.processInfo.environment["TEXTMOUTH_REAL_SPEECH_EXPORT"] == "1" else {
-            throw XCTSkip("Set TEXTMOUTH_REAL_SPEECH_EXPORT=1 to write a real voice into a file; nothing is played.")
-        }
-        guard let voice = AVSpeechSynthesisVoice.speechVoices().first(where: { voice in
-            voice.language == "en-US"
-                && !voice.voiceTraits.contains(.isPersonalVoice)
-                && !voice.voiceTraits.contains(.isNoveltyVoice)
-        }) else {
-            throw XCTSkip("No US English voice is installed that is neither a Personal Voice nor a novelty voice.")
-        }
+        let voice = try OfflineRenderProbe.compactVoice()
         let identifier = voice.identifier
         let url = try makeChapterURL()
         let clock = ContinuousClock()
@@ -634,8 +621,11 @@ final class SpeechChapterRendererTests: XCTestCase {
         }
 
         let elapsed = (clock.now - start) / .seconds(1)
-        XCTAssertGreaterThan(rendered.frameCount, 0)
-        XCTAssertEqual(try AVAudioFile(forReading: url).length, rendered.frameCount)
+        let file = try AVAudioFile(forReading: url)
+        XCTAssertEqual(file.length, rendered.frameCount)
+        let speech = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: speech)
+        XCTAssertGreaterThan(ToneMeasurement.peak(SpeechRenderCompletenessTests.samples(of: speech)), 0.1, "The file holds no speech")
         let audioSeconds = Double(rendered.frameCount) / rendered.sampleRate
         print(
             "SpeechChapterRendererTests: \(voice.name) wrote \(audioSeconds) s of audio in \(elapsed) s, "
