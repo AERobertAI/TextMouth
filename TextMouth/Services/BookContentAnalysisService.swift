@@ -675,9 +675,9 @@ enum BookContentAnalysisService {
     /// Record `<tag>: <title>: <detail>` in the console and the debug log, as
     /// an event of the storage category (`DiagnosticLog`). The policy keeps
     /// the entry on one line, a line break in the title or the detail
-    /// becoming a space.
+    /// becoming a space. The detail can name a file.
     private static func logLine(_ tag: String, about book: Book, _ detail: String) {
-        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(detail)")
+        book.withBookLogging { DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(detail)") }
     }
 
     /// Analyzes `book`'s audio afresh from its file, or its folder of tracks,

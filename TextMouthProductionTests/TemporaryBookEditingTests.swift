@@ -552,6 +552,102 @@ final class TemporaryBookEditingTests: TemporaryBookTestCase {
         XCTAssertEqual(returns.value, 1)
     }
 
+    // MARK: - The log
+
+    /// Whoever reads the debug log learns nothing of what the temporary books were, whatever was done with them and whatever
+    /// went wrong: no line, not even a trace, has a title, the name of a file or a word of a text. What was done is there,
+    /// with the start of the book's ID.
+    @MainActor
+    func testTheLogTellsNothingOfWhatWasRead() async throws {
+        let (trace, preferences) = (DiagnosticLog.TraceSwitch.preference, TextMouthRuntime.current.preferences)
+        trace.write(true, to: preferences)
+        defer { preferences.removeObject(forKey: trace.key) }
+        let mark = UUID().uuidString.prefix(8)
+        /// What each title and each file's name has in it, and what each text has.
+        let (name, word) = ("Quillfeather\(mark)", "marrowby\(mark)")
+        /// Opens `url` as a book with a title that has the name in it, whatever its file says.
+        func openNamed(_ url: URL) throws -> Opened {
+            let opened = try open(url)
+            opened.library.updateBook(id: opened.id) { $0.title = "\(name) Tales" }
+            return opened
+        }
+
+        // A text that is read, and read again. Another file can't be opened at all.
+        let text = try openNamed(write("The \(word) ferry waits for Zoë.", to: "\(name) Letters.txt"))
+        let reader = openReader(on: try text.book(), in: text.library)
+        await waitForReaderToLoadYielding(reader)
+        reader.close()
+        _ = await text.library.readTextAgain(bookID: text.id, choosing: .textEncoding(.encoding("koi8-r")))
+        XCTAssertThrowsError(try TemporaryBook.make(from: write("No archive has \(word).", to: "\(name) Broken.epub")))
+
+        // Pictures that are described, then details that can't be written, and a file that can't be read any more.
+        let epub = sources.appendingPathComponent("\(name) Charts.epub")
+        try FileManager.default.moveItem(at: writePictureEPUB(
+            chapters: ["<h1>The \(word) boat</h1><p>The mail.</p><p><img src=\"../images/chart.png\"/></p>"],
+            pictures: ["chart.png": DrawnPictures.plainPNG(width: 120, height: 90)]
+        ), to: epub)
+        let charts = try openNamed(epub)
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The \(word) bars rise."))
+        _ = await charts.library.describePictures(
+            of: try charts.book(),
+            describer: PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+        )
+        let file = try charts.book().bookFileURL
+        let details = try charts.book().mergingEditableEPUBMetadata(EPUBParser.readMetadata(url: file))
+        var edited = details
+        edited.title = "\(name) Tables"
+        let refusing = EPUBMetadataWriter { _, file in throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: file.path]) }
+        let save = charts.library.saveEPUBMetadata(edited, openedAs: details, for: try charts.book(), writingToFile: true, writer: refusing)
+        XCTAssertNil(save.savedBook)
+        try Data("No archive".utf8).write(to: file)
+        XCTAssertNil(MarkdownCacheService.generateCacheContent(for: try charts.book()))
+
+        // Tracks with a manifest that is taken and one that isn't, and an export that lacks one of them.
+        try track("\(name) Evenings/01 \(name).wav", seconds: 0.5)
+        let evenings = try openNamed(track("\(name) Evenings/02 \(name).wav", seconds: 1).deletingLastPathComponent())
+        let tracks = try evenings.book()
+        for (numbers, isTaken) in [(["02", "01"], true), (["03"], false), (["01", "02"], true)] {
+            try writeManifest(#"{"tracks": ["\#(numbers.map { "\($0) \(name).wav" }.joined(separator: #"", ""#))"]}"#, of: tracks)
+            let place = try XCTUnwrap(AudioManifestLocation.find(in: tracks.bookFileURL))
+            let check = await OffMainWork.run { BookManifestEditSessions.take(tracks, manifestAt: place, digest: "", owed: []) }
+            if case .adopted = check { XCTAssertTrue(isTaken) } else { XCTAssertFalse(isTaken, "\(check)") }
+        }
+        try FileManager.default.removeItem(at: tracks.bookFileURL.appendingPathComponent("02 \(name).wav"))
+        let export = BookExportModel(books: [tracks], destination: try makeSandboxDirectory("Temporary Export"))
+        await export.load()
+        export.setChecked(true, for: .audio)
+        export.setConversionID(AudioExportFormat.wav.choiceID, for: .audio)
+        export.joinsTracks = false
+        let exported = await export.export()
+        XCTAssertEqual(exported?.failures.map(\.name), ["02 \(name).wav"])
+
+        // A cut in a recording, and the transcript of another.
+        let bells = try openNamed(track("\(name) Bells.wav", seconds: 2))
+        let session = try await AudioEditSession.open(bookID: bells.id, in: bells.library)
+        defer { session.close() }
+        try await session.perform(.cut(AudioTimeRange(start: 0.5, end: 1)))
+        _ = try await session.save()
+        let spoken = try openNamed(track("\(name)/01.wav", seconds: 20))
+        let gate = TranscriptionGate()
+        let center = try await transcribe(spoken, until: gate)
+        gate.open()
+        let isOver = await eventuallyHolds { center.current == nil }
+        XCTAssertTrue(isOver)
+
+        let hidden = "PROTECTED_BOOK"
+        for (opened, tags) in [
+            (text, ["TEXT_ENCODING_CHANGED"]), (charts, ["PICTURES_DESCRIBED", "EPUB_METADATA_WRITE_FAILED", hidden]),
+            (evenings, ["MANIFEST_EDIT_ADOPTED", hidden]), (bells, ["AUDIO_EDITS_SAVED"]),
+            (spoken, ["TRANSCRIPTION_STARTED", "TRANSCRIPTION_FINISHED"]),
+        ] {
+            opened.sessions.end(opened.id)
+            let lines = debugLogLines(containing: opened.id.logTag)
+            for tag in tags { XCTAssertTrue(lines.contains { $0.contains(tag) }, "\(tag) is not in \(lines)") }
+        }
+        TemporaryBook.waitForRemovals()
+        for told in [name, word] { XCTAssertEqual(debugLogLines(containing: told), []) }
+    }
+
     // MARK: - Closing while something works on the book
 
     /// Begins to transcribe the temporary audiobook `opened`, whose one track is "01.wav". The recognizer hears its first
