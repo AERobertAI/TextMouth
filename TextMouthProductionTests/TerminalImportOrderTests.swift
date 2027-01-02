@@ -196,6 +196,8 @@ final class TerminalImportOrderTests: XCTestCase, TerminalImportTesting {
     /// Has a command ask for each of `imports`, and hears them to the end.
     private func carryOut(_ imports: [Import]) async throws -> [String] {
         let trouble = imports.first?.trouble
+        // No save of an earlier event may come while the list can't be written.
+        LibraryPersistenceService.flushPendingSave()
         let list = TextMouthPaths.libraryIndexFile, before = try Data(contentsOf: list)
         let disk = try makeSandboxDirectory("terminal-disk")
         let destination = trouble == .move ? try makeDataDirectoryMoveDestination("terminal-moved") : disk
@@ -339,8 +341,13 @@ final class TerminalImportOrderTests: XCTestCase, TerminalImportTesting {
                 return lines + ["added \(copy.title)"]
             }
             if trouble == .unsavedList { return lines + ["\(copy.name), failed"] }
-            held[known] = Copy(name: copy.name, words: copy.words, file: copy.file, id: held[known].id)
-            return lines + ["replaced \(copy.title) \(held[known].id?.uuidString ?? "")"]
+            let id = held[known].id
+            // No book is replaced any more once the library is to be moved.
+            if trouble == .move, hasCome.withLock({ $0 }) {
+                return lines + ["\(copy.name), unavailable, \(copy.title) \(id?.uuidString ?? "")"]
+            }
+            held[known] = Copy(name: copy.name, words: copy.words, file: copy.file, id: id)
+            return lines + ["replaced \(copy.title) \(id?.uuidString ?? "")"]
         }
     }
 
