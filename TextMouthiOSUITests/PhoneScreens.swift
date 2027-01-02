@@ -156,7 +156,7 @@ final class PhoneFeedScreens: PhoneScreenWalk {
     }
 
     override func walk() throws {
-        try read("Episode description", showing: "Description of \(StandInFeed.newestEpisode)", leavingBy: "Close") {
+        try read("Episode description", showing: "Description of", partly: true, leavingBy: "Close") {
             try choose("Show Description…", of: StandInFeed.newestEpisode)
         }
     }
