@@ -198,6 +198,11 @@ struct BookReaderWindowView: View {
                     // Focuses the reader's media session, and has the menus
                     // ask afresh whether it can release the media controls.
                     viewModel.windowBecameKey()
+                    #if os(macOS)
+                    // Should the window have another delegate by now, the temporary book's guard goes in front of
+                    // that one: without it the window would close with no question.
+                    if let window = viewModel.hostWindow { TemporaryBookWindowGuard.install(on: window, bookID: bookID) }
+                    #endif
                 }
             ))
             .focusedValue(\.activeWindowType, .reader)
