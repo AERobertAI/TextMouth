@@ -193,6 +193,29 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         sessions.endAll()
     }
 
+    /// What still saves through the library's own writer is offered for no temporary book: the audio editor, the
+    /// transcript commands and Describe Pictures. The same files in the library are offered theirs.
+    func testNoMenuOffersWhatCannotBeSavedYet() throws {
+        let text = try TemporaryBook.make(from: note())
+        let sound = try TemporaryBook.make(from: tracks())
+        defer {
+            text.end()
+            sound.end()
+        }
+        XCTAssertEqual(PhoneBookActionCommand.commands(for: text.imported.book), [.goToSpokenPassage])
+        XCTAssertEqual(PhoneBookActionCommand.commands(for: sound.imported.book), [])
+        XCTAssertFalse(LibraryAudioCommand.isTranscribable(sound.imported.book))
+        XCTAssertFalse(LibraryAudioCommand.isAudioEditable(sound.imported.book))
+        XCTAssertFalse(LibraryViewModel.canDescribePictures(of: text.imported.book))
+
+        let theirs = try LibraryViewModel.importSource(
+            tracks().appendingPathComponent("01 First Evening.wav"), asksIfIndexFile: true, toFolder: shelf, observer: nil,
+            chapterNames: nil
+        ).book
+        XCTAssertTrue(LibraryAudioCommand.isAudioEditable(theirs))
+        XCTAssertTrue(PhoneBookActionCommand.commands(for: theirs).contains(.editAudio))
+    }
+
     /// The command's one call imports the item apart from the library and asks for a reader of the book, which the
     /// registry then knows. An item that is no book asks for none and leaves nothing.
     @MainActor

@@ -150,8 +150,11 @@ extension LibraryViewModel {
 
     /// The menu checks only in-memory answers. Even when temporarily
     /// unlocked, a protected book must leave no plain descriptions behind.
+    /// A temporary book (FR131) isn't offered it yet: the descriptions are
+    /// saved by the library's own writer, which takes nothing for such a book.
     nonisolated static func canDescribePictures(of book: Book) -> Bool {
-        book.supportsPictureDescriptions && !book.isProtectedForDisplay && !UnlockedSources.isUnlocked(book.bookFileURL)
+        book.belongsToSharedLibrary && book.supportsPictureDescriptions && !book.isProtectedForDisplay
+            && !UnlockedSources.isUnlocked(book.bookFileURL)
     }
 
     /// Describes pictures without author text and improves older machine
