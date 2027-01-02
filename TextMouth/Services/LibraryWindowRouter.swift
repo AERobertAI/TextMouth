@@ -372,13 +372,17 @@ final class LibraryWindowRouter: ObservableObject {
     static let finderOpenGracePeriod: TimeInterval = 2
 
     /// How long `action` waits for a Library window before the router asks
-    /// for one: no time at all, except for items opened from Finder, for
-    /// which SwiftUI shows a Library window itself (`finderOpenGracePeriod`).
+    /// for one: no time at all, except for what macOS hands the app from
+    /// outside, items opened from Finder and a link from another program
+    /// (FR73), for which SwiftUI shows a Library window itself
+    /// (`finderOpenGracePeriod`).
     private func libraryWindowRequestDelay(for action: GlobalAction) -> TimeInterval {
-        if case .openFiles = action {
+        switch action {
+        case .openFiles, .addFromURL:
             return Self.finderOpenGracePeriod
+        case .openBookFile, .newFromText, .importDAISYFolder, .goToLibrary, .openBookWindow, .continueToNextBook:
+            return 0
         }
-        return 0
     }
 
     /// Asks for a Library window once `delay` seconds have passed, if one

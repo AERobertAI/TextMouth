@@ -933,6 +933,43 @@ final class LibraryWindowRouterTests: XCTestCase {
         XCTAssertEqual(harness.takings, ["Library: \(GlobalAction.openFiles(items))"])
     }
 
+    /// A link from another program among the opened items (FR73) is no file:
+    /// the files are routed first, then the first link by itself, with its
+    /// web address, or with none when it can't be used.
+    func testALinkAmongOpenedItemsIsRoutedApartFromTheFiles() throws {
+        let harness = RouterHarness()
+        let appDelegate = AppDelegate()
+        appDelegate.router = harness.router
+        let book = URL(fileURLWithPath: "/Books/Volume.epub")
+        let link = try XCTUnwrap(URL(string: "textmouth://add?url=https%3A%2F%2Fexample.com%2Fbook.epub"))
+        let unusable = try XCTUnwrap(URL(string: "textmouth://add?url=file%3A%2F%2F%2Fetc%2Fpasswd"))
+        let address = try XCTUnwrap(URL(string: "https://example.com/book.epub"))
+
+        appDelegate.application(NSApp, open: [link, book, unusable])
+        XCTAssertEqual(harness.router.waitingActions, [.openFiles([book]), .addFromURL(address)])
+
+        appDelegate.application(NSApp, open: [unusable])
+        XCTAssertEqual(harness.router.waitingActions.last, .addFromURL(nil))
+    }
+
+    /// Like items opened from Finder, a link waits for the Library window
+    /// that SwiftUI shows for what macOS hands the app, and the router asks
+    /// for one only when none has come by the end of the grace period.
+    func testALinkAsksForALibraryWindowOnlyAfterTheGracePeriod() throws {
+        let harness = RouterHarness()
+        let action = GlobalAction.addFromURL(try XCTUnwrap(URL(string: "https://example.com/book.epub")))
+
+        harness.router.route(action)
+        harness.advance(by: LibraryWindowRouter.finderOpenGracePeriod - 0.5)
+        XCTAssertEqual(harness.libraryWindowRequests, 0)
+        harness.advance(by: 0.5)
+        XCTAssertEqual(harness.libraryWindowRequests, 1)
+
+        harness.addLibraryWindow(named: "Library")
+        harness.runDueWork()
+        XCTAssertEqual(harness.takings, ["Library: \(action)"])
+    }
+
     /// While only readers are open, items opened from Finder go to the
     /// Library window SwiftUI shows for them, and no other is asked for.
     func testItemsOpenedFromFinderGoToTheLibraryWindowSwiftUIShows() {
