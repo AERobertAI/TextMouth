@@ -2,16 +2,6 @@ import AVFoundation
 import TextMouthBase
 import TextMouthParsers
 
-extension AudioEditList {
-    /// Compare the applied edits and their base. Storage rounds dates,
-    /// and the editor keeps its own markers independently of the audio.
-    func matchesPreview(_ preview: AudioEditList) -> Bool {
-        file.checksum == preview.file.checksum && original?.file == preview.original?.file
-            && original?.sections == preview.original?.sections && baseCursor == preview.baseCursor
-            && appliedEntries.elementsEqual(preview.appliedEntries, by: { $0.id == $1.id && $0.edit == $1.edit })
-    }
-}
-
 /// Renders the edits of one audio file of a book into that file, replacing
 /// it (FR04): what saving in the editor does. The library model runs it off
 /// the main thread, as storage work, while it holds a use of the book
@@ -162,11 +152,13 @@ enum AudioEditBookRender {
         // the file's first render and the policy keeps one.
         let list = try AudioEditHistoryStore.update(package: package, bookFile: request.bookFile) { history in
             var list = history.listOrNew(for: request.audioFile)
-            if request.stagingSections, let preview = request.expectedEdits {
-                guard request.expectedClock != nil, list.matchesPreview(preview) else { throw AudioEditError.fileChanged }
+            // The book's places go along with the edits that the open editor showed, and with no others (B503). In a book with
+            // sections it must have shown their times too (DR30).
+            if let preview = request.expectedEdits {
+                guard list.isUnchanged(since: preview), request.expectedClock != nil || !request.stagingSections else {
+                    throw AudioEditError.fileChanged
+                }
             }
-            // The book's places go along with the edits that the open editor showed, and with no others (B503).
-            if let preview = request.expectedEdits, !list.isUnchanged(since: preview) { throw AudioEditError.fileChanged }
             guard !isSaved(list) else { return list }
             if request.stagingSections {
                 // The current file can hold a discarded redo, but must

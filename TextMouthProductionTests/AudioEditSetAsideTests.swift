@@ -1184,6 +1184,10 @@ final class AudioEditSetAsideTests: XCTestCase {
         let waiting = list.goingOn(in: "old.wav", holding: "another")
         XCTAssertFalse(waiting.isRendered)
         XCTAssertTrue(waiting.canUndo)
+        // An editor open on that file must load their original first, as it does after another device's save (B512).
+        var open = AudioEditList(audioFile: "old.wav")
+        open.record(.trimEnd(at: 5), at: date, madeOn: "another")
+        XCTAssertFalse(waiting.hasSameAudio(as: open))
         // Where the file that is there is the original itself, the edits start from it.
         var today = AudioEditList(audioFile: "old.wav")
         today.keepOriginal(AudioOriginal(file: "audioEdits/originals/old.wav", lastEditedAt: date))
