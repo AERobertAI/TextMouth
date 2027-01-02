@@ -67,6 +67,7 @@ VoiceOver read the right place there in 136 of 136 ways in, and in 40 of 135 wit
 - A page that takes WebKit seconds, as the first one after a cold start or one whose process has ended, comes too late for that: VoiceOver went on passing over the place that had been empty (B389).
   So while VoiceOver runs, the plain text stands in for the page until that is in (`PhoneTextModeWatcher.plainTextStandsIn(for:)`), and the empty page is hidden from VoiceOver.
   A listener who is on the plain text by then reads on there.
+  UIKit is asked at that moment (`VoiceOverLanding.isOnElement`): between two elements VoiceOver is on nothing that the app can read, which otherwise counts as in the text.
   The page takes its place at VoiceOver's next landing outside the text, or at a command that moves VoiceOver into the page (`pageTakesPlace()`).
   On GitHub's simulators VoiceOver passed over the text in 8 of 8 first openings without this, and in none of 20 with it.
   The Mac's VoiceOver finds a page that comes in late, so the Mac has no stand-in.
@@ -74,6 +75,7 @@ VoiceOver read the right place there in 136 of 136 ways in, and in 40 of 135 wit
   While the book plays, a skip asks it there all the same (`land()`, B286): VoiceOver that never left says nothing.
   Paused, it isn't asked, since the sentence that the skip came to would wait for the answer.
 - Each iPhone reader has its own view and coordinator (`.id` of the reader), so no book gets the last one's page.
+  A reader that closes can make its text once more after the next one's, so `PhoneFocusRegistry` gives the newest view that is on a screen.
 
 ## A focus that waits for its page
 <!-- id: formatted-text-focus-waiting; keys: focusWhenReady, pendingFocusStands, keyboardHolder, owesFocus, focusWentElsewhere, B57; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Views/Reader/ReaderView.swift -->
