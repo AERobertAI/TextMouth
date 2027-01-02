@@ -63,6 +63,25 @@ final class BookSettingsLayoutTests: XCTestCase {
         }
     }
 
+    // MARK: - Dates
+
+    /// The publication date and an audiobook's year are said in words, and a date that calibre doesn't know has no row.
+    func testDatesAreSaidInWords() {
+        func value(of label: String, in info: LibraryBookInfo, _ format: BookFormat) -> String? {
+            Layout(of: book(format), info: info).facts.first { $0.label == label }?.value
+        }
+        var published = epubMetadata
+        XCTAssertEqual(value(of: "Publication Date", in: .epub(published, isCloudOnly: false), .epub), "April 2, 2019")
+        published.publicationDate = "2026-11-07T00:10:27.614674+00:00"
+        XCTAssertEqual(value(of: "Publication Date", in: .epub(published, isCloudOnly: false), .epub), "November 7, 2026")
+        published.publicationDate = "0101-01-01T00:00:00+00:00"
+        XCTAssertNil(value(of: "Publication Date", in: .epub(published, isCloudOnly: false), .epub))
+
+        var audio = AudioMetadata()
+        audio.year = "2016-02-05T08:00:00Z"
+        XCTAssertEqual(value(of: "Year", in: .audio(audio, isCloudOnly: false), .audio), "February 5, 2016")
+    }
+
     // MARK: - The Headings
 
     /// A book read aloud begins with its voice, an audiobook with its sound,
@@ -141,7 +160,7 @@ final class BookSettingsLayoutTests: XCTestCase {
             }
             let facts = Layout(of: row, info: info).facts
             XCTAssertEqual(facts.first { $0.label == "Publisher" }?.value, "Quay Press")
-            XCTAssertEqual(facts.first { $0.label == "Publication Date" }?.value, "1981-05")
+            XCTAssertEqual(facts.first { $0.label == "Publication Date" }?.value, "May 1981")
             XCTAssertEqual(facts.first { $0.label == "Language" }?.value, "nl")
         }
     }
