@@ -125,7 +125,7 @@ Book.bookInfo(replacing:) keeps the stored record's version only when the row na
 ### Names
 <!-- id: names; keys: title page, braille title, metadata refresh, Unknown author, reader stamp; src: TextMouth/Parsers/BrailleTitlePage.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouthProductionTests/BraillePageAnalyzerTests.swift, TextMouthProductionTests/MetadataRefreshTests.swift -->
 
-`BrailleFileReader.pefCredits(of:)` reads the first 65,536 bytes of a PEF for `dc:title`, each `dc:creator` and the language.
+`BrailleFileReader.pefCredits(of:)` reads the first 65,536 bytes of a PEF for `dc:title`, each `dc:creator` and the other Dublin Core fields (`DublinCoreDetails`).
 A BRL names neither, so the book keeps its file's name and the unknown author, and a BRF names them on its title page (BrailleTitlePage).
 BraillePageAnalyzer.centeredRowsOfFirstPage(of:) gives the centered rows of the first page with anything on it, as Unicode braille, an empty string between two stretches that rows of another kind (blank, a rule, or not centered) part, and whether a centered rule row stands there (hasRule).
 BrailleTitlePage.names(inRows:hasRule:) reads at most maxRowsLooked (8) rows of the first two stretches:
@@ -145,7 +145,7 @@ When the PEF or BARD reader gains a field, BRF and BRL rows also get one refresh
 ### The reader version
 <!-- id: reader-version; keys: page reader version, launch re-read, version bump, re-read once, stamp; src: TextMouth/Models/PageReaderVersions.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouth/Parsers/BritishBraille.swift -->
 
-PageReaderVersions.current(for:) names "1.6.1" for braille, after "1.6.0" (0.6.16), "1.5.1" and "1.5.0" (0.6.14), "1.4.0" in 0.6.13, "1.3.0" in 0.6.11, "1.2.0" in 0.6.3, "1.1.2" in 0.5.11, "1.1.1" in 0.4.9, "1.1.0" in 0.4.8, and "1.0.0" before.
+PageReaderVersions.current(for:) names "1.6.2" for braille, after "1.6.1" (0.6.21), "1.6.0" (0.6.16), "1.5.1" and "1.5.0" (0.6.14), "1.4.0" in 0.6.13, "1.3.0" in 0.6.11, "1.2.0" in 0.6.3, "1.1.2" in 0.5.11, "1.1.1" in 0.4.9, "1.1.0" in 0.4.8, and "1.0.0" before.
 The running heads, the Roman change lines, and the chapter rows change what a braille book's pages and text are, so every braille book is read again once at the launch re-read, and once more for 1.1.1 (the heads keyed without their numbers).
 1.1.2 reads every braille book once more, for the stray long lines a width leaves out (FMT56).
 1.2.0 reads every braille book once more, for the braille page numbers of a book with no print pages, its Roman numerals, and its left-off numbers (B25, [Braille page numbers and print page numbers](braille-layout.md#braille-page-numbers-and-print-page-numbers)).
@@ -167,6 +167,9 @@ For any other table, including the default contracted UEB, 1.5.0 counts as 1.5.1
 For a book from 1.5.1, `changeToldByText(of:)` skips the source when its text has no pages or it is eBraille, which already uses print pages when it has them.
 1.6.1 joins a sentence over a blank row at a page's foot, finds a PEF's page numbers where its lines end before its page, and in UEB reads "home,*" (contracted) and "said—"But" (uncontracted).
 It reads a book from 1.6.0 again only when the text has a page after a paragraph that stops within a sentence, or when a PEF has pages.
+1.6.2 discounts a blank left margin and reads punctuation before a note in contracted American and British braille, the full stop in "Omaha." and a mark before signs such as $ and @ in contracted UEB.
+It checks the stored text for the old readings or a run of broken paragraphs before reading the file again.
+It always reads six-dot Italian again for words such as "così" and "disse".
 The braille helper's EBAE fixes ([The EBAE fix pass](braille-reading-passes.md#the-ebae-fix-pass)) ride on these bumps and raise no version of their own.
 
 ### Suggesting English Braille, American Edition

@@ -20,22 +20,117 @@ package enum CompanionFiles {
         }
     }
 
-    /// The file beside `url` with its name and the extension `ending`, a short one, in any mix
-    /// of small and capital letters (as a disk that tells case apart may hold it, B91); nil when
-    /// there is none there. Found by the names alone: nothing is listed or read.
-    ///
-    /// - Parameter isThere: whether a candidate is such a file (`isFileHere`); a test answers as
-    ///   a disk that tells case apart would.
+    /// Match loose picks before any download. A repeated choice keeps
+    /// the first copy. Distinct spellings in one folder are separate
+    /// owners, so only an exact stem can choose between them.
+    package static func chosenFiles(
+        forItemsNamed names: [String], withExtensions endings: [String], ownerExtensions: [String],
+        subsidiaryExtension: String? = nil, keepingUnmatched: Bool = false, source: (Int) -> URL?
+    ) -> [Int: Int] {
+        guard names.contains(where: { endings.contains(($0 as NSString).pathExtension.lowercased()) }) else { return [:] }
+        var owners: [SelectionKey: [String: Int]] = [:]
+        var firstOwner: [String: Int] = [:]
+        var files: [(key: SelectionKey, stem: String, index: Int)] = []
+        for (index, name) in names.enumerated() {
+            let item = URL(fileURLWithPath: name, isDirectory: false)
+            let ext = item.pathExtension.lowercased()
+            let companion = endings.contains(ext)
+            guard companion || ownerExtensions.contains(ext) else { continue }
+            let key = SelectionKey(item, in: source(index)?.deletingLastPathComponent())
+            let stem = item.deletingPathExtension().lastPathComponent
+            if companion {
+                files.append((key, stem, index))
+            } else if owners[key]?[stem] == nil {
+                owners[key, default: [:]][stem] = index
+                if keepingUnmatched, let parent = key.parent, firstOwner[parent] == nil { firstOwner[parent] = index }
+            }
+        }
+
+        var matches: [Int: Int] = [:]
+        var taken: [Int: Set<String>] = [:]
+        /// A folder can take both .vtt and .srt, but only one of each
+        /// name, so exact stems choose first, wherever they stand in the
+        /// selection. Keep a differently named caption nearby for the importer
+        /// to explain Attach Transcript. Never guess between spellings.
+        func pair(_ picks: [(key: SelectionKey, stem: String, index: Int)]) {
+            for exactly in [true, false] {
+                for pick in picks where (owners[pick.key]?[pick.stem] != nil) == exactly {
+                    let match: Int?
+                    if let choices = owners[pick.key] {
+                        match = choices[pick.stem] ?? (choices.count == 1 ? choices.first?.value : nil)
+                    } else {
+                        match = pick.key.parent.flatMap { firstOwner[$0] }
+                    }
+                    guard let owner = match, taken[owner, default: []].insert(caseFolded(names[pick.index])).inserted else { continue }
+                    matches[pick.index] = owner
+                }
+            }
+        }
+        // A neighbor takes precedence over a file in a subsidiary folder,
+        // even when that folder's file came first in the selection.
+        pair(files)
+        guard let subsidiaryExtension else { return matches }
+        pair(files.compactMap { file in
+            guard owners[file.key] == nil, let parent = file.key.parent else { return nil }
+            let folder = URL(fileURLWithPath: parent, isDirectory: true)
+            guard folder.pathExtension.lowercased() == subsidiaryExtension else { return nil }
+            let outer = SelectionKey(folder, in: folder.deletingLastPathComponent())
+            return outer.stem == file.key.stem ? (outer, folder.deletingPathExtension().lastPathComponent, file.index) : nil
+        })
+        return matches
+    }
+
+    /// Prefer the source's exact stem in every spelling of the extension.
+    /// On a disk that distinguishes case, a fallback needs both a unique
+    /// companion and no other possible owner in this very folder. For
+    /// example, a second .wv can claim a .wvc but a same-name MP3 cannot.
+    /// Tests supply the names and lookup of a case-sensitive volume.
     package static func file(
-        beside url: URL, withExtension ending: String, isThere: (URL) -> Bool = isFileHere
+        beside url: URL, withExtension ending: String, ownerExtensions: [String] = [],
+        names: [String]? = nil, isThere: (URL) -> Bool = isFileHere
     ) -> URL? {
         let stem = url.deletingPathExtension()
-        // "apnx", "apnX", and so on to "APNX".
+        for spelling in extensionSpellings(ending) {
+            let exact = stem.appendingPathExtension(spelling)
+            if isThere(exact) { return exact }
+        }
+
+        let folder = url.deletingLastPathComponent()
+        guard !ownerExtensions.isEmpty, let names = names ?? siblings(in: folder) else { return nil }
+        let folded = caseFolded(stem.lastPathComponent)
+        var match: String?
+        for name in names where name != url.lastPathComponent {
+            let item = name as NSString
+            let ext = item.pathExtension.lowercased()
+            guard ext == ending || ownerExtensions.contains(ext),
+                  caseFolded(item.deletingPathExtension) == folded else { continue }
+            // Even a cloud-only namesake makes a guess unsafe.
+            guard ext == ending, match == nil else { return nil }
+            match = name
+        }
+        guard let match else { return nil }
+        let alternate = folder.appendingPathComponent(match, isDirectory: false)
+        return isThere(alternate) ? alternate : nil
+    }
+
+    /// The name lookup already covered every case on the usual Mac
+    /// volume. Elsewhere list just this folder, without a download.
+    private static func siblings(in folder: URL) -> [String]? {
+        DatalessFiles.withoutDownloading {
+            let volume = try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            guard volume?.volumeSupportsCaseSensitiveNames != false else { return nil }
+            return try? FileManager.default.contentsOfDirectory(atPath: folder.path)
+        }
+    }
+
+    /// Each spelling of a short, lowercase ASCII extension. Preserve
+    /// the two usual spellings' precedence on a case-sensitive disk.
+    package static func extensionSpellings(_ ending: String) -> [String] {
         let everySpelling = ending.reduce([""]) { starts, letter in
             starts.flatMap { [$0 + letter.lowercased(), $0 + letter.uppercased()] }
         }
-        // The two usual ones first: where they are found, no other spelling takes their place.
-        return ([ending, ending.uppercased()] + everySpelling).lazy.map { stem.appendingPathExtension($0) }.first(where: isThere)
+        // The first and last are already the all-lower and all-upper forms.
+        return [ending, ending.uppercased()] + everySpelling.dropFirst().dropLast()
     }
 
     /// Whether `url` is a file, or a link to one, that is on this device: not a folder, and not
@@ -63,15 +158,23 @@ package enum CompanionFiles {
     ) -> [URL] {
         let companions = urls.map(isCompanion)
         guard companions.contains(true) else { return urls }
-        // The companions the other items find, as case-folded paths: a disk that ignores case may
-        // store a name in another case than the lookup spells it.
-        let found = Set(zip(urls, companions).filter { !$0.1 }.compactMap { companionOf($0.0) }.map(key))
-        return zip(urls, companions).filter { !($0.1 && found.contains(key($0.0))) }.map(\.0)
+        let found = Set(zip(urls, companions).filter { !$0.1 }.compactMap { companionOf($0.0) }.map(ChosenFile.init))
+        return zip(urls, companions).filter { !($0.1 && found.contains(ChosenFile($0.0))) }.map(\.0)
     }
 
-    /// The path `url` is compared by: standardized, and case-folded as a disk that ignores case
-    /// compares names (`caseFolded(_:)`).
-    private static func key(_ url: URL) -> String {
-        caseFolded(url.standardizedFileURL.path)
+    /// A lookup may answer another spelling on a Mac. Keep separate folders
+    /// and separate files distinct, even if their names fold to one. With
+    /// names alone, as before a provider's download, compare the names.
+    private struct ChosenFile: Hashable {
+        let parent: String
+        let name: String
+        let identity: FileIdentity?
+
+        /// Look at the item itself, without opening it or following a link.
+        init(_ url: URL) {
+            parent = url.deletingLastPathComponent().standardizedFileURL.path
+            name = caseFolded(url.lastPathComponent)
+            identity = FileIdentity(itemAt: url)
+        }
     }
 }

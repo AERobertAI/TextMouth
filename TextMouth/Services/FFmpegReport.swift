@@ -90,6 +90,9 @@ struct FFmpegReport: Equatable, Sendable {
     let streamTags: [String: String]
     /// The file's chapters, in its order.
     let chapters: [Chapter]
+    /// How many more the file has, past the most that the session writes
+    /// (the protocol's TMFF_MAX_CHAPTERS, B480).
+    let chaptersLeftOut: Int
 
     // MARK: - Plausibility
 
@@ -156,6 +159,7 @@ struct FFmpegReport: Equatable, Sendable {
         tags = Self.tags(from: fileTags)
         self.streamTags = lowercasedStreamTags
         self.chapters = chapters
+        chaptersLeftOut = max(0, (info["chapters"].flatMap { UInt32($0) }.map(Int.init) ?? 0) - chapters.count)
     }
 
     /// The number `text` holds ("44100", "3.000000"); nil for anything

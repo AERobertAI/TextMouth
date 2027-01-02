@@ -197,6 +197,47 @@ final class TranscriptCleanupStoreTests: XCTestCase {
         XCTAssertTrue(TranscriptStore.hasTranscriptBeforeCleanup(of: book))
     }
 
+    /// A transcript can arrive while the audio is checked, which takes long
+    /// when a file's date changed. The listener was shown the one before it,
+    /// so neither a cleanup nor its undo replaces it, and the copy kept
+    /// before an earlier cleanup stays what it was.
+    func testATranscriptThatArrivesDuringTheAudioCheckIsKept() throws {
+        for isCleanedUp in [false, true] {
+            let world = try makeIntegrationWorld("Transcript Cleanup Arrival \(isCleanedUp)")
+            let (book, transcript) = try TranscriptCleanupFixtures.transcribedBook(in: world)
+            if isCleanedUp { try TranscriptStore.cleanUp(book, expecting: transcript, with: Self.rules, from: .builtIn) }
+            let shown = try storedTranscript(of: book)
+            let copy = try? Data(contentsOf: copyURL(of: book))
+            XCTAssertEqual(copy != nil, isCleanedUp)
+            let first = try XCTUnwrap(shown.files.first, "the transcript describes no track")
+            var arrived = shown
+            arrived.editedAt = TranscriptFixtures.date
+            let arrival = try TranscriptStore.encoded(arrived)
+            let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+            let track = book.bookFileURL.appendingPathComponent(first.path)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)], ofItemAtPath: track.path)
+            let hasher = FingerprintHasher(
+                digestOfFile: { file in
+                    try arrival.write(to: url, options: .atomic)
+                    return try FingerprintHasher.md5.digestOfFile(file)
+                },
+                digestOfData: FingerprintHasher.md5.digestOfData
+            )
+            let other = TranscriptCleanupRuleSet(version: 5, date: "2026-10-05", rules: [rule("ferry", "boat")])
+
+            var changes: [() throws -> Void] = [
+                { try TranscriptStore.cleanUp(book, expecting: shown, with: other, from: .builtIn, hasher: hasher) },
+            ]
+            if isCleanedUp { changes.append { try TranscriptStore.undoCleanup(of: book, expecting: shown, hasher: hasher) } }
+            for change in changes {
+                try TranscriptStore.write(shown, into: book.tmbDirectory)
+                XCTAssertThrowsError(try change()) { XCTAssertEqual($0 as? TranscriptCleanupError, .transcriptChanged) }
+                XCTAssertEqual(try Data(contentsOf: url), arrival)
+                XCTAssertEqual(try? Data(contentsOf: copyURL(of: book)), copy)
+            }
+        }
+    }
+
     /// Undo Cleanup refuses a transcript never cleaned up, a cleaned one
     /// whose copy from before is gone, and a copy that can't be used,
     /// leaving the transcript as it is.

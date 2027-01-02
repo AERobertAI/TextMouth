@@ -148,7 +148,7 @@ An app that has long been open without listening, unless the command opened it, 
 For each book the app then makes a `RemovalOffer`: the book, the way its files go, and the app's own question about it.
 The command asks that question and sends the offer back unchanged.
 `LibraryViewModel.answer(_:trash:isWanted:)` makes the offer again from its own row and removes the book only if the two are equal.
-So a book whose title, package or consequences have changed since the question stays.
+So a book whose title, named authors, package or consequences have changed since the question stays.
 Private books are never found, nor removed by their ID, and an ID that two rows have removes neither.
 
 The answer is one uninterrupted step on the main actor.

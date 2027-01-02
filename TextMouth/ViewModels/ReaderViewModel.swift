@@ -399,6 +399,11 @@ final class ReaderViewModel: ObservableObject {
     /// its book: a second move before the ask counts the book as playing,
     /// though the first move paused it.
     var pendingMovePlays = false
+    /// How often the output this reader was heard through has gone, as when
+    /// the AirPods leave (`withdrawPlaysForLostOutput()`). A Play that waits
+    /// outside the reader, for a book to load or for words to end, keeps the
+    /// count it began at, and starts nothing once it has changed (B508).
+    var outputsLost = 0
     /// The window of a reader a switch made, found before its book has
     /// loaded: its focus is seen to once the book has loaded
     /// (`attach(to:)`, `placeFocusAfterSwitchIfDue()`).
@@ -609,17 +614,28 @@ final class ReaderViewModel: ObservableObject {
     /// started audio over the end sound (`isWhereAmISpeakingOrSoundingItsEnd`).
     /// Accessed from the WhereAmI extension.
     var isWhereAmIEndSoundPlaying = false
-    /// Whether a Play pressed while a Where Am I announcement spoke waits
-    /// for the announcement to end to start the book
-    /// (`startPlayHeldByWhereAmI()`): for a book the announcement had not
-    /// paused (one paused or stopped before it), or for the one it paused,
-    /// should the system cancel the announcement rather than let it resume
-    /// the book (`holdPlayForWhereAmI()`). Set by the Play, and cleared as
-    /// the book starts or resumes, as the announcement ends by itself, is
-    /// pressed away, or is cancelled by the system, or by a pause, a stop,
-    /// or Play/Pause, which leave the book as it was (REV11). Accessed from
-    /// the WhereAmI and Playback extensions.
-    var isPlayHeldByWhereAmI = false
+
+    /// Whose Play waits for the announcement. The listener's own press
+    /// stands even if a timer set during the same words is cancelled.
+    enum HeldPlay {
+        case listener
+        case sleepTimer(generation: Int)
+    }
+
+    /// Cleared on start or resume, Pause, Stop and Play/Pause (REV11).
+    var playHeldByWhereAmI: HeldPlay?
+
+    /// A cancelled or replaced timer loses its Play immediately, even
+    /// during the end sound, when the reader still decides whether it
+    /// counts as playing (`whereAmIWillPlayBook`).
+    var isPlayHeldByWhereAmI: Bool {
+        switch playHeldByWhereAmI {
+        case .listener: true
+        case .sleepTimer(let generation): canPlayForSleepTimer(generation: generation)
+        case nil: false
+        }
+    }
+
     /// Whether the chapter about to play, whose files finished downloading
     /// while a Where Am I announcement spoke (FR02), or whose package's move
     /// ended while one spoke with its audio set aside for the move, waits
@@ -1413,6 +1429,7 @@ final class ReaderViewModel: ObservableObject {
                 [weak self] in self?.invalidatePlaybackBackendForAudioRouteChange()
             },
             onAudioRouteChangePause: { [weak self] in self?.pauseForAudioRouteChange() },
+            onOutputLost: { [weak self] in self?.withdrawPlaysForLostOutput() },
             onTogglePlayPause: { [weak self] in self?.togglePlayPause() },
             onSkipForward: { [weak self] in
                 #if os(iOS)
@@ -1866,8 +1883,10 @@ final class ReaderViewModel: ObservableObject {
         // read before anything else, so every step below (an edit's moves,
         // a rebuild's, the check at load) starts from them, as the reader
         // takes them before those moves. Read without downloading anything.
+        // A place that a sync chose over the record's stands (B433).
         var recordedState: Book.ReadingState?
-        if weighingRecordedState, let record = book.ownStoredRecord(), book.takeStandingReadingState(of: record) {
+        if weighingRecordedState, !LibraryPersistenceService.standsOverItsRecord(book),
+           let record = book.ownStoredRecord(), book.takeStandingReadingState(of: record) {
             recordedState = book.readingState
         }
         // A text being edited in the user's editor has a saved edit checked

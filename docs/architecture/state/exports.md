@@ -13,6 +13,7 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
 - Who may write it: the dialog's controls, and BookExportService, which never downloads (MaintenanceFileAccess).
   BookExportService.offer(for:access:) lists, off the main thread, what a book's package holds, from what the file system says.
   For a folder of tracks it also reads the saved content index (audioFileOrder(listed:index:): the files in the order the chapters and their clips play them, then any others in Finder's order), and for a DAISY book kept as loose files its inventory (DAISYPackageInventory).
+  A Kindle book's original goes with its page file, in one folder named for the book, or waits while that file is only in the cloud (`ownFileItem`, B467).
   It lists, too, the originals the audio editor keeps in the package's audioEdits/originals folder (AudioEditPackage.folder, originalsFolderName) as BookExportKind.originalAudio: one file as "TITLE - Original Audio" with its own extension.
   Or it lists a book's tracks' originals in a folder of that name, each under its path in the book's audio folder.
   Both are copied as they are.
@@ -44,10 +45,12 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
   A destination inside the data directory is refused (BookExportModel.isInsideDataDirectory).
 
 ### Finding pictures in a book
-<!-- id: export-picture-source; keys: FR126, BookExportPictures, BookPictureSource, pictureReader, PictureMarkdown, PageImageSource, 64 MB; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Services/Pictures/DocumentPictures.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Export/ExportPicture.swift, TextMouthProductionTests/BookExportPictureTests.swift, TextMouthProductionTests/PictureFormatTests.swift -->
+<!-- id: export-picture-source; keys: FR126, BookExportPictures, BookPictureSource, pictureReader, PictureMarkdown, PageImageSource, 64 MB; src: TextMouth/Services/Export/BookExportPictures.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/Pictures/BookPictureCount.swift, TextMouth/Services/Pictures/DocumentPictures.swift, TextMouth/Parsers/EPUBPictures.swift, TextMouth/Parsers/KindlePictures.swift, TextMouth/Parsers/PictureMarkdown.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Export/ExportPicture.swift, TextMouthProductionTests/BookExportPictureTests.swift, TextMouthProductionTests/PictureFormatTests.swift -->
 
 EPUB and tagged PDF use the same `BookFormat.pictureReader` as Describe Pictures.
 HTML, Markdown and Word keep the words alone.
+For EPUB and tagged PDF, `tmouth convert` gives the writer a `BookExportPictureSource(openedFile:as:)` with no package, saved fingerprint or descriptions.
+Once the file is written, `BookExportWording.picturesLeftOut` supplies the same report as Export, here on standard error.
 
 - `BookExportPictures` opens the original under `MaintenanceFileAccess.read` with downloads refused.
   A change to the original since its recorded fingerprint rules out its pictures.

@@ -467,6 +467,13 @@ final class SyncSharedValueTests: XCTestCase {
         let upgraded = await world.mac.engine.entry(for: encodingKey(held.id))
         XCTAssertEqual(upgraded?.stamp.wall, 0)
         XCTAssertEqual(world.mac.files.loadDevice()?.hasRecordedSharedValues, true)
+
+        // An older device file that comes back lacks the mark too. What was recorded since and then changed is a fresh choice.
+        try world.mac.files.saveDevice(device)
+        try world.restart(\.mac)
+        _ = try await world.mac.engine.record(library: Fixtures.library(books: [chosenBook("windows-1251", id: held.id)]))
+        let changed = await world.mac.engine.entry(for: encodingKey(held.id))
+        XCTAssertGreaterThan(changed?.stamp.wall ?? 0, 0)
     }
 
     // MARK: - The library

@@ -55,7 +55,7 @@ enum OwnAudioConverter {
         let ending = url.pathExtension.lowercased()
         guard let format = OwnAudioFormat.allCases.first(where: { $0.fileExtensions.contains(ending) }),
               let companionEnding = format.companionExtension else { return nil }
-        return CompanionFiles.file(beside: url, withExtension: companionEnding)
+        return CompanionFiles.file(beside: url, withExtension: companionEnding, ownerExtensions: format.fileExtensions)
     }
 
     /// A selected correction becomes part of its recording. Keep a lone

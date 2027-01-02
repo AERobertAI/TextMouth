@@ -594,6 +594,17 @@ class ListSenderTests(remote_case.RemoteTestCase):
         with self.assertRaisesRegex(github_run.RemoteFailure, "rev-parse failed"):
             pushed("0" * 40)
 
+    def test_the_copy_that_judges_a_part_holds_no_archive_and_nothing_unread(self):
+        """Each version's took 105 MB, half of it the archive it came from (TL140)."""
+        for name in ("Scripts/agents/tool.py", "Scripts/agents/briefs/old.md", "Scripts/l10n/reviews/es.json"):
+            head = self.commit(name, "text")
+        folder = self.folder / "copy"
+        folder.mkdir()
+        github_run.export(self.repo, head, ["Scripts"], folder)
+        self.assertEqual([str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file()], ["Scripts/agents/tool.py"])
+        with self.assertRaisesRegex(github_run.RemoteFailure, "can't be copied: .*Nowhere"):
+            github_run.export(self.repo, head, ["Nowhere"], folder)
+
     def test_a_test_class_that_the_version_does_not_have_is_refused_before_anything_is_sent(self):
         self.github()
         head = self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
@@ -603,6 +614,19 @@ class ListSenderTests(remote_case.RemoteTestCase):
         # Unknown iPhone classes are left out there in silence, and with "ios_ui" all classes run when none is left.
         self.assertEqual(github_run.unknown_classes(self.repo, head, {"ios_ui": True, "ios_ui_classes": ["OneTests", "PhoneTests"]}), ["PhoneTests"])
         with self.assertRaisesRegex(github_run.RemoteFailure, "no such test class: One, TwoTests"):
+            github_run.run_list(self.repo, head, listed, self.folder / "results", "Test build: list", progress=print)
+        self.assertEqual(self.pushed_refs(), {})
+
+    def test_a_mac_interface_class_is_looked_up_in_its_own_bundle(self):
+        """A hosted class under the interface tests' key, or the other way round, would run nothing either (TL142)."""
+        self.github()
+        self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
+        head = self.commit("TextMouthMacUITests/TreeMacUITests.swift", "final class TreeMacUITests: XCTestCase {}")
+        names = ["TreeMacUITests/testIt", "TreMacUITests", "OneTests"]
+        self.assertEqual(github_run.unknown_classes(self.repo, head, {"mac_ui_classes": names}), ["OneTests", "TreMacUITests"])
+        self.assertEqual(github_run.unknown_classes(self.repo, head, {"classes": names}), ["TreMacUITests", "TreeMacUITests"])
+        listed = {"list": [{"name": "tree", "kind": "mac-tests", "request": {"mac_ui_classes": ["TreMacUITests"]}}]}
+        with self.assertRaisesRegex(github_run.RemoteFailure, "no such test class: TreMacUITests"):
             github_run.run_list(self.repo, head, listed, self.folder / "results", "Test build: list", progress=print)
         self.assertEqual(self.pushed_refs(), {})
 

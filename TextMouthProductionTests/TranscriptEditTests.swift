@@ -863,15 +863,13 @@ final class TranscriptEditTests: XCTestCase {
 
     // MARK: - Changes That Rewrite the Transcript
 
-    /// Delete Transcript with an edit saved but not yet checked takes the
-    /// edit first (VoiceOver hears "Text updated"), then deletes the
-    /// transcript and ends the session, rather than racing a running check
-    /// that could bring the transcript back.
+    /// Delete Transcript takes a pending edit before asking. VoiceOver
+    /// hears "Text updated" and the question now mentions that edit.
     func testDeleteTranscriptTakesAPendingEditThenEndsTheSession() async throws {
         let world = try makeIntegrationWorld("Transcript Edit Then Delete")
         let book = try world.makeSilentAudioBook(title: "Breakwater Notes", trackDurations: [3, 2])
         try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks), for: book)
-        let editor = makeEditor()
+        let editor = makeEditor(sessions: world.library.textEditSessions)
         defer { editor.editor.endAll() }
         let announcements = AnnouncementCapture()
         defer { announcements.stop() }
@@ -887,15 +885,19 @@ final class TranscriptEditTests: XCTestCase {
         let store = TranscribedBooks()
         store.record(book.id, isTranscribed: true)
         let presenter = TranscriptionPresenter(services: {
-            self.makeSheetServices(
+            var services = self.makeSheetServices(
                 transcribedBooks: store,
                 pauseTextEdit: { await editor.editor.pauseEditing(of: $0) },
                 resumeTextEdit: { await editor.editor.resumeEditing(of: $0) },
                 announcements: sheetAnnouncements
             )
+            services.readTranscript = { TranscriptStore.review(from: $0.tmbDirectory) }
+            return services
         })
         await presenter.confirmDeletion(of: book, library: world.library, window: nil)
         let request = try XCTUnwrap(presenter.deletion)
+        XCTAssertTrue(request.isEdited)
+        XCTAssertTrue(editor.sessions.isEditing(book.id), "asking should leave editing open")
 
         await presenter.deleteConfirmed(request)
 
@@ -905,6 +907,41 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.transcriptPath(in: book.tmbDirectory).path))
         XCTAssertFalse(editor.sessions.isEditing(book.id), "the session outlived the transcript")
         XCTAssertEqual(sheetAnnouncements.messages, ["Deleted the transcript of Breakwater Notes."])
+    }
+
+    /// An edit that can't be taken, here one that drops a chapter, doesn't
+    /// keep its transcript from being deleted. The question says that edits
+    /// go too, and the copy kept of the refused one stays.
+    func testDeleteTranscriptWorksWithAnEditThatCannotBeTaken() async throws {
+        let world = try makeIntegrationWorld("Refused Edit Then Delete")
+        let book = try world.makeSilentAudioBook(title: "Breakwater Notes", trackDurations: [3, 2])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks), for: book)
+        let editor = makeEditor(sessions: world.library.textEditSessions)
+        defer { editor.editor.endAll() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let merged = replacing(
+            MarkdownCacheService.chapterMarker(title: "02") + "\n", with: "", in: try String(contentsOf: cache, encoding: .utf8)
+        )
+        try merged.write(to: cache, atomically: true, encoding: .utf8)
+        let presenter = TranscriptionPresenter(services: {
+            var services = self.makeSheetServices(
+                pauseTextEdit: { await editor.editor.pauseEditing(of: $0) },
+                resumeTextEdit: { await editor.editor.resumeEditing(of: $0) }
+            )
+            services.readTranscript = { TranscriptStore.review(from: $0.tmbDirectory) }
+            return services
+        })
+
+        await presenter.confirmDeletion(of: book, library: world.library, window: nil)
+        let request = try XCTUnwrap(presenter.deletion, presenter.notice?.message ?? "nothing was asked")
+        XCTAssertTrue(request.isEdited)
+        await presenter.deleteConfirmed(request)
+
+        XCTAssertNil(presenter.notice)
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertEqual(try keptCopies(of: book).map { try String(contentsOf: $0, encoding: .utf8) }, [merged])
     }
 
     /// A session editing a transcribed book hears when the loader writes the

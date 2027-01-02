@@ -49,6 +49,39 @@ final class BookDetailsSyncTests: XCTestCase {
 
     // MARK: - Applying
 
+    /// Simulate a sequence of independent edits, clears and delayed
+    /// arrivals with another edit landing locally while sync is away.
+    /// Unrelated fields commute. A newer local change wins that round.
+    func testIndependentPublicationAndCreditEditsInRandomOrder() throws {
+        let fields: [Book.MetadataField] = [.translators, .editors, .bookDescription, .contributors, .subjects, .language]
+        var book = Fixtures.book()
+        var model: Book.MetadataValues = [:]
+        var random = SeededGenerator(state: 622_133)
+        for step in 1...48 {
+            let remote = try XCTUnwrap(fields.randomElement(using: &random))
+            let local = try XCTUnwrap(fields.randomElement(using: &random))
+            let sent = step.isMultiple(of: 3) ? "" : "Sent \(step)"
+            let typed = "Here \(step)"
+            let start = Fixtures.library(books: [book])
+            let winning = Fixtures.registers(Fixtures.presence(of: book, wall: 1) + [
+                Fixtures.entry(key(book.id, remote), .string(sent), wall: 2, byHand: true)
+            ])
+            let application = SyncMerge.apply(winning, to: start, voices: nil)
+            book.applyMetadataEdit(.init(opened: model, saved: [local: typed]))
+            let merged = SyncRowMerge.make(applying: application, start: start, current: Fixtures.library(books: [book]), added: [])
+            model[remote] = sent
+            model[local] = typed
+            let value = try XCTUnwrap(merged.library.books.first)
+            book = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(value))
+            let projected = SyncProjection.of(Fixtures.library(books: [book]), contents: [:])
+            for (field, text) in model {
+                let id = key(book.id, field)
+                XCTAssertEqual(projected.values[id], .string(text), "Step \(step) \(field)")
+                XCTAssertTrue(projected.byHand.contains(id), "Step \(step) \(field)")
+            }
+        }
+    }
+
     /// Another device's details are written to the row, a typed one with its
     /// note, their keys applied at once: nothing is listed to be read again.
     /// A book new to the device has them in its first row.

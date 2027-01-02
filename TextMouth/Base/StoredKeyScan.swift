@@ -122,6 +122,30 @@ package enum StoredKeyScan {
         }
     }
 
+    /// The comma before a top-level member starting with `opening`
+    /// in a compact JSON object. A truncated file need only be readable
+    /// up to this point. Skip whole values so a nested key cannot match.
+    package static func comma(beforeMemberStartingWith opening: Data, in data: Data) -> Data.Index? {
+        data.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            guard bytes.first == UInt8(ascii: "{") else { return nil }
+            var scan = Scanner(bytes: bytes)
+            scan.index = 1
+            while scan.index < bytes.count {
+                if bytes[scan.index...].starts(with: opening) {
+                    return scan.index == 1 ? nil : data.startIndex + scan.index - 1
+                }
+                // Skip the key, colon, value and comma in turn.
+                guard bytes[scan.index] == UInt8(ascii: "\""), scan.value(.unchecked),
+                      scan.index < bytes.count, bytes[scan.index] == UInt8(ascii: ":") else { return nil }
+                scan.index += 1
+                guard scan.value(.unchecked), scan.index < bytes.count, bytes[scan.index] == UInt8(ascii: ",") else { return nil }
+                scan.index += 1
+            }
+            return nil
+        }
+    }
+
     /// The scan's place in the bytes.
     private struct Scanner {
         /// The whole text.

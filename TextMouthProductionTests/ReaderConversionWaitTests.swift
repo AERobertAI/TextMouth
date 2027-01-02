@@ -401,6 +401,48 @@ final class ReaderConversionWaitTests: OpusConversionTestCase {
         XCTAssertEqual(try Data(contentsOf: scene.file), Self.opus)
     }
 
+    /// The end of a system task that is delivered late cancels neither the
+    /// book's next conversion waiting behind the cancelled one, nor that one
+    /// under way; its own task's end still does (B477). No files or sound.
+    func testALateEndOfTheSystemsTaskLeavesTheNextConversionAlone() async throws {
+        let progress = OggConversionProgress()
+        progress.beginHold = { _ in {} }
+        let system = RecordedTasks()
+        let book = UUID()
+        var stops = 0
+        let task = PhoneConversionTask(tasking: system.tasking) { bookID in
+            stops += 1
+            _ = progress.cancel(bookID)
+        }
+        progress.onAskedStep = { task.follow($0, of: progress) }
+        var next: Task<Void, Never>?
+        await progress.enqueue(bookID: book) {
+            progress.begin(bookID: book, title: "Slipway", tracks: 1)
+            let late = system.expire
+            // The listener cancels, and presses Play again at once.
+            _ = progress.cancel(book)
+            next = progress.enqueue(bookID: book) {
+                progress.begin(bookID: book, title: "Slipway", tracks: 1)
+                late?()
+                await Task { @MainActor in }.value
+                XCTAssertTrue(progress.isAskedFor(book), "The earlier task's end cancelled the conversion under way")
+                system.expire?()
+                await Task { @MainActor in }.value
+                XCTAssertFalse(progress.isAskedFor(book), "Its own task's end left it running")
+                progress.end(bookID: book)
+                return .cancelled
+            }
+            late?()
+            await Task { @MainActor in }.value
+            XCTAssertTrue(progress.isAskedFor(book), "The earlier task's end cancelled the conversion in line")
+            progress.end(bookID: book)
+            return .cancelled
+        }.value
+        await next?.value
+        XCTAssertEqual(stops, 1)
+        XCTAssertEqual(system.endings, [false, false])
+    }
+
     // MARK: - A Failure
 
     /// A conversion that fails stops the reader and says why once; the next

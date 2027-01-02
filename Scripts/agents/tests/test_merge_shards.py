@@ -11,10 +11,14 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+import bundle_logs
+import retry_logs
 from remote_case import RemoteTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import merge_shards  # noqa: E402
 import run_suite  # noqa: E402
 import test_results  # noqa: E402
+import testkit_path  # noqa: E402,F401  (puts Scripts/test on the path)
+import testkit  # noqa: E402
 
 PASSING = "Executed {n} tests, with {s} tests skipped and 0 failures (0 unexpected) in {t} ({t}) seconds\nPASSED in 5 seconds\n"
 FAILING = ("Executed 10 tests, with 0 tests skipped and 1 failures (1 unexpected) in 30.0 (30.0) seconds\n"
@@ -149,6 +153,20 @@ class MergeShardsTests(unittest.TestCase):
         self.merged(2)
         with redirect_stdout(io.StringIO()):
             self.assertEqual(run_suite.judge_log(str(self.out / "run.log")), 0)
+
+    def test_both_readers_of_a_merged_log_go_by_its_closing_verdict(self):
+        # TL135: the shard that reported has a TEST SUCCEEDED of its own, in a log that the join closes as failed
+        # because another shard is missing. A retried run that was whole still passes in both.
+        for log in (bundle_logs.BOTH_PASSED, retry_logs.PASSED_ON_TRY_TWO):
+            for expected, passes in ((1, True), (2, False)):
+                with self.subTest(log=log[:40], expected=expected), tempfile.TemporaryDirectory() as folder, \
+                        redirect_stdout(io.StringIO()):
+                    self.shards, self.out = Path(folder) / "shards", Path(folder) / "out"
+                    self.shard(1, PASSING.format(n=3, s=0, t=1.0), log=log)
+                    self.assertEqual(self.merged(expected)[0], passes)
+                    merged = self.out / "run.log"
+                    self.assertEqual(run_suite.judge_log(str(merged)) == 0, passes)
+                    self.assertEqual(testkit.summarize_log(merged.read_text(), Path("/r")).passed, passes)
 
     def test_a_restarted_host_in_any_shard_fails_the_merged_log(self):
         self.shard(1, PASSING.format(n=5, s=0, t=1.0), log="Restarting after unexpected exit, crash, or test timeout\n" + LOG_PASSED)

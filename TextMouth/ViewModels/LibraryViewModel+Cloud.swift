@@ -592,15 +592,18 @@ final class LibraryCloudCommands {
     /// The books whose size and room a plan is reading now, which a second
     /// refresh must not plan again.
     private(set) var booksBeingPlanned: Set<UUID> = []
+    /// Ends once the latest plan has queued its books. The next one waits for it, so that no two count on the same free
+    /// space, and the first asked for gets it (B443).
+    private var planTurn: Task<Void, Never>?
     /// The reading list's books the listener has been told of: that they
     /// download, or that there is no room (`readingListDownloadsStarted`), so
     /// a refresh that finds them evicted again, or still short of room,
     /// says nothing more.
     private var booksToldOfReadingListDownload: Set<UUID> = []
-    /// The books logged as left out for want of room
-    /// (`logBooksLeftOutForRoom`), until they next start, so each refresh
-    /// that finds one still short adds no line.
-    private var booksLoggedShortOfRoom: Set<UUID> = []
+    /// The books that the plans left out for want of room, until they next
+    /// start: each is logged once (`noteShortOfRoom`), and the sync's status
+    /// line counts them (`reportShortOfRoom(in:)`).
+    private var booksShortOfRoom: Set<UUID> = []
 
     /// Commands that record into `states` and act through `storage`.
     /// - Parameters:
@@ -867,11 +870,13 @@ final class LibraryCloudCommands {
     /// only in the cloud, one at a time, quietly, as many as the free space allows (`downloadWhatFits`), the
     /// rows saying "Downloading 40%". Never removes one. A book short of room is left, and the sync's status
     /// line says how many (`roomNotice`); a book whose download failed waits `keptBookRetryDelay`.
-    /// Does nothing while the choice is the other one, or sync is off.
+    /// Does nothing while sync is off; under the other choice it only brings the status up to date.
     /// - Returns: The task running the downloads, which tests await; nil when none needed to start.
     @discardableResult
     func downloadMissingBooks(in library: LibraryViewModel) -> Task<Void, Never>? {
-        guard states.syncIsOn, booksChoice() == .allBooks, !pathIsCostly() else { return nil }
+        guard states.syncIsOn, !pathIsCostly() else { return nil }
+        reportShortOfRoom(in: library)
+        guard booksChoice() == .allBooks else { return nil }
         let time = now()
         // A book a person freed stays freed until it is opened again: the next sync does not undo their command.
         let freed = freedOnPurpose()
@@ -879,10 +884,6 @@ final class LibraryCloudCommands {
             states.listedState(of: book.id) == .inCloud
                 && (keptBookRetryTimes[book.id].map { $0 <= time } ?? true)
                 && !freed.isHeld(book)
-        }
-        guard !missing.isEmpty else {
-            roomNotice(0)
-            return nil
         }
         return downloadWhatFits(of: missing, in: library, from: nil, origin: .allBooks)
     }
@@ -1142,6 +1143,10 @@ final class LibraryCloudCommands {
     /// task plans those again once that download has ended, reading the free
     /// space afresh, so a long list of books the drive gives no size for
     /// cannot fill the volume at once.
+    ///
+    /// Several of these run at a time, as the kept books' and those of "All
+    /// books" after a sync. They plan in turn, each leaving room for what the
+    /// books queued before it still need (B443).
     private func downloadWhatFits(
         of books: [Book],
         in library: LibraryViewModel,
@@ -1164,7 +1169,11 @@ final class LibraryCloudCommands {
                 if !isFirstPass {
                     pending = pending.filter { isStillWanted($0, in: library, origin: origin) }
                 }
-                let plan = await planDownloads(of: pending)
+                let before = planTurn
+                let (turn, turnEnd) = AsyncStream<Void>.makeStream()
+                planTurn = Task { for await _ in turn {} }
+                await before?.value
+                let plan = await planDownloads(of: pending, besides: booksDownloading.compactMap(library.bookByID))
                 // The states may have moved on while the plan was read.
                 let starting = plan.fits.filter(canStartDownload)
                 let waiting = plan.deferred.filter(canStartDownload)
@@ -1181,9 +1190,11 @@ final class LibraryCloudCommands {
                 if !isFirstPass, !toldOfLaterShortfall {
                     toldOfLaterShortfall = announceShortfallOfLaterPass(plan.short, origin: origin, from: window)
                 }
-                logBooksLeftOutForRoom(plan.short, starting: starting, origin: origin)
-                if origin == .allBooks { roomNotice(plan.short.count) }
-                await download(starting, in: library, from: window, origin: origin)?.value
+                noteShortOfRoom(plan.short, origin: origin)
+                let downloads = download(starting, in: library, from: window, origin: origin)
+                turnEnd.finish()
+                reportShortOfRoom(in: library)
+                await downloads?.value
                 pending = waiting
                 isFirstPass = false
             }
@@ -1230,53 +1241,65 @@ final class LibraryCloudCommands {
 
     /// Which of `books` fit in the space free on the library's volume, in
     /// order, each taking what it still needs to download, less the reserve
-    /// (`freeSpaceReserve`) that stays free; the rest are short of room.
+    /// (`freeSpaceReserve`) that stays free and what `queued`, the books
+    /// queued or downloading already, still need; the rest are short of room.
     ///
     /// A book whose size is unknown takes nothing from the room, so with
     /// room above the reserve it starts, but the room that is left cannot be
     /// weighed until it has downloaded: the books after the first such book
-    /// are put off (`deferred`), to be planned again then. Nothing is short
-    /// when the volume's free space cannot be told. Reads off the main
-    /// thread, and downloads nothing.
-    private func planDownloads(of books: [Book]) async -> (fits: [Book], short: [Book], deferred: [Book]) {
+    /// are put off (`deferred`), to be planned again then, and their sizes
+    /// aren't asked for, which can mean a look through a whole package
+    /// (FU158). Nothing is short when the volume's free space cannot be told.
+    /// Reads off the main thread, and downloads nothing.
+    private func planDownloads(of books: [Book], besides queued: [Book]) async -> (fits: [Book], short: [Book], deferred: [Book]) {
         let storage = storage()
         let packages = books.map { BookPackage($0) }
+        let queuedPackages = queued.map { BookPackage($0) }
         let root = TextMouthPaths.root
-        let freeSpace = freeSpace
-        let reads = await Task.detached(priority: .userInitiated) {
-            (free: freeSpace(root), needs: packages.map { storage.bytesToDownload(of: $0) })
-        }.value
-        // nil: the volume cannot tell its free space, so every book fits.
-        var room = reads.free.map { $0 - freeSpaceReserve }
-        var fits: [Book] = []
-        var short: [Book] = []
-        var deferred: [Book] = []
-        var unknownSizeStarted = false
-        for (book, need) in zip(books, reads.needs) {
-            if unknownSizeStarted {
-                deferred.append(book)
-            } else if let left = room, (need ?? 0) > left {
-                short.append(book)
-            } else {
-                fits.append(book)
-                room = room.map { $0 - (need ?? 0) }
-                unknownSizeStarted = need == nil
+        let freeSpace = freeSpace, reserve = freeSpaceReserve
+        // Whether each book fits, for as many as could be weighed.
+        let fitting = await Task.detached(priority: .userInitiated) { () -> [Bool] in
+            // Before the free space, so that what arrives in between is never counted as free twice.
+            let promised = queuedPackages.reduce(Int64(0)) { $0 + (storage.bytesToDownload(of: $1) ?? 0) }
+            // nil: the volume cannot tell its free space, so every book fits.
+            var room = freeSpace(root).map { $0 - reserve - promised }
+            var fitting: [Bool] = []
+            for package in packages {
+                let need = storage.bytesToDownload(of: package)
+                let fits = room.map { (need ?? 0) <= $0 } ?? true
+                fitting.append(fits)
+                guard fits else { continue }
+                guard let need else { break }
+                room = room.map { $0 - need }
             }
-        }
-        return (fits, short, deferred)
+            return fitting
+        }.value
+        let weighed = zip(books, fitting)
+        return (weighed.filter(\.1).map(\.0), weighed.filter { !$0.1 }.map(\.0), Array(books.dropFirst(fitting.count)))
     }
 
-    /// Logs each of `short`, the books left out of a plan for want of room,
-    /// under DOWNLOAD_SKIPPED_NO_ROOM, whoever's they are (the reading
-    /// list's, or books the listener keeps on this Mac): only the log tells
-    /// of the listener's own, since VoiceOver hears of the list's alone. A
-    /// book is logged once until it next starts (`starting`), so a refresh
-    /// that finds it still short each minute adds no line.
-    private func logBooksLeftOutForRoom(_ short: [Book], starting: [Book], origin: DownloadOrigin) {
-        booksLoggedShortOfRoom.subtract(starting.map(\.id))
-        for book in short where booksLoggedShortOfRoom.insert(book.id).inserted {
+    /// Notes each of `short`, the books left out of a plan for want of room,
+    /// and logs it under DOWNLOAD_SKIPPED_NO_ROOM, whoever's they are (the
+    /// reading list's, or books the listener keeps on this Mac): only the log
+    /// tells of the listener's own, since VoiceOver hears of the list's alone.
+    /// A book is logged once until it next starts, so a refresh that finds it
+    /// still short each minute adds no line.
+    private func noteShortOfRoom(_ short: [Book], origin: DownloadOrigin) {
+        for book in short where booksShortOfRoom.insert(book.id).inserted {
             DiagnosticLog.event(.storage, "DOWNLOAD_SKIPPED_NO_ROOM: \(origin.logSource): \(book.cloudLogName)")
         }
+    }
+
+    /// Tells the sync's status how many books stay in the cloud for want of room (FR45): all that are short now, whichever
+    /// plan left them out, and not only those of the latest pass (B445). One that came here another way, left the library,
+    /// or is neither kept nor asked for by "All books" any more is short no longer.
+    private func reportShortOfRoom(in library: LibraryViewModel) {
+        guard states.syncIsOn else { return }
+        let wantsAll = booksChoice() == .allBooks
+        booksShortOfRoom = booksShortOfRoom.filter { id in
+            library.bookByID(id).map(canStartDownload) == true && (wantsAll || kept.isKept(id))
+        }
+        roomNotice(booksShortOfRoom.count)
     }
 
     /// Tells the listener, once for each book, that the reading list's books
@@ -1384,7 +1407,8 @@ final class LibraryCloudCommands {
             self != .keptBookRefresh && self != .allBooks
         }
 
-        /// Whether the books' words, as the reading list's notice says them, are the quiet ones.
+        /// Whether nobody asked for the books just now: a refresh or a sync found them missing. The reading list's notice
+        /// then has its quiet words, and each book asks at its turn whether it may still download.
         var isQuiet: Bool {
             self == .keptBookRefresh || self == .allBooks
         }
@@ -1434,6 +1458,7 @@ final class LibraryCloudCommands {
         let provider = states.libraryLocation.provider
         for book in queued {
             booksDownloading.insert(book.id)
+            booksShortOfRoom.remove(book.id)
             states.beginDownload(of: book.id)
             states.record(.downloading(.notStarted), for: book.id)
         }
@@ -1492,9 +1517,10 @@ final class LibraryCloudCommands {
             states.endDownload(of: bookID)
         }
         guard let book = library.bookByID(bookID) else { return nil }
-        // "All books" goes on only while it is still the choice and the path does not cost: Wi-Fi lost, Low Data
-        // Mode turned on, or the choice changed while earlier books downloaded, stops the books still queued.
-        if origin == .allBooks, pathIsCostly() || booksChoice() != .allBooks {
+        // What nobody asked for just now goes on only while it is wanted and the path does not cost: Wi-Fi lost, Low Data
+        // Mode turned on, or the choice changed while earlier books downloaded, stops the books still queued. In a
+        // library in a cloud folder the network is its service's affair.
+        if origin.isQuiet, !isStillWanted(book, in: library, origin: origin) || (!states.isCloudLibrary && pathIsCostly()) {
             states.record(.inCloud, for: bookID)
             return nil
         }

@@ -101,7 +101,7 @@ extension LibraryViewModel {
         }
         // The first version kept the others, and an edit of a manifest's
         // title made since then stands.
-        let fields = made == 0 ? ManifestOwedFields.owable : Set(Book.MetadataField.details)
+        let fields = made == 0 ? ManifestOwedFields.owable : Set(ManifestOwedFields.details)
         let waitingKey = key + ".waiting.\(Self.manifestHandEditsKeptVersion)"
         let pending = preferences.stringArray(forKey: waitingKey).map { Set($0.compactMap(UUID.init(uuidString:))) }
         let books = library.books.filter { book in

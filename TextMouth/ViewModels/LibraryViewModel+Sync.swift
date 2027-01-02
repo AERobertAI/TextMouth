@@ -142,13 +142,16 @@ struct SyncRowMerge: Equatable {
     /// was set, and whether any was left alone because it changed meanwhile.
     private static func mergeFields(from start: Book, merged: Book, into row: inout Book, folderPaths: Set<String>) -> (changed: Bool, stale: Bool) {
         var changed = false, stale = false
+        // Applying a joined credit can retire its old list. Compare against
+        // the row before this merge, so that isn't mistaken for a local edit.
+        let current = row
         // One field, by how it is read from a row and written to one. Where it is metadata (`detail`), the note that a
         // person typed it comes with it, to a row that had the same value already too: only the note keeps a later
         // reading of the file from writing over it.
         func merge(_ value: (Book) -> JSONValue?, set: (JSONValue, inout Book) -> Bool, detail: Book.MetadataField?) {
             guard let before = value(start), let after = value(merged) else { return }
             if after != before, value(row) != after {
-                guard value(row) == before, set(after, &row) else {
+                guard value(current) == before, set(after, &row) else {
                     stale = true
                     return
                 }
@@ -804,12 +807,13 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
     }
 
-    /// The library's index, and the records of books and feeds, whose last write failed.
+    /// The library's index, and the records of books and feeds, whose last write failed, and the feeds just deleted.
     var syncUnsavedRecords: SyncUnsavedRecords {
         let failures = PersistenceFailureCenter.shared.unsavedFailures().map(\.key)
         return SyncUnsavedRecords(
             index: failures.contains(.libraryIndex),
-            books: Set(failures.compactMap { if case .book(let id) = $0 { id } else { nil } }), feeds: feeds.store.unsavedFeedIDs
+            books: Set(failures.compactMap { if case .book(let id) = $0 { id } else { nil } }), feeds: feeds.store.unsavedFeedIDs,
+            deletedFeeds: feeds.store.deletedForSync
         )
     }
 

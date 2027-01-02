@@ -18,13 +18,14 @@ If VoiceOver is already there, TextMouth leaves it there.
 The [iPhone](reader-on-iphone.md) shows one reader at a time.
 
 ## Book content
-<!-- id: reader-book-content; keys: text area, scroll area, braille display, maxDisplayChars, 20000 characters; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel.swift; status: incomplete; issues: DR09 -->
+<!-- id: reader-book-content; keys: text area, scroll area, braille display, maxDisplayChars, 20000 characters; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
 
 Above the playback controls, VoiceOver calls the scroll area Book content.
 It holds up to 20,000 characters around your place in the chapter.
 Interact with it to read with VoiceOver or a braille display, even while the book plays.
 The part shown always holds the reading position, keeps whole paragraphs where it can, and never begins or ends inside a word, except in a language written without spaces.
-The area doesn't scroll to the reading position, so in a long chapter the text begins up to about 10,000 characters before it.
+It doesn't scroll to your place, so in a long chapter up to about 10,000 characters come first.
+[Formatted text](#formatted-text-and-show-text-as) follows the speech.
 
 ## Formatted text, and Show Text As
 <!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
@@ -33,8 +34,8 @@ Book content can show the chapter as a page that keeps its paragraphs, headings,
 VoiceOver reads it as a web area named Book content, one element to a paragraph, with the headings on its rotor; a page break reads as "Page 12, page break".
 Lists, tables, and the rest of the book's structure are described in the next section, and a book's own pages, with their pictures and style, in [A book's own pages in formatted text](#a-books-own-pages-in-formatted-text).
 The sentence being spoken has a light background and the word a darker one with an underline, so they differ without color.
-The page follows the speech, and moves VoiceOver only if you ask: while VoiceOver or the keyboard is in the page it neither scrolls nor loads another chapter or another part of this one, though the highlights move on while the speech stays in the part shown.
-It also holds still for 5 seconds after you scroll it.
+The page and any scrolling box in it follow speech until you scroll, which holds them still for 5 seconds.
+While VoiceOver or the keyboard is in the page, only the highlights move unless you ask VoiceOver to follow too.
 Three settings change this (see [Formatted text: following the speech](#formatted-text-following-the-speech), below).
 
 The View menu's Show Text As submenu chooses the way, for every reader window and every book: Formatted Text, Plain Text, or Hidden.
@@ -78,7 +79,7 @@ The words and speech are the same as in Plain Text.
 - A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them, and without [column names before cells](reads-pages-and-limits.md#column-names-before-cells).
   Its first row is the headers of its columns, which each cell below belongs to.
   A part of a long chapter that begins inside a table shows them again.
-  A cell that takes more than one column or row covers them, and a cell with no words is empty.
+  A cell that spans rows or columns keeps its place even across a page break.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
 - Try exploring a complete [equation](what-textmouth-reads.md#equations) with VoiceOver.
   The highlight covers it as a whole.
@@ -117,9 +118,7 @@ Three of the four checkboxes in the Playback tab's Formatted Text group decide h
   Where speech stopped is the place if VoiceOver is on that paragraph, or not in the text.
   The Play button, the media keys, and the other ways to play start where the speech stopped.
 
-Both settings read where the keyboard is, since the page knows no more of VoiceOver.
-That is where VoiceOver is only while "Synchronize keyboard focus and VoiceOver cursor", in VoiceOver Utility's Navigation settings, is on, as it is by default.
-With it off and VoiceOver moved away by its own keys, Move VoiceOver may pull it back, and Play / Pause may play from a paragraph VoiceOver has left.
+If you turn off "Synchronize keyboard focus and VoiceOver cursor" in VoiceOver Utility, Play / Pause may play from a paragraph VoiceOver has left.
 
 Whatever the settings, some of your own commands take VoiceOver along while it is in the text, playing or paused:
 - Skip Forward and Skip Backward by any unit take it to the paragraph they move the speech to, half a second after your last press, so several quick presses move it once.
@@ -161,17 +160,21 @@ Limits today:
 - VoiceOver on a Mac has not been heard on a link, or after Cancel.
 
 ## A book's own pages in formatted text
-<!-- id: reader-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, EPUB, DAISY, web archive, Picture; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: FU55 -->
+<!-- id: reader-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, EPUB, DAISY, web archive, Picture; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: Q107 -->
 
 For an EPUB, an HTML book, a DAISY 2.02 book, or a web archive, formatted text shows each chapter as the book's own page when it can: its pictures, tables, math, and footnote links, in the publisher's fonts, colors, and layout.
 The words read aloud are the same as in plain text, and the highlight follows them on the book's own words.
 - A picture is named by its description; one the book gives no description is called "Picture", and one the book marks as decoration is passed over.
+  With the book paused, press a picture on its own to play its description.
+  A press on a linked picture follows the link.
 - A footnote's link says "Footnote 3", and goes to the note.
+  A link to a place on this page stays here even when the book gives links a different starting address.
 - A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
   With Play from VoiceOver's place on, Play then reads from where VoiceOver landed.
   Go Back brings the text and VoiceOver back to the link (see [Go Back](#go-back)).
 - A link to a place the book doesn't have changes nothing, and VoiceOver says "This link's destination isn't in the book's text."
 - A link to a web or mail address asks first, as in TextMouth's own page.
+- You can select and copy text even where the book's style forbids it.
 - TextMouth shows the words it speaks and makes them available to VoiceOver even if the book hides them.
   The final word of a chapter stays on the page even if the book puts part of it in italics.
 - Form fields, buttons, sound, video, and frames in a book's page are not shown, and nothing in the page runs or loads from outside the book.

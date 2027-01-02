@@ -770,9 +770,9 @@ class TheCommandTests(unittest.TestCase):
         self.assertNotIn("-test-iterations", self.command())
         for odd in (None, True, 1, 0, 101, "50", 50.0):
             with self.subTest(odd=odd):
-                self.assertEqual(uitests.iterations_of({"test_iterations": odd}), 1)
-        self.assertEqual(uitests.iterations_of({}), 1)
-        self.assertEqual(uitests.iterations_of({"test_iterations": 50}), 50)
+                self.assertEqual(uitests.ios_ui_tests.iterations_of({"test_iterations": odd}), 1)
+        self.assertEqual(uitests.ios_ui_tests.iterations_of({}), 1)
+        self.assertEqual(uitests.ios_ui_tests.iterations_of({"test_iterations": 50}), 50)
         command = uitests.test_command("UDID-1", "build/dd", "build/out/result.xcresult", ["A"], iterations=50)
         self.assertEqual(command[command.index("-test-iterations") + 1], "50")
         self.assertNotIn("-retry-tests-on-failure", command)
@@ -2014,6 +2014,9 @@ class TheSimulatorsFirstMinutesTests(unittest.TestCase):
         recorded = sum(uitests.ios_ui_tests.estimated_seconds(names, ROOT).values())
         self.assertAlmostEqual(uitests.interface_need_seconds(names, ROOT),
                                recorded * uitests.INTERFACE_TIME_MARGIN + uitests.INTERFACE_RUN_OVERHEAD_MINUTES * 60)
+        # Four repeats take the tests' time four times, and the start-up once.
+        self.assertAlmostEqual(uitests.interface_need_seconds(names, ROOT, 4),
+                               recorded * 4 * uitests.INTERFACE_TIME_MARGIN + uitests.INTERFACE_RUN_OVERHEAD_MINUTES * 60)
 
     def test_the_classes_are_split_by_their_bundle_in_their_order(self):
         unit, interface = uitests.split_by_bundle(["ReaderUITests", "BookTextEncodingTests", "SearchUITests/testA"], ROOT)
@@ -2424,6 +2427,19 @@ class RunningTheScriptTests(unittest.TestCase):
         left = 20 * 60 - uitests.KILL_GRACE_SECONDS
         self.assertAlmostEqual(waits[0], left - need, delta=5)
         self.assertAlmostEqual(seen[0], need / 60, delta=0.1)
+
+    def test_a_run_that_repeats_its_tests_is_left_the_time_of_every_repeat(self):
+        """Reckoned once, the wait for a calm simulator took the time of the later repeats (TL133)."""
+        needs = []
+        for more in ({}, {"test_iterations": 4}):
+            self.request({"ios_ui_classes": ["ReaderUITests"], **more})
+            with mock.patch.object(uitests, "run_tests", return_value=(0, False)), \
+                    mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                    mock.patch.object(uitests, "wait_until_calm", wait_to_the_limit(lambda seconds: None)), \
+                    mock.patch.object(uitests, "settle_limit", side_effect=lambda *given, **_: needs.append(given[3]) or uitests.SettleLimit(0.0, "")), \
+                    mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
+                uitests.main(["--out", "out"])
+        self.assertEqual(needs, [uitests.interface_need_seconds(["ReaderUITests"], self.root, count) for count in (1, 4)])
 
     def test_a_calm_simulator_ends_the_wait_and_the_log_says_so(self):
         # The wait is asked for with the floor's rest and the longest wait's, and what it gives back is what the log says.

@@ -83,8 +83,10 @@ enum SyncBookValues {
 
     /// The same of a shared value, which one or more fields of the row hold.
     static func canSync(_ shared: BookSharedValue, in book: Book) -> Bool {
-        // Coauthors use the hand-edit note kept beside the primary name.
-        if shared.detail == .author, !canSync(.author, in: book) { return false }
+        // Coauthors, language and ISBN keep their notes in the row's hand edits.
+        if let field = shared.detail, !Book.MetadataField.details.contains(field), book.unreadableFields["handEdits"] != nil {
+            return false
+        }
         return !shared.rowKeys.contains { book.unreadableFields[$0] != nil }
     }
 
@@ -99,7 +101,7 @@ enum SyncBookValues {
 
     /// Writes a `source` register's `value` to `book` (FR69). Null leaves the book as it is: a web
     /// record is never taken away by a device that holds none. Otherwise the book's record takes the
-    /// address and the interval, keeping what its own server said of its copy; a book without a record
+    /// address and interval, keeping the server's answer for the same resource. A book without a record
     /// gets one, with nothing fetched under it yet. False for a value that is no source.
     private static func setSource(_ value: JSONValue, in book: inout Book) -> Bool {
         // A device that still holds the former address cannot make
@@ -108,13 +110,7 @@ enum SyncBookValues {
         if value == .null { return true }
         guard let decoded = SyncValueCoding.decode(SyncSourceValue.self, from: value) else { return false }
         var source = book.webSource ?? WebSource(address: decoded.address)
-        // An older device can change the interval without knowing about
-        // members. Such an edit must not erase the book's path. Another
-        // address means that the book was replaced there, by a plain file.
-        if decoded.archiveMember != nil || source.comparisonKey != WebSource.comparisonKey(of: decoded.address) {
-            source.archiveMember = decoded.archiveMember
-        }
-        source.address = decoded.address
+        source.takeLocation(decoded.address, member: decoded.archiveMember)
         // An interval this TextMouth can't keep (a later one's) reads as never, as the record's reader takes it.
         source.reloadHours = decoded.reload.flatMap { WebSource.reloadHoursRange.contains($0) ? $0 : nil }
         book.webSource = source
@@ -135,7 +131,12 @@ enum SyncBookValues {
             book.author = text
             // Older devices can rename or clear the primary author
             // without sending anything under the new coauthors key.
-            if !book.hasUnreadableDetails { book.normalizeAuthorList() }
+            if !book.hasUnreadableDetails {
+                book.details.authors = book.details.authors.map { names in
+                    names.prefix(1) + Book.furtherAuthors(Array(names.dropFirst()), beside: text)
+                }
+                book.normalizeAuthorList()
+            }
         case .publisher: return setText(value) { book.epubPublisher = $0 }
         case .publicationDate: return setText(value) { book.epubPublicationDate = $0 }
         case .album: return setText(value) { book.audioAlbum = $0 }
@@ -316,6 +317,9 @@ struct SyncUnsavedRecords: Equatable, Sendable {
     var index = false
     /// The books and the feeds whose own records couldn't be.
     var books: Set<UUID> = [], feeds: Set<UUID> = []
+    /// The feeds that the listener deleted since the last recording. One that an unsaved merge had brought was here, though
+    /// neither a file nor the baseline says so (B381).
+    var deletedFeeds: Set<UUID> = []
 
     /// Whether the next start finds the old value under `key`. It doesn't use a library.json that is behind: a book is then
     /// where its package is and as the record there has it, and the folders and the Reading List are as the sync's own
@@ -587,6 +591,7 @@ struct SyncProjection: Equatable, Sendable {
         guard !brought.isEmpty else { return onDisk.count != behind }
         var others = Set(SyncMerge.changes(from: taking(brought), to: now, atLaunch: false).keys)
         others.subtract(removed.map { .book($0, .presence) })
+        others.subtract(unsaved.deletedFeeds.map { .feed($0, .presence) })
         // A bookmark goes with the recording it is of, and the reading list goes whole: its keys only say what comes first.
         others.formUnion(others.compactMap(\.audioPlaceKey))
         let isOnList = { (key: SyncKey) in if case .readingList = key { true } else { false } }
@@ -776,6 +781,10 @@ extension SyncProjection {
             }
             // The shared values (FU25): a key only for a choice or a detail the book holds.
             for shared in BookSharedValues.all where SyncBookValues.canSync(shared, in: book) {
+                // Only send ISBN edits. An edition's own ISBN could give
+                // false duplicate matches on a different device. The live
+                // row still needs to see it while merging the first edit.
+                if shared.detail == .isbn, !book.fieldsEditedByHand.contains(.isbn) { continue }
                 guard let value = shared.value(book) else { continue }
                 let key = SyncKey.bookValue(book.id, name: shared.name)
                 values[key] = value

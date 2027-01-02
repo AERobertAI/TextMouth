@@ -186,8 +186,9 @@ final class SleepTimerService: ObservableObject {
 
     private var timer: Timer?
     private var fadeTimer: Timer?
-    /// Generation counter to prevent stale fade/expire callbacks from firing after stop()
-    private var generation: Int = 0
+    /// A stop or replacement invalidates pending fades, expiry and requests
+    /// to play. A handover to another book keeps the same timer.
+    private(set) var generation: Int = 0
     /// One-shot latch set after the final fade step lands at volume 0
     /// but before the owner callback pauses playback and restores volume.
     /// `isFadingOut` must flip back to false so UI state and formatted

@@ -88,7 +88,8 @@ That heading's start is carried like a place, and a new heading there takes the 
 - its label is the skip's, or the skipped section continues in it, or most of the skipped heading's words went into it.
 
 Among several, the label decides, then the level, so a re-levelled heading keeps its skip.
-Failing that, the one new heading of its level with its label takes the skip unless the diff makes it another section; otherwise the skip waits, unchanged.
+Failing that, the one new heading of its level with its label takes the skip unless the diff makes it another section; failing that, the heading of its number, when both texts have as many headings of the same levels and most of that section's words came from the skipped one's.
+Otherwise the skip waits, unchanged.
 The relocator takes both texts' headings together, or neither (the initializers for places alone let every skip wait).
 Its relocate(_:) returns the places to save (anchors captured anew), how each was found, and the counts for the PLACES_RELOCATED line (Counts.logLine(title:)).
 A moved position's date is `ReadingPosition.dateOnceMoved` ([its rule](package-records.md#the-reading-state-of-a-record-and-its-row)).
@@ -181,6 +182,7 @@ Transcripts (FR05): a transcribed audiobook's transcript.json, and the text writ
   It checks that the book's audio is still the audio transcribed and that neither file is only in the cloud; else `TranscriptTextError.transcriptOnlyInCloud` or `.textOnlyInCloud` is thrown, with nothing downloaded or written.
   It then reads the transcript the package holds (previous), writes transcript.json, writes content.md from it (TranscriptTextLoader.writeText), saves the index through LibraryPersistenceService.saveContentAnalysis, and drops the book's kept reading text.
   Each file is exchanged only while it holds the bytes just read (`installText`), and a step that fails puts back only what the install itself wrote, known by its digest (`putBack(overDigest:of:logTag:hasher:)`).
+  A listener's command replaces only the transcript it told them of (`reviewed`, in [The app-wide transcription job](transcription.md#the-app-wide-transcription-job)).
   TranscriptTextLoader writes content.md and the layer again from transcript.json, as storage work, when either is missing, was changed, or was made by another version (TRANSCRIPT_TEXT_REBUILT), and tells the sessions of the text it wrote (BookTextEditSessions.textRebuilt).
   Before it replaces content.md, `writeText` keeps a content.md holding text TextMouth didn't write or take beside itself (BookTextEditSessions.keepCopy(of:bytes:), TEXT_EDIT_KEPT), and checks that transcript.json is still the one it decoded (`sourceDigest`, `.sourceChanged`).
   It also keeps one that TextMouth wrote from an edited transcript but that reads differently from the text written from that transcript (unwrittenTextNeedsKeeping, which compares reading text, so escapes and paragraph breaks alone keep nothing).
@@ -191,8 +193,8 @@ Transcripts (FR05): a transcribed audiobook's transcript.json, and the text writ
   It writes the bytes it read to transcript.json.before-cleanup, replacing an earlier copy.
   An earlier copy that is there and can't be read now refuses the cleanup, since it could not be put back should the cleanup fail (B267).
   It rewrites each sentence a rule changed (TranscriptCleanup, through TranscriptSentence.rewrite(as:), which TranscriptEditing.apply shares), records cleanedUp, and installs the result as a transcription installs one (install).
-  A cleanup that fails while transcript.json still holds what it read puts the earlier copy back, or removes the new one. undoCleanup installs the copy again, when the transcript records a cleanup and the copy can be used, then removes it.
-  TranscriptStore.delete(for:), as storage work, removes transcript.json first, so a deletion cut short leaves no transcript to show, then the copy kept before a cleanup, content.md, and the kept reading text, and saves the audio index without its layer, which drops the record's note.
+  A cleanup that fails and leaves no cleaned transcript in place puts the earlier copy back, or removes the new one. undoCleanup installs the copy again, when the transcript records a cleanup and the copy can be used, then removes it.
+  TranscriptStore.delete, as storage work, removes transcript.json first, so a deletion cut short leaves no transcript to show, then the copy kept before a cleanup, content.md, and the kept reading text, and saves the audio index without its layer, which drops the record's note.
   The copies kept beside the files stay.
   The record's note follows the index each write carries, an import's included (Book.bookInfo(replacing:contentIndex:revisionFloor:), FileImportService.writeVerifiedRecord), and every other save keeps it.
 - How others observe it: ReaderViewModel.readContent loads the text (TranscriptTextLoader.load) into DocumentContent.transcript (TranscriptText).
@@ -243,6 +245,7 @@ On the Mac, an external editor writes the file and TextMouth watches for changes
 The session checks the bytes when two saves can share a date, as [Edit Text](edited-text.md#who-may-write-edited-text) does.
 The watch can outlive the editor, so it does not hold up sync.
 LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:details:) is the one write of a book of tracks' title, author, series, number, and narrator into the row and the manifest together, for a metadata editor's save.
+An edit of the other details alone leaves the manifest untouched.
 A taken edit (commitManifestEdit) gives only the row the manifest's values (setRowTitleAndAuthor) and writes nothing back, since a write queued after the take would land on a save made meanwhile and erase it (Q16).
 
 ## Fields a manifest is owed

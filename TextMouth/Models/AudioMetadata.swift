@@ -12,6 +12,13 @@ struct AudioMetadata: Codable {
     var year: String
     /// The book's series, its number there, and its narrator (FR110, FR114).
     var details: NamedDetails
+    /// Optional in an old recording's saved metadata. An empty draft
+    /// still lets the listener supply the publication details by hand.
+    private var storedPublication: BookPublication?
+    var publication: BookPublication {
+        get { storedPublication ?? BookPublication() }
+        set { storedPublication = newValue }
+    }
 
     // Read-only fields (extracted from file, not user-editable)
     var duration: String

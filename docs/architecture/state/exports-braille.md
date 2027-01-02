@@ -36,7 +36,7 @@ The document that these writers read is in [Exports: the text's formats](exports
     It frames the pages with BrailleFileWriter: brf(pages:lineEnd:code:).
     Each row's cells are written in the options' braille file code (BrailleFileCode: a byte of North American Braille ASCII or of Eurobraille, which are ASCII only, or Unicode braille patterns in UTF-8 with no byte order mark and the blank cell as U+2800).
     The line end goes after each row, and one form feed between pages.
-    Or it frames them with pef(pages:metadata:format:), PEF 2008-1 XML in one volume of the options' cells and lines (PEFExportWriter.metadata(of:): the title, the author or none, the language or "en", a urn:uuid identifier, and the day).
+    Or it frames them with pef(pages:metadata:format:), PEF 2008-1 XML in one volume of the options' cells and lines (PEFExportWriter.metadata(of:): a urn:uuid identifier and only what the library knows, since an invented "en" or day would come back as the book's own).
     Both write six-dot cells only (sixDotCells(of:)), so the eight-dot cell liblouis writes for the backslash of an escape becomes ⠳ and TextMouth reads its own files.
     Any other eight-dot cell is refused, never written as its six-dot part: sixDotCell(of:) throws EightDotCell, whose sentence names the print character the table writes with it (BrailleDocumentWriter finds it by translating each distinct character of the block alone).
     BrailleExportWriting turns it into a TextExportError.

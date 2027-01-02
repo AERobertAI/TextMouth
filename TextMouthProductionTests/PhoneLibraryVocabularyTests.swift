@@ -77,9 +77,9 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
             (PhoneLibraryVocabulary.titleFieldLabel, MetadataEditorWording.bookTitleLabel,
              "fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title)"),
             (PhoneLibraryVocabulary.authorField, MetadataEditorWording.authorField,
-             "TextField(MetadataEditorWording.authorField, text: $author)"),
+             "BookNameFields($author, details: $details"),
             (PhoneLibraryVocabulary.authorFieldLabel, LibrarySheetWording.bookAuthorLabel,
-             "fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author)"),
+             "label: LibrarySheetWording.bookAuthorLabel, typed: labels.editedByHand"),
         ]
         for pair in pairs {
             XCTAssertEqual(pair.phone, pair.mac, pair.shown)
@@ -101,26 +101,26 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
     /// An EPUB's and an audiobook's words in Edit Details are the Mac's
     /// metadata editor's.
     func testRichDetailsWordsAreTheMetadataEditors() throws {
-        let editor = try Self.source("Views/Reader/MetadataEditorView.swift")
+        let editor = try Self.source("Views/Reader/MetadataEditorView.swift") + Self.source("Views/Library/BookDetailsFields.swift")
 
         // The editor says each word through `MetadataEditorWording`, which the phone's word equals.
         let pairs: [(phone: String, mac: String, shown: String)] = [
             (PhoneLibraryVocabulary.publisherField, MetadataEditorWording.publisherField,
-             "TextField(MetadataEditorWording.publisherField, text: $editedEPUBMetadata.publisher)"),
+             "line(MetadataEditorWording.publisherField, .publisher, $publication.publisher)"),
             (PhoneLibraryVocabulary.publisherField, MetadataEditorWording.publisherField,
-             "fieldLabel(MetadataEditorWording.publisherField, for: .publisher)"),
+             "fieldLabel(name, for: field)"),
             (PhoneLibraryVocabulary.publicationDateField, MetadataEditorWording.publicationDateField,
-             "TextField(MetadataEditorWording.publicationDateField, text: $editedEPUBMetadata.publicationDate)"),
+             "line(MetadataEditorWording.publicationDateField, .publicationDate, $publication.publicationDate)"),
             (PhoneLibraryVocabulary.publicationDateFieldLabel, MetadataEditorWording.publicationDateLabel,
-             "fieldLabel(MetadataEditorWording.publicationDateLabel, for: .publicationDate)"),
+             "field == .publicationDate ? publicationDateLabel : label"),
             (PhoneLibraryVocabulary.authorField, MetadataEditorWording.authorField,
-             "TextField(MetadataEditorWording.authorField, text: $editedEPUBMetadata.author)"),
+             "BookNameFields($editedEPUBMetadata.author, details: $editedEPUBMetadata.details"),
             (PhoneLibraryVocabulary.authorField, MetadataEditorWording.authorField,
-             "fieldLabel(MetadataEditorWording.authorField, for: .author)"),
+             "label: MetadataEditorWording.authorField, typed: labels.editedByHand"),
             (PhoneLibraryVocabulary.artistField, MetadataEditorWording.artistField,
-             "TextField(MetadataEditorWording.artistField, text: $editedAudioMetadata.artist)"),
+             "BookNameFields($editedAudioMetadata.artist, details: $editedAudioMetadata.details"),
             (PhoneLibraryVocabulary.artistFieldLabel, MetadataEditorWording.artistLabel,
-             "fieldLabel(MetadataEditorWording.artistLabel, for: .author)"),
+             "label: MetadataEditorWording.artistLabel, typed: labels.editedByHand, artist: true"),
             (PhoneLibraryVocabulary.albumField, MetadataEditorWording.albumField,
              "TextField(MetadataEditorWording.albumField, text: $editedAudioMetadata.album)"),
             (PhoneLibraryVocabulary.albumFieldLabel, MetadataEditorWording.albumLabel,

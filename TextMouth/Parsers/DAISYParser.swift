@@ -93,6 +93,7 @@ package struct DAISYMetadata {
     /// Who reads the book aloud, each in the book's order (FR114): a person,
     /// or the name of a synthetic voice. DAISY has no place for a series.
     package var narrators: [String] = []
+    package var publication = DublinCoreDetails()
 }
 
 // MARK: - File Provider Protocol
@@ -572,7 +573,7 @@ package enum DAISYParser {
     /// - Parameter includesPages: whether page markers are written (PG08); false writes what cache format 3.0.7 wrote:
     ///   a DTBook `pagenum` as "[Page N]" on a line of its own, and a DAISY 2.02 page's number as text.
     /// - Parameter reportIncompleteContent: receives a diagnostic for each
-    ///   DTBook content file that broke off after some of its text was read.
+    ///   content file that broke off after some of its text was read.
     ///   That text stays in the result; the diagnostic never enters it. The
     ///   default writes the diagnostic to the console and the debug log.
     package static func extractMarkdown(
@@ -593,14 +594,25 @@ package enum DAISYParser {
                 reportIncompleteContent: reportIncompleteContent
             )
         case .daisy202:
-            return try extractDAISY202Markdown(from: provider, includesPages: includesPages)
+            return try extractDAISY202Markdown(
+                from: provider, includesPages: includesPages, reportIncompleteContent: reportIncompleteContent
+            )
         }
     }
 
+    /// The Markdown with a report of the first content file that broke off, so
+    /// that Add warns of it and Reload keeps an earlier copy, as for Word (B505).
+    package static func extract(from url: URL, includesPages: Bool) throws -> (markdown: String, report: ExtractionReport) {
+        var report = ExtractionReport()
+        let markdown = try extractMarkdown(from: url, includesPages: includesPages) { problem in
+            logIncompleteContent(problem)
+            report.noteDocumentProblem(problem)
+        }
+        return (markdown, report)
+    }
+
     /// Default report for a content file that broke off after some of its
-    /// text was read: one line in the console and in the debug log. The
-    /// import layer has no warning channel yet, so the reader is not told;
-    /// the recovered words stay readable either way.
+    /// text was read: one line in the console and in the debug log.
     package static func logIncompleteContent(_ diagnostic: DAISYParserError) {
         PackageDamage.log(diagnostic, tag: "DAISY_INCOMPLETE_CONTENT")
     }
@@ -919,7 +931,7 @@ package enum DAISYParser {
             return try ImportCancellation.attempt { try DAISYDTBookHeadParser(path: xmlPath, in: provider).parse() }
         }
         let result = try DAISYOPFParser(path: opfPath, in: provider).parse()
-        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators)
+        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators, publication: result.publication)
     }
 
     // MARK: - DAISY 2.02 Extraction
@@ -928,11 +940,14 @@ package enum DAISYParser {
     /// `includesPages`, each page the NCC lists (PG08) becomes a page marker
     /// in place of the content fragment holding its number, which is then not
     /// read. Internal so tests can drive it with an in-memory package.
-    package static func extractDAISY202Markdown(from provider: DAISYFileProvider, includesPages: Bool = true) throws -> String {
+    package static func extractDAISY202Markdown(
+        from provider: DAISYFileProvider, includesPages: Bool = true, reportIncompleteContent: (DAISYParserError) -> Void = { _ in }
+    ) throws -> String {
         let (ncc, references, markers) = try navigation202(from: provider, includesPages: includesPages)
         if !references.isEmpty {
             let markdown = try extractDAISY202Fragments(
-                from: references, provider: provider, includesPages: includesPages, pageMarkers: markers
+                from: references, provider: provider, includesPages: includesPages, pageMarkers: markers,
+                reportIncompleteContent: reportIncompleteContent
             )
             if !markdown.isEmpty { return markdown }
         }
@@ -1061,7 +1076,8 @@ package enum DAISYParser {
         from references: [String],
         provider: DAISYFileProvider,
         includesPages: Bool = true,
-        pageMarkers: [String: [DAISY202PageMarker]] = [:]
+        pageMarkers: [String: [DAISY202PageMarker]] = [:],
+        reportIncompleteContent: (DAISYParserError) -> Void = { _ in }
     ) throws -> String {
         var documents: [String: SwiftSoup.Document] = [:]
         var htmlByPath: [String: String] = [:]
@@ -1086,6 +1102,9 @@ package enum DAISYParser {
             } else {
                 guard let data = try provider.readFileIfPresent(at: split.path), !data.isEmpty else { continue }
                 html = TextFileDecoder.markupText(data)
+                if HTMLParser.breaksOff(html) {
+                    reportIncompleteContent(.malformedXML(file: split.path, reason: "its markup breaks off early")) // l10n: no (a parser's damage reason)
+                }
                 doc = try MarkupGuard.parse(html)
                 // SwiftSoup indents each tag in a div. Its line endings
                 // would split words such as T<b>he</b> in any language
@@ -1309,7 +1328,7 @@ package enum DAISYParser {
             return nil
         }
         let result = try DAISY202NCCParser(path: nccPath, in: provider).parse()
-        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators)
+        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators, publication: result.publication)
     }
 }
 

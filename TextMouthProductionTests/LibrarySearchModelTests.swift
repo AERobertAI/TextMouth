@@ -1235,6 +1235,32 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(announcements.messages.count, 1, "Still one announcement; actual: \(announcements.messages)")
     }
 
+    /// A search stopped before its first report leaves no matches: the ones listed until then were another search's, and the
+    /// status speaks of this one (B411).
+    func testStopBeforeTheFirstReportLeavesNoOlderMatches() async {
+        let log = RunLog()
+        let book = makeBook(0)
+        let model = makeModel(BookList([book]), AnnouncementLog()) { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            guard query == "needle" else {
+                log.recordCancellation(waitOnSearchThread(isCancelled))
+                return .cancelled
+            }
+            return reportEach([makeResult(book, order: 0, kept: 3)], given: books.count, report: report)
+        }
+        await searchAndWait(model)
+        XCTAssertEqual(model.groups.count, 1)
+
+        model.query = "thread"
+        let started = await eventually { log.queries == ["needle", "thread"] }
+        XCTAssertTrue(started, "\(log.queries)")
+        model.stopSearch()
+
+        XCTAssertEqual(model.groups, [], "the older search's matches stayed")
+        XCTAssertEqual(model.foundQuery, "thread")
+        XCTAssertEqual(model.status, .finished("Stopped after 0 of 1 book: No matches"))
+    }
+
     /// Stop does nothing while typing pauses, before the runner is called,
     /// and when nothing is typed.
     func testStopDoesNothingBeforeTheSearchRuns() async {
@@ -1609,18 +1635,17 @@ final class LibrarySearchModelTests: XCTestCase {
 
     /// A book of 501 to 1,000 matches is counted in full by the library
     /// search and listed only to Show All's 500, so the row, the heading,
-    /// the note, and the announcement say 500 of its 700: Show All keeps
-    /// the book's own count and flag, where until November 13 the row said
-    /// "Show all 700 matches", listed 500, and the heading then said "more
-    /// than 700 matches" (the review's finding 4). The whole-book result is
-    /// what the engine gives for such a book with whole-book limits: 500
-    /// kept, counted to 500, the count stopped at its limit.
+    /// the note, and the announcement say 500 of its 700, where until
+    /// November 13 the row said "Show all 700 matches", listed 500, and the
+    /// heading then said "more than 700 matches" (the review's finding 4).
+    /// The whole-book result is what the engine gives for such a book with
+    /// whole-book limits: 500 kept, and all 700 counted.
     func testShowAllOfABookWithSevenHundredMatchesSaysTrueNumbers() async {
         let announcements = AnnouncementLog()
         let book = makeBook(0, title: "Seven Hundred")
         let list = BookList([book])
         let libraryResult = makeResult(book, order: 0, kept: 100, count: 700)
-        let wholeBookResult = makeResult(book, order: 0, kept: 500, reachedLimit: true)
+        let wholeBookResult = makeResult(book, order: 0, kept: 500, count: 700)
         let model = makeModel(list, announcements) { _, _, books, limits, _, report in
             reportEach([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
         }
@@ -1650,7 +1675,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let book = makeBook(0, title: "Endless")
         let list = BookList([book])
         let libraryResult = makeResult(book, order: 0, kept: 100, count: 1_000, reachedLimit: true)
-        let wholeBookResult = makeResult(book, order: 0, kept: 500, reachedLimit: true)
+        let wholeBookResult = makeResult(book, order: 0, kept: 500, count: 1_000, reachedLimit: true)
         let model = makeModel(list, announcements) { _, _, books, limits, _, report in
             reportEach([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
         }
@@ -1671,6 +1696,54 @@ final class LibrarySearchModelTests: XCTestCase {
             "Listing the first 500 of more than \(1_000.formatted()) matches in Endless",
             "Actual: \(announcements.messages)"
         )
+    }
+
+    /// Show All lists what the book holds by now, whatever the search of the library found: nothing after an edit, with a
+    /// heading that says so, or hundreds more, with their own count and the note under them (B412).
+    func testShowAllTakesTheBookAsItIsNow() async {
+        let book = makeBook(0, title: "Drafts")
+        let before = makeResult(book, order: 0, kept: 20, count: 25)
+        for now in [nil, makeResult(book, order: 0, kept: 500, count: 600)] {
+            let announcements = AnnouncementLog()
+            let model = makeModel(BookList([book]), announcements) { _, _, books, limits, _, report in
+                let results = limits == .wholeBook ? now.map { [$0] } ?? [] : [before]
+                return reportEach(results, given: books.count, report: report)
+            }
+            await searchAndWait(model)
+            model.showAllMatches(in: book.id)
+            await model.showAllTask?.value
+
+            let section = model.sections.first
+            XCTAssertEqual(section?.rows.count, now == nil ? 0 : 500)
+            XCTAssertEqual(section?.more, now == nil ? .nothing : .beyondShowAll)
+            XCTAssertEqual(section?.group.heading, now == nil ? "Drafts, by Author 0: 0 matches" : "Drafts, by Author 0: 600 matches")
+            XCTAssertEqual(
+                announcements.messages.last, now == nil ? section?.group.heading : "Listing the first 500 of 600 matches in Drafts"
+            )
+        }
+    }
+
+    /// Of a book that can't be read by now, Show All says why, and its matches stay with the Show All row, to be pressed
+    /// again (B412).
+    func testShowAllOfABookThatCannotBeReadKeepsItsMatches() async {
+        let book = makeBook(0)
+        let before = makeResult(book, order: 0, kept: 20, count: 25)
+        for inCloud in [0, 1] {
+            let announcements = AnnouncementLog()
+            let model = makeModel(BookList([book]), announcements) { _, _, books, limits, _, report in
+                guard limits == .wholeBook else { return reportEach([before], given: books.count, report: report) }
+                return reportEach([], given: books.count, inCloud: inCloud, unreadable: 1 - inCloud, report: report)
+            }
+            await searchAndWait(model)
+            model.showAllMatches(in: book.id)
+            await model.showAllTask?.value
+
+            XCTAssertEqual(model.sections.first?.rows.count, 20)
+            XCTAssertEqual(model.sections.first?.more, .showAll)
+            XCTAssertEqual(
+                announcements.messages.last, inCloud == 1 ? LibrarySearchWording.inCloud(1) : LibrarySearchWording.unreadable(1)
+            )
+        }
     }
 
     /// Show All for a book the list does not hold searches nothing.

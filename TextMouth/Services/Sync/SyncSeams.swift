@@ -104,7 +104,7 @@ struct SyncStatus: Equatable, Sendable {
     /// How many books the setting "Books you open or keep" would take off this device but kept, because their copies in
     /// iCloud Drive are not confirmed yet (FR45); never a count of what was removed.
     var removalsWaiting = 0
-    /// How many books "All books" would download but cannot, for want of room on this device (FR45).
+    /// How many books "All books", or keeping them, would download but cannot, for want of room on this device (FR45).
     var booksShortOfRoom = 0
     /// How many books of this device keep their old files, for want of room for the ones another device made (FU109).
     var updatesShortOfRoom = 0

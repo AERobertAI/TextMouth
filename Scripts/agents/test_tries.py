@@ -45,6 +45,8 @@ _READ = (STARTED, RESULT, TIMED_OUT, ASSERTION)
 # how many times a test may run, and whether only a failed test runs again (a retry run, the Mac's every run) rather
 # than every test, every time (an iteration run, a request's "test_iterations", to hunt a flaky test).
 INVOCATION = re.compile(r"^Command line invocation:\n[ \t]+(\S[^\n]*)", re.M)
+# The actions that run tests. A command that only builds says nothing of how they run (runner_mac_ui.py builds the app first).
+TEST_ACTION = re.compile(r"(?<!\S)test(-without-building)?(?!\S)")
 ITERATIONS_SETTING = re.compile(r"(?<!\S)-test-iterations\s+(\d+)")
 RETRY_SETTING = re.compile(r"(?<!\S)-retry-tests-on-failure(?!\S)")
 
@@ -71,10 +73,10 @@ class _Try:
 
 
 def iterations_asked(text):
-    """Whether the log's xcodebuild runs repeated every test on purpose, as their own commands say (INVOCATION): True when
-    each was given `-test-iterations N` (N above 1) with no `-retry-tests-on-failure`, False when each retries a failed
-    test or repeats nothing, and None when the log holds no command, or commands that disagree."""
-    asked = {_iterates(command) for command in INVOCATION.findall(text)}
+    """Whether the log's xcodebuild runs of tests repeated every test on purpose, as their own commands say (INVOCATION):
+    True when each was given `-test-iterations N` (N above 1) with no `-retry-tests-on-failure`, False when each retries a
+    failed test or repeats nothing, and None when the log holds no such command, or commands that disagree."""
+    asked = {_iterates(command) for command in INVOCATION.findall(text) if TEST_ACTION.search(command)}
     return asked.pop() if len(asked) == 1 else None
 
 

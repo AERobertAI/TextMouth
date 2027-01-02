@@ -18,6 +18,43 @@ import XCTest
 final class PDFExportWriterTests: XCTestCase {
     private typealias Element = PDFStructureReader.Element
 
+    /// The XMP packet has ordered creator and date sequences. A free-form
+    /// date stays in the catalog without making an invalid PDF date.
+    func testPublicationAndSeparateCreditsInXMP() {
+        var book = ExportBookDetails(title: "Notes")
+        book.authors = ["A. Butler", "Vega, C."]
+        book.narrators = ["J. & F."]
+        book.named.editors = ["G. Palma", "J. & F."]
+        book.named.bookDescription = "A <guide>."
+        book.named.subjects = ["Docks, old", "Wharves"]
+        book.publisher = "Quay <Books>"
+        book.publicationDate = "1990-08"
+        book.isbn = "9780306406157"
+        /// Read only the metadata packet. No graphics context is needed.
+        func packet(_ book: ExportBookDetails) -> String {
+            String(decoding: PDFDocumentMetadata.packet(for: book, outline: [], everyPictureIsDescribed: true), as: UTF8.self)
+        }
+        let xml = packet(book)
+        XCTAssertTrue(xml.contains("<dc:creator><rdf:Seq><rdf:li>A. Butler</rdf:li><rdf:li>Vega, C.</rdf:li>"))
+        XCTAssertTrue(xml.contains("<dc:contributor><rdf:Bag><rdf:li>J. &amp; F.</rdf:li>"))
+        XCTAssertTrue(xml.contains("<rdf:li>G. Palma</rdf:li></rdf:Bag></dc:contributor>"))
+        XCTAssertTrue(xml.contains("<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">A &lt;guide&gt;."))
+        XCTAssertTrue(xml.contains("<dc:subject><rdf:Bag><rdf:li>Docks, old</rdf:li><rdf:li>Wharves</rdf:li>"))
+        XCTAssertTrue(xml.contains("<dc:publisher><rdf:Bag><rdf:li>Quay &lt;Books&gt;</rdf:li>"))
+        XCTAssertTrue(xml.contains("<dc:date><rdf:Seq><rdf:li>1990-08</rdf:li>"))
+        XCTAssertTrue(xml.contains("<dc:source>urn:isbn:9780306406157</dc:source>"))
+        book.isbn = "0000000000"
+        XCTAssertFalse(packet(book).contains("urn:isbn:"))
+        for date in ["1990", "1992-02-29", "1992-02-29T19:45Z", "1992-02-29T19:45:00.2+03:00"] {
+            book.publicationDate = date
+            XCTAssertTrue(packet(book).contains("<dc:date><rdf:Seq><rdf:li>\(date)</rdf:li>"), date)
+        }
+        for date in ["circa 1900", "1990-02-29", "1990-09-11T", "2000-12-01T04:60Z"] {
+            book.publicationDate = date
+            XCTAssertFalse(packet(book).contains("<dc:date>"), date)
+        }
+    }
+
     // MARK: - Every Kind of Element
 
     /// A book with every kind of block: the tags are the book's blocks, in the

@@ -234,7 +234,7 @@ struct EPUBNarratedDocument {
                         add(description, to: reader.id, isHeading: isInHeading)
                     } else if visible {
                         // The book's text gives it, so without a reader it is lost.
-                        unnarratedLetters += Self.letterCount(of: description)
+                        unnarratedLetters += description.letterAndDigitCount
                     }
                 }
                 steps.append(.end(boundary))
@@ -320,7 +320,7 @@ struct EPUBNarratedDocument {
         guard let reader = reader ?? lastReader else { return }
         visibleWords = nil
         lastReader = reader
-        narratedLetters += Self.letterCount(of: unclaimedWords)
+        narratedLetters += unclaimedWords.letterAndDigitCount
         if let last = passages[reader]?.indices.last, passages[reader]?[last].paragraph == nextParagraph {
             passages[reader]?[last].text += unclaimedWords
         } else {
@@ -345,7 +345,7 @@ struct EPUBNarratedDocument {
     private mutating func endParagraph() {
         let words = visibleWords ?? unclaimedWords
         visibleWords = nil
-        let letters = Self.letterCount(of: words)
+        let letters = words.letterAndDigitCount
         if letters > 0 {
             unnarratedLetters += letters
             unreadParagraphs.append(UnreadParagraph(text: words, element: start.element, isHeading: start.isHeading,
@@ -355,10 +355,5 @@ struct EPUBNarratedDocument {
         countedBytes = 0
         nextParagraph += holdsWords ? 1 : 0
         (lastReader, unclaimedWords, holdsWords, spaceIsPending) = (nil, "", false, false)
-    }
-
-    /// How many letters and digits `text` holds.
-    private static func letterCount(of text: String) -> Int {
-        text.unicodeScalars.reduce(0) { $0 + ($1.properties.isAlphabetic || $1.properties.numericType != nil ? 1 : 0) }
     }
 }

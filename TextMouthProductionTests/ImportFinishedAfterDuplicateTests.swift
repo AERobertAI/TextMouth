@@ -100,7 +100,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let archive = try makeTemporaryZip(prefix: "ReloadTracks", entries: ["First.wav": track, name: track])
         defer { try? FileManager.default.removeItem(at: archive) }
         let address = try XCTUnwrap(URL(string: "https://example.org/recording.zip"))
-        let origin = try WebImportOrigin(source: WebSource(address: address)).inArchive(at: [])
+        let origin = try WebImportOrigin(source: WebSource(address: address), isReload: true).inArchive(at: [])
         XCTAssertThrowsError(try FileImportService.reloadArchive(
             at: archive, web: origin, toFolder: folderPath, observer: nil
         )) { error in

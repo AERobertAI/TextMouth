@@ -271,6 +271,19 @@ final class FFmpegImportConversionTests: XCTestCase {
         }
     }
 
+    /// The listener is told how many chapters found no room, and the file
+    /// that alone holds them may not be deleted, though its sound is whole
+    /// (B480).
+    func testAnImportTellsOfTheChaptersItLeftOut() throws {
+        let wma = try source()
+        let tool = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, chaptersLeftOut: 3))
+        let imported = try FFmpegAudioConverter.$tool.withValue(tool) { try FileImportService.importFileWithReport(from: wma) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+
+        XCTAssertEqual(imported.notice, "3 chapter markers were left out because the file reached its chapter limit.")
+        XCTAssertFalse(imported.mayDeleteOriginal)
+    }
+
     /// The sound of a film often ends before its picture, whose length may be
     /// all the file states: such a film is not told of as lacking sound
     /// (B266). An AVI file states the sound's own, so there it is.

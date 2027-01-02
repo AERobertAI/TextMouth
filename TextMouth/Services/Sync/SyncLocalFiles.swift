@@ -257,6 +257,31 @@ struct SyncLocalFiles: Sendable {
         ofJoinedStore(in: dataDirectory, preferences: preferences)?.recordedArrangement()
     }
 
+    /// Forgets that record in every store this device ever joined, where library.json has to be made again without what it
+    /// held while sync is off (FU132). With sync on the record gives it back. Off, it may be long out of date, but once a
+    /// store is joined again it is what the library is measured against: an emptied Reading List and folders with new IDs
+    /// would go to every device as the listener's changes. Without it this device joins as a new one, which takes nothing
+    /// from the others, and has the list and the feeds' folders from them.
+    static func forgetLibraryWhileOff(in dataDirectory: URL, preferences: UserDefaults) {
+        guard ofJoinedStore(in: dataDirectory, preferences: preferences) == nil else { return }
+        let stores = dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true)
+        for store in (try? FileManager.default.contentsOfDirectory(at: stores, includingPropertiesForKeys: nil)) ?? [] {
+            do {
+                try SyncLocalFiles(root: store).forgetLibrary()
+            } catch {
+                DiagnosticLog.event(.storage, "SYNC_RUN: the record of a lost library is still in \(store.lastPathComponent): \(error)") // l10n: no (debug log, English)
+            }
+        }
+    }
+
+    /// Takes the library out of the baseline, which then holds only which versions of the books' contents are here.
+    func forgetLibrary() throws {
+        var baseline = loadBaseline()
+        guard baseline.hasLibraryRecord else { return }
+        baseline.keepOnlyContent()
+        try saveBaseline(baseline)
+    }
+
     /// The number of the library.json beside which that record was saved (B120): every launch asks, so nothing else of the
     /// baseline is read, which has megabytes for a large library. Nil also for a record from before 0.6.19.
     static func recordedIndexNumber(in dataDirectory: URL, preferences: UserDefaults) -> Int64? {

@@ -173,7 +173,75 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         #endif
     }
 
+    // MARK: - Offers After an Import
+
+    /// Two offers can be answered in the import sheet before it ever
+    /// closes. A second dismissal callback must not consume the next one.
+    func testEachAcceptedOfferOpensOnceInOrderAfterTheQuestions() async throws {
+        let first = audiobook("Deposits")
+        let second = audiobook("Withdrawals")
+        let library = PhoneLibraryFixture.model(books: [first, second])
+        let hub = PhoneTranscriptionHub(center: TranscriptionJobCenter(), editor: PhoneFileEditorHub())
+        hub.refreshTranscribed = { _ in }
+        hub.listen(to: library)
+        // A book that left between acceptance and dismissal cannot hold up
+        // the books still in the Library.
+        library.acceptedTranscriptionOffers.send(TranscriptionOfferAcceptance(bookID: UUID(), origin: nil))
+        for book in [first, second] {
+            library.importDecisions.enqueue(TranscriptionOffers.question(for: book, request: ImportRequest()))
+        }
+        for _ in [first, second] {
+            let decision = try XCTUnwrap(library.importDecisions.current)
+            XCTAssertTrue(library.answerImportDecision(decision.id, with: .transcribe).succeeded)
+            hub.showAcceptedOffer(in: library, questionWaiting: true)
+            await waitForMainQueueTurnAsync()
+            XCTAssertNil(hub.presenter.sheet)
+        }
+        for book in [first, second] {
+            hub.showAcceptedOffer(in: library, questionWaiting: false)
+            hub.showAcceptedOffer(in: library, questionWaiting: false)
+            await waitForMainQueueTurnAsync()
+            let sheet = try XCTUnwrap(hub.presenter.sheet)
+            XCTAssertEqual(sheet.book?.id, book.id)
+            XCTAssertTrue(sheet.startsAtOnce)
+            // A callback while the sheet already shows must wait too.
+            hub.showAcceptedOffer(in: library, questionWaiting: false)
+            await waitForMainQueueTurnAsync()
+            XCTAssertTrue(hub.presenter.sheet === sheet)
+            sheet.close()
+            hub.presentationClosed()
+        }
+        hub.showAcceptedOffer(in: library, questionWaiting: false)
+        await waitForMainQueueTurnAsync()
+        XCTAssertNil(hub.presenter.sheet)
+    }
+
     // MARK: - The One Alert
+
+    /// The question and the permission it gives describe one read, even
+    /// when a newer TextMouth's layout leaves the words unreadable here.
+    func testAnApprovalCoversOnlyTheBytesShown() throws {
+        let book = audiobook()
+        let later = Data(#"{"version":998}"#.utf8)
+        let edited = Data(#"{"version":999}"#.utf8)
+        var reads = 0
+        let review = TranscriptStore.review(from: book.tmbDirectory) { _ in
+            reads += 1
+            return reads == 1 ? later : edited
+        }
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(review.lookup, .unsupportedVersion(998))
+        XCTAssertNoThrow(try review.revision.requireUnchanged(later))
+        XCTAssertThrowsError(try review.revision.requireUnchanged(edited)) {
+            XCTAssertEqual($0 as? OutsideTranscriptError, .changedMeanwhile)
+        }
+        XCTAssertThrowsError(try TranscriptStore.Revision.missing.requireUnchanged(later)) {
+            XCTAssertEqual($0 as? OutsideTranscriptError, .alreadyTranscribed)
+        }
+        // Nobody's words go when the place is empty, now or again.
+        XCTAssertNoThrow(try review.revision.requireUnchanged(nil))
+        XCTAssertNoThrow(try TranscriptStore.Revision.missing.requireUnchanged(nil))
+    }
 
     /// The iPhone's one alert shows the Mac's three, one at a time, in the Mac's words: a notice first, then the
     /// question before a deletion, then the one before a replacement; and none when there is none.

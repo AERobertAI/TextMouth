@@ -5,7 +5,7 @@ Part of [The formatted Book content](formatted-text.md).
 The rest of the app is in [Windows, screens and sheets: where VoiceOver lands](state/voiceover-landing.md).
 
 ## What moves the focus
-<!-- id: formatted-text-focus; keys: focusBlock, noteFocus, commandMoved, landingDelay, isReadAtOnce, goToSpokenPassage, FORMATTED_FOCUS, anew; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FU56 -->
+<!-- id: formatted-text-focus; keys: focusBlock, noteFocus, commandMoved, landingDelay, isReadAtOnce, goToSpokenPassage, FORMATTED_FOCUS, anew; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: Q107 -->
 
 - A focus message names a block only from a page that is ready (`noteFocus`): until then the view may still show the page a load replaces, whose blocks number another text, and Play from VoiceOver's place and Control-Tab would go to a paragraph the person never visited.
   Two old-page messages are still taken: "activate", in the short window before WebKit commits the new page (dropped while the structure is read), and "part", which moves the new chapter's window; gating "part" would drop a quick second Next part.
@@ -25,7 +25,7 @@ The rest of the app is in [Windows, screens and sheets: where VoiceOver lands](s
   On the iPhone it plays through `PhoneReaderModel.listen`, Listen from Here's way in, so the book counts as opened.
 
 ## On the Mac
-<!-- id: formatted-text-focus-mac; keys: focusIsInView, holdsFocus, ReaderControlsFocus, BookContentMode.move, Control-Tab, dialogKeys, Synchronize keyboard focus; src: TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift; status: incomplete; issues: FU56 -->
+<!-- id: formatted-text-focus-mac; keys: focusIsInView, holdsFocus, ReaderControlsFocus, BookContentMode.move, Control-Tab, dialogKeys, Synchronize keyboard focus; src: TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift; status: incomplete; issues: Q107 -->
 
 - On the Mac, "in the view" is the window's first responder being the web view or a view inside it (`FormattedTextView.holdsFocus`).
   `BookContentMode.move(focusIsInContent:)` decides Control-Tab: to Play from the page, into the page or the plain text from anywhere else, and a spoken "Book content is hidden." with no text.
@@ -37,8 +37,9 @@ The rest of the app is in [Windows, screens and sheets: where VoiceOver lands](s
   Go to Page, asked for from there, takes VoiceOver back as its panel closes ([how](state/voiceover-landing.md#back-from-the-percent-page-and-time-panels)).
   Switching between Formatted and Plain Text takes VoiceOver along only if it was in the text, and hiding either puts it on Play.
 - On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
-- On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard.
-  So may Move VoiceOver pull VoiceOver back into the text, and Play from VoiceOver's place play from a paragraph VoiceOver has left; none is checked.
+- On the Mac `holdsVoiceOver` can keep the page still when VoiceOver is on a heading and the keyboard is elsewhere.
+  Conversely `voiceOverIsElsewhere` prevents speech from pulling VoiceOver back to a page that still has the keyboard.
+  When the two move separately, Control-Tab can still go to Play again and Play from VoiceOver's place may use a paragraph VoiceOver has left.
 
 ## The way in on the Mac
 <!-- id: formatted-text-focus-way-in; keys: B290, takeKeyboard, pageHasKeyboard, live, longestWaitForPage, Book content web content; src: TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/VoiceOverLandingTests.swift -->
@@ -78,7 +79,7 @@ VoiceOver read the right place there in 136 of 136 ways in, and in 40 of 135 wit
   `owesFocus` counts a waiting focus as focus in the text, so Control-Tab pressed twice during a load goes in and out.
 
 ## What only a hand can check
-<!-- id: formatted-text-focus-hand-checks; keys: XCUIVoiceOverService, double tap, Next part, Magic Tap, swipes; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU56 -->
+<!-- id: formatted-text-focus-hand-checks; keys: XCUIVoiceOverService, double tap, Next part, Magic Tap, swipes; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: Q107 -->
 
 - Xcode's VoiceOver service (see [Testing VoiceOver](../developer/testing-voiceover.md#the-formatted-text-tests)) cannot press a paragraph or a part button or make the two-finger double tap, so these are left to hand checks:
   - a double tap on a paragraph and on Next part, and the two-finger double tap with Play from VoiceOver's place on;

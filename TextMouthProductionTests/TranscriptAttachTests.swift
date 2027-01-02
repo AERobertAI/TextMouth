@@ -399,6 +399,34 @@ final class TranscriptAttachTests: XCTestCase {
         XCTAssertEqual(announcements.messages.count, 2, "a cancelled replacement was announced")
     }
 
+    /// A confirmation cannot replace an edit saved after the question.
+    func testAttachingKeepsAnEditThatArrivedWhileAsking() async throws {
+        let world = try makeIntegrationWorld("Attach after edit")
+        let book = try world.makeSilentAudioFileBook(title: "Four Tones", duration: 4)
+        let url = try copyOfFormatSample("vtt/tone4.vtt")
+        let presenter = TranscriptionPresenter(services: {
+            var services = self.makeSheetServices()
+            services.readTranscript = TranscriptionSheetServices.live.readTranscript
+            return services
+        })
+        let path = try XCTUnwrap(try TranscriptionPlan.make(for: book).files.first?.path)
+        let original = try TranscriptFixtures.transcript(of: book, sentences: [
+            path: [TranscriptFixtures.sentence("Repeat the tone.", from: 0, to: 1_500)],
+        ])
+        try TranscriptStore.install(original, for: book)
+        await presenter.attachTranscript(fileAt: url, to: book, library: world.library, window: nil)
+        let request = try XCTUnwrap(presenter.attachReplacement)
+        var edited = original
+        edited.editedAt = TranscriptFixtures.date
+        let bytes = try TranscriptStore.write(edited, into: book.tmbDirectory)
+
+        await presenter.replaceConfirmed(request)
+
+        XCTAssertTrue(presenter.notice?.message.contains(OutsideTranscriptError.changedMeanwhile.localizedDescription) == true)
+        XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: book.tmbDirectory)), bytes)
+        XCTAssertFalse(TranscriptAttachments.shared.bookIDs.contains(book.id))
+    }
+
     /// A transcript of a later layout, which this TextMouth cannot read, is
     /// replaced only once confirmed, though nothing can be said of its edits;
     /// a transcript set aside as unusable is replaced at once, as there is

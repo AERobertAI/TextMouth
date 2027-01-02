@@ -58,6 +58,7 @@ The rich text reader (RTFDocumentReader, written from Microsoft's RTF 1.9.1 spec
 2. RTFTokenizer turns the bytes into group starts and ends, control words (names of at most 32 letters, parameters of at most 10 digits clamped to 32 bits), control symbols, \'hh bytes, and runs of text.
    It skips the bytes of a \binN, and a \binN that claims more bytes than remain ends the document.
 3. RTFInterpreter walks the tokens with its own array for the group stack, so no recursion follows the file's depth; a nesting of more than 10,000 groups (deepestNesting) throws Failure.unreadable(.rtf).
+   A file that stops before its end, as `mayEndDocument` judges by the last token, is marked incomplete (`ExtractionReport.noteBreakOff`).
    Each group carries an RTFGroupState.
    Its destination (RTFDestination: what the group holds, such as body, note, picture, font table, title, or skipped), bold, italic, hidden, font size, font, the \uc skip, and the paragraph's style, outline level, list, list level, and how deep in tables it is.
    Text goes only to the body and to what follows it: a skipped destination (an object, a bookmark, and every unknown starred destination) reads nothing, and a picture only its description.

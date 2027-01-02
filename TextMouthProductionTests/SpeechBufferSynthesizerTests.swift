@@ -407,6 +407,52 @@ final class SpeechBufferSynthesizerTests: XCTestCase {
         return try result.get()
     }
 
+    /// A render cancelled before its job has begun, as Stop can on a busy
+    /// Mac, writes nothing and installs nothing, and the next render, asked
+    /// for before that job's turn or after it, is written and installed (B468).
+    @MainActor
+    func testARenderCancelledBeforeItsJobBeginsWritesNothing() async throws {
+        let stopped = SpeechRenderRequest(text: "Tide tables for the outer harbour.", voice: nil)
+        let wanted = SpeechRenderRequest(text: "Ferry times for the inner harbour.", voice: nil)
+        for asksAgain in [false, true] {
+            let held = DispatchQueue(label: "speech-buffer.held-render")
+            held.suspend()
+            let writers = OSAllocatedUnfairLock<[ScriptedBufferWriter]>(initialState: [])
+            let engine = AudioEngineService(renderQueue: held, makeWriter: {
+                let writer = ScriptedBufferWriter(.finish(buffers: 2))
+                writers.withLock { $0.append(writer) }
+                return writer
+            })
+            defer { engine.discardRenderedAudio() }
+            let reports = OSAllocatedUnfairLock<[String]>(initialState: [])
+            let reported = expectation(description: "every render reported")
+            reported.expectedFulfillmentCount = asksAgain ? 2 : 1
+            reported.assertForOverFulfill = false
+
+            engine.render(stopped) { installed in
+                reports.withLock { $0.append("stopped: \(installed)") }
+                reported.fulfill()
+            }
+            XCTAssertTrue(engine.isRendering)
+            engine.cancelRender()
+            XCTAssertFalse(engine.isRendering)
+            if asksAgain {
+                engine.render(wanted) { installed in
+                    reports.withLock { $0.append("wanted: \(installed)") }
+                    reported.fulfill()
+                }
+            }
+            held.resume()
+            await fulfillment(of: [reported], timeout: 10)
+
+            XCTAssertEqual(reports.withLock { $0 }, asksAgain ? ["stopped: false", "wanted: true"] : ["stopped: false"])
+            XCTAssertEqual(writers.withLock { $0.map(\.hasStarted) }, asksAgain ? [false, true] : [false])
+            XCTAssertEqual(engine.renderedSignature, asksAgain ? wanted.signature : nil)
+            XCTAssertEqual(engine.hasRenderedAudio, asksAgain)
+            XCTAssertFalse(engine.isRendering)
+        }
+    }
+
     /// A write that did not end within its test's limit.
     private struct WriteDidNotEnd: Error {}
 

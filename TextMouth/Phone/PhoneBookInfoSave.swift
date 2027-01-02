@@ -18,7 +18,7 @@ enum PhoneBookInfoSave {
         if library.updateBookMetadata(edit, of: book.id) != nil {
             say(PhoneLibraryVocabulary.metadataUpdated, isCurrent: isCurrent)
         } else {
-            say(MetadataEditorWording.notInLibrary(title: book.title), isCurrent: nil)
+            say(library.metadataRefusal(for: book), isCurrent: nil)
         }
     }
 

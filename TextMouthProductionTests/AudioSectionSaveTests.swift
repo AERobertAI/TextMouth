@@ -117,7 +117,7 @@ final class AudioSectionSaveTests: XCTestCase {
                 cursor = min(total, cursor + 1)
             case .refuse:
                 if cursor == 0 { try await trim() }
-                let lock = try AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage)
+                let lock = try await lockAsAnotherProgram(package, of: book)
                 defer { close(lock) }
                 do {
                     _ = try await session.revertToOriginal(deleting: markers)
@@ -197,7 +197,7 @@ final class AudioSectionSaveTests: XCTestCase {
                 try await session.redo()
                 cursor = min(states.count - 1, cursor + 1)
             case .refuse:
-                let lock = try AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage)
+                let lock = try await lockAsAnotherProgram(package, of: book)
                 defer { close(lock) }
                 do {
                     try await session.perform(.setChapter(at: 0, title: "Refused"))
@@ -219,6 +219,42 @@ final class AudioSectionSaveTests: XCTestCase {
             XCTAssertEqual(session.canUndo, cursor > 0, message)
             XCTAssertEqual(session.canRedo, cursor + 1 < states.count, message)
         }
+    }
+
+    /// Each save starts a sweep of the originals in the background. An Undo
+    /// pressed while the sweep holds the package waits for it. Only a lock
+    /// taken past the store, as another program takes it, is refused.
+    func testUndoWaitsForTheSweepAfterASave() async throws {
+        let (library, book, package) = try sectionBook()
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: library)
+        defer { session.close() }
+        try await session.setPolicyOverride(.keep)
+        try await session.perform(.setChapter(at: 0.5, title: "Entry"))
+        try await session.save()
+
+        /// Starts `work` while such a sweep holds the package, and has the
+        /// sweep let go a moment later.
+        func duringASweep(_ work: () async throws -> Void) async throws {
+            let holding = expectation(description: "The sweep holds the package"), letGo = DispatchSemaphore(value: 0)
+            holding.assertForOverFulfill = false
+            let swept = AudioBookPlace(book: book).sweepPackage
+            DispatchQueue.global(qos: .utility).async {
+                _ = AudioOriginalSweep.sweep(packages: [swept], global: .keep, now: Date(), isInUse: { _ in
+                    holding.fulfill()
+                    return letGo.wait(timeout: .now() + 30) == .success
+                })
+            }
+            await fulfillment(of: [holding], timeout: 30)
+            XCTAssertThrowsError(try AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage)) {
+                XCTAssertEqual(($0 as NSError).code, Int(EWOULDBLOCK))
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { letGo.signal() }
+            try await work()
+        }
+
+        try await duringASweep { try await session.undo() }
+        XCTAssertTrue(session.canRedo)
+        try await duringASweep { close(try await lockAsAnotherProgram(package, of: book)) }
     }
 
     /// Undo and Redo bring a filter back as it was, with the sections it
@@ -1344,6 +1380,17 @@ final class AudioSectionSaveTests: XCTestCase {
         }
         try BookManifestFile.encoded(AudioManifest(segments: sections)).write(to: folder.appendingPathComponent(AudioManifest.fileName))
         return (model, book, package)
+    }
+
+    /// Takes the lock of `book`'s package as another program would. The
+    /// sweep that a save or a change of the policy started may hold it for
+    /// a moment, so this asks again until it is free, for five seconds.
+    private func lockAsAnotherProgram(_ package: URL, of book: Book) async throws -> Int32 {
+        for _ in 0..<500 {
+            if let lock = try? AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage) { return lock }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return try AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage)
     }
 
     /// Opens an editing session of the file `audioFile` of `book`, the

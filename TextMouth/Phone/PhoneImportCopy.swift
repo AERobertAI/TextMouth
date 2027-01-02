@@ -30,48 +30,30 @@ enum PhoneImportCopyPlan {
     /// import makes from it.
     static let roomFactor: Int64 = 2
 
-    /// Share the first matching book's folder with one companion of each
+    /// Share each matching book's folder with one companion of each
     /// extension. Additional copies keep their own folders and cannot overwrite
     /// each other. WebVTT preference is decided by TranscriptPairing as on Mac.
     static func folderSharing(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [Int] {
-        typealias Pair = CompanionFiles.SelectionKey
-        var books: [Pair: Int] = [:]
-        var companions: [Pair: [String: Int]] = [:]
-        var firstTrack: [String: Int] = [:]
-        var wavPacks: [Pair: Int] = [:]
-        let correction = OwnAudioFormat.wavPack.companionExtension
-        for (index, name) in names.enumerated() {
-            let url = URL(fileURLWithPath: name, isDirectory: false)
-            let ext = url.pathExtension.lowercased()
-            let caption = TimedTextFormat.cueFileFormat(forExtension: ext)
-            guard caption != nil || ext == correction || BookFormat.audio.fileExtensions.contains(ext) else { continue }
-            // Preserve the source parent before each copy gets its own
-            // UUID. Otherwise different folders' 01 files can pair.
-            let pair = Pair(url, in: source(index)?.deletingLastPathComponent())
-            let companion = caption != nil || ext == correction ? ext : nil
-            if OwnAudioFormat.wavPack.fileExtensions.contains(ext), wavPacks[pair] == nil {
-                wavPacks[pair] = index
-            }
-            if companion == nil, let parent = pair.parent, firstTrack[parent] == nil { firstTrack[parent] = index }
-            if let companion {
-                if companions[pair]?[companion] == nil { companions[pair, default: [:]][companion] = index }
-            } else if books[pair] == nil {
-                books[pair] = index
-            }
-        }
         var folders = Array(names.indices)
-        for (index, book) in KindlePageFile.chosenPageFiles(forItemsNamed: names, source: source) { folders[index] = book }
-        for (index, volume) in volumePlaces(forItemsNamed: names, source: source) { folders[index] = volume.first }
-        for (pair, files) in companions {
-            // Keep an unmatched caption beside selected audio too, under
-            // its own name. The importer will explain Attach Transcript.
-            let book = books[pair] ?? pair.parent.flatMap { firstTrack[$0] }
-            for (ext, index) in files {
-                // A correction must belong to a .wv, even if the selection
-                // also holds a same-stem MP3. It never uses the caption fallback.
-                if let owner = ext == correction ? wavPacks[pair] : book { folders[index] = owner }
-            }
+        /// Record matches against the source parents before each copy
+        /// gets its own UUID. Different folders' 01 files never pair.
+        func share(_ matches: [Int: Int]) {
+            for (index, owner) in matches { folders[index] = owner }
         }
+        share(KindlePageFile.chosenPageFiles(forItemsNamed: names, source: source))
+        // Only a WavPack track can take a correction. Only a caption
+        // may accompany a differently named track for Attach Transcript.
+        let wavPack = OwnAudioFormat.wavPack
+        if let correction = wavPack.companionExtension {
+            share(CompanionFiles.chosenFiles(
+                forItemsNamed: names, withExtensions: [correction], ownerExtensions: wavPack.fileExtensions, source: source
+            ))
+        }
+        share(CompanionFiles.chosenFiles(
+            forItemsNamed: names, withExtensions: TimedTextFormat.cueFileFormats.flatMap(\.fileExtensions),
+            ownerExtensions: BookFormat.audio.fileExtensions, keepingUnmatched: true, source: source
+        ))
+        for (index, volume) in volumePlaces(forItemsNamed: names, source: source) { folders[index] = volume.first }
         return folders
     }
 

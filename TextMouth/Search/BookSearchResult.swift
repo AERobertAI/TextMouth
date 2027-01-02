@@ -19,7 +19,8 @@ package struct BookSearchResult: Identifiable, Equatable, Sendable {
     package let chapterIndex: Int
     /// UTF-16 offset of the match within its content unit.
     package let characterOffset: Int
-    /// The text that matched, as it appears in the book.
+    /// The text that matched, as it appears in the book, or the beginning of
+    /// a long match (`BookTextSearch.keptText(of:)`).
     package let matchedText: String
     /// The match with up to 30 characters of context on each side.
     package let contextSnippet: String
