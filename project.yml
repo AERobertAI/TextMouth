@@ -2052,6 +2052,7 @@ targets:
       - TextMouthProductionTests/ToneMeasurement.swift
       - TextMouthProductionTests/ToneWriting.swift
       - TextMouthProductionTests/TranscriptTestSupport.swift
+      - TextMouthProductionTests/ConvertedTranscriptTests.swift
       - TextMouthModuleTests/UndescribedPictureTests.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/UnmarkedUnicodeTests.swift

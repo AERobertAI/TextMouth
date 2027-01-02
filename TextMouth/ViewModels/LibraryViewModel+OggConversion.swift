@@ -524,7 +524,7 @@ extension LibraryViewModel {
         }
         // An edit saved in Edit Text and not taken yet goes into the transcript before that follows the audio. The
         // session then goes on from the converted book's transcript, or the listener's next save would be refused (B509).
-        let editor = BookTextEditor.shared, wasEditing = await editor.pauseEditing(of: bookByID(bookID) ?? book)
+        let editor = bookTextEditor(), wasEditing = await editor.pauseEditing(of: bookByID(bookID) ?? book)
         var committed = OggBookConversionResult.noOggAudio
         if !renamed.isEmpty {
             // Noted until only one of each two files is left: TextMouth may end before that (FU107).
