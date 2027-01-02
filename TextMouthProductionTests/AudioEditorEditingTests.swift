@@ -499,6 +499,20 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(try AudioTestFixtures.floatSamples(of: file).count, 96_000)
     }
 
+    /// Another Mac moves the first second to the end and saves, and no original is kept: another file, as long as the one
+    /// before. A command refused for it has the editor play it at once, and no longer the sound of before (B512).
+    func testAFileAsLongAsTheOneBeforeIsPlayedOnceTakenOver() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        let saveElsewhere = try await otherMac(beside: harness, .move(.init(start: 0, end: 1), to: 10))
+        model.select(AudioTimeRange(start: 5, end: 6))
+        let loads = harness.player.loadedFrames
+        try await saveElsewhere()
+        await model.cut()
+        XCTAssertEqual(model.lastMessage, AudioEditError.editedElsewhere.localizedDescription)
+        XCTAssertEqual(harness.player.loadedFrames, loads + [80_000])
+    }
+
     /// Undo names the cut made here, so it never undoes the one that another Mac has made since (B512).
     func testUndoLeavesAnotherMacsNewerEditAlone() async throws {
         let harness = try await openRamp(seconds: 10)
@@ -791,14 +805,16 @@ final class AudioEditorEditingTests: XCTestCase {
         try AudioTestFixtures.floatSamples(of: url).first.map(AudioTestFixtures.rampSample)
     }
 
-    /// Opens the book of `harness` on another Mac too, which shares its folder and keeps no original. What this gives puts a
-    /// second of silence first there, each time it is called, and saves.
-    private func otherMac(beside harness: EditorHarness) async throws -> @MainActor () async throws -> Void {
+    /// Opens the book of `harness` on another Mac too, which shares its folder and keeps no original. What this gives makes
+    /// `edit` there, a second of silence at the start unless told otherwise, each time it is called, and saves.
+    private func otherMac(
+        beside harness: EditorHarness, _ edit: AudioEdit = .insertSilence(at: 0, duration: 1)
+    ) async throws -> @MainActor () async throws -> Void {
         let other = try await AudioEditSession.open(bookID: harness.fixture.book.id, in: harness.fixture.library)
         addTeardownBlock { @MainActor in other.close() }
         try await other.setPolicyOverride(.delete)
         return {
-            try await other.perform(.insertSilence(at: 0, duration: 1))
+            try await other.perform(edit)
             try await other.save()
         }
     }

@@ -120,7 +120,7 @@ extension AudioEditorModel {
     ) async -> AudioEditorEditOutcome? {
         stopPlayingForEdit()
         let before = duration
-        let known = session.timeline
+        let known = session.list
         let outcome: AudioEditorEditOutcome
         do {
             let entry = try await work()
@@ -139,7 +139,7 @@ extension AudioEditorModel {
     /// Says why a command given on `known` wasn't carried out. Where another
     /// device has edited the audio, the editor takes its edits over, so that
     /// the next try is made on the audio as it is (B512).
-    func refuse(_ error: Error, since known: AudioEditTimeline) async {
+    func refuse(_ error: Error, since known: AudioEditList) async {
         if error as? AudioEditError == .editedElsewhere { try? await session.catchUp() }
         announceFailure(error)
         await reloadPreview(ifChangedSince: known)
@@ -150,7 +150,7 @@ extension AudioEditorModel {
     /// another device has edited it, that is said, as a failed look is, and
     /// the editor has that device's edits (B512).
     func isAudioAsHeard() async -> Bool {
-        let known = session.timeline
+        let known = session.list
         do {
             try await session.requireAudioAsHeard()
             return true
@@ -160,11 +160,13 @@ extension AudioEditorModel {
         }
     }
 
-    /// Plays the audio as the session has it now, when that isn't `known`
-    /// any more: a command that failed can have found edits that another
-    /// device made meanwhile, and taken them over (B503).
-    func reloadPreview(ifChangedSince known: AudioEditTimeline) async {
-        guard session.timeline != known else { return }
+    /// Plays the audio as the session has it now, when its edits aren't
+    /// `known` any more: a command that failed can have found ones that
+    /// another device made meanwhile, and taken them over (B503). The
+    /// timeline alone wouldn't tell of a file saved there that is as long as
+    /// the one before.
+    func reloadPreview(ifChangedSince known: AudioEditList) async {
+        guard !session.list.isUnchanged(since: known) else { return }
         cursor = clamped(cursor)
         await loadPreview()
     }
@@ -192,7 +194,7 @@ extension AudioEditorModel {
         guard error as? AudioEditError == .editedElsewhere, !isWorking, punchIn == nil else { return announceFailure(error) }
         isWorking = true
         stopPlayingForEdit()
-        let known = session.timeline
+        let known = session.list
         Task {
             await refuse(error, since: known)
             isWorking = false
@@ -286,7 +288,7 @@ extension AudioEditorModel {
         let afterCut = duration
         let beforeCut = afterCut + cut.range.duration
         let place = AudioEditorTimeMap.backward(cursor, through: .cut(cut.range), before: beforeCut, after: afterCut)
-        let known = session.timeline
+        let known = session.list
         do {
             guard try await session.undo(forPaste: cut.entryID) != nil else { throw AudioEditError.anotherFile }
         } catch {
