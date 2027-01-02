@@ -188,21 +188,6 @@ extension AudioEditorTestBook {
     }
 }
 
-// MARK: - Edits That Were Started Over
-
-extension AudioEditSession {
-    /// Makes `edit` in an editor that doesn't know of the other device's edits yet: it is refused, as its times are of the
-    /// audio before them, and made once the editor has them (B512).
-    func performAgain(_ edit: AudioEdit) async throws {
-        do {
-            try await perform(edit)
-            XCTFail("The edit was made on audio that nobody here has heard")
-        } catch AudioEditError.editedElsewhere {
-            try await perform(edit)
-        }
-    }
-}
-
 extension AudioEditorTestBook {
     /// Changes the edits of `file`, an audio file by its path inside the package, or the book's own when nil, as the editor
     /// does.
