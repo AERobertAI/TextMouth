@@ -431,6 +431,62 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.markers, [other])
     }
 
+    /// Another Mac cuts two seconds from the start while a stretch is chosen here. Cut then does nothing and says why. The
+    /// stretch and the cursor stay at their sound, so that a second Cut takes out what the listener heard (B512).
+    func testACutWaitsUntilTheListenerKnowsOfAnotherMacsEdits() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.move(to: 8)
+        model.select(AudioTimeRange(start: 5, end: 6))
+        try harness.fixture.changeEdits { $0.record(.cut(.init(start: 0, end: 2)), at: Date()) }
+        await model.cut()
+        XCTAssertEqual(model.lastMessage, AudioEditError.editedElsewhere.localizedDescription)
+        XCTAssertEqual(model.session.list.entries.map(\.edit), [.cut(.init(start: 0, end: 2))])
+        XCTAssertEqual(harness.player.loadedFrames.last, model.session.timeline.length)
+        XCTAssertEqual(model.cursor, 6)
+        XCTAssertEqual(model.selection, .init(start: 3, end: 4))
+        await model.cut()
+        XCTAssertEqual(model.duration, 7)
+        let samples = try await editedSamples(model)
+        XCTAssertEqual(samples[checked: 23_999].map(AudioTestFixtures.rampSample), .some(.frame(.book, 39_999)))
+        XCTAssertEqual(samples[checked: 24_000].map(AudioTestFixtures.rampSample), .some(.frame(.book, 48_000)))
+    }
+
+    /// Undo names the cut made here, so it never undoes the one that another Mac has made since (B512).
+    func testUndoLeavesAnotherMacsNewerEditAlone() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.select(AudioTimeRange(start: 0, end: 1))
+        await model.cut()
+        try harness.fixture.changeEdits { $0.record(.trimEnd(at: 5), at: Date()) }
+        await model.undo()
+        XCTAssertEqual(model.lastMessage, AudioEditError.editedElsewhere.localizedDescription)
+        XCTAssertEqual(model.duration, 5)
+        XCTAssertEqual(model.undoName, AudioEditWording.actionName(.trimEnd(at: 5)), "Undo now names the other Mac's edit")
+        await model.undo()
+        XCTAssertEqual(model.duration, 9)
+    }
+
+    /// A take isn't asked for when it could only be refused: Punch In says that another Mac has edited the audio, and
+    /// records the next time (B512).
+    func testAPunchInLooksForAnotherMacsEditsFirst() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        model.move(to: 4)
+        try harness.fixture.changeEdits { $0.record(.cut(.init(start: 0, end: 1)), at: Date()) }
+        await model.startPunchIn()
+        XCTAssertNil(model.punchIn)
+        XCTAssertEqual(model.lastMessage, AudioEditError.editedElsewhere.localizedDescription)
+        let recorded = await harness.backend.url
+        XCTAssertNil(recorded, "a take was recorded")
+        XCTAssertEqual(model.cursor, 3)
+        await model.startPunchIn()
+        await harness.backend.record(seconds: 1)
+        await model.stopPunchIn()
+        XCTAssertEqual(model.duration, 6, accuracy: 0.001)
+        XCTAssertEqual(model.selection?.start ?? -1, 3, accuracy: 0.000_1)
+    }
+
     /// Markers follow the sound through an edit and back through its undo.
     func testMarkersFollowTheSound() async throws {
         let harness = try await openRamp(seconds: 10)

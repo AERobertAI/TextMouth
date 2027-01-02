@@ -259,7 +259,9 @@ final class AudioEditorSelectingTests: XCTestCase {
     }
 
     /// A marker dropped on a stale preview must not put back the other
-    /// editor's deleted marker. The next edit takes the new set along.
+    /// editor's deleted marker. The window then shows that editor's audio
+    /// and markers, so the next marker stays, and the next edit takes the
+    /// new set along.
     func testAnOlderWindowCannotReplaceAnotherWindowsMarkers() async throws {
         let harness = try await openRamp(seconds: 10)
         let model = harness.model
@@ -274,8 +276,16 @@ final class AudioEditorSelectingTests: XCTestCase {
         model.move(to: 3)
         model.addMarker()
         await model.session.markersKept()
+        let caughtUp = await eventually { !model.isWorking && model.duration == 9 }
+        XCTAssertTrue(caughtUp, "the window still has the audio of before")
         XCTAssertEqual(try keptMarkers(of: harness.fixture), [other])
-        XCTAssertEqual(model.lastMessage, AudioEditError.anotherFile.localizedDescription)
+        XCTAssertEqual(model.markers, [other])
+        XCTAssertEqual(model.lastMessage, AudioEditError.editedElsewhere.localizedDescription)
+        XCTAssertEqual(model.cursor, 2, "the cursor stays at its sound")
+        model.addMarker()
+        await model.session.markersKept()
+        XCTAssertEqual(try keptMarkers(of: harness.fixture).map(\.time), [7, 2])
+        model.deleteMarker(try XCTUnwrap(model.markers.last?.id))
         model.select(.init(start: 4, end: 6))
         await model.cut()
         XCTAssertEqual(model.markers.map(\.id), [other.id])
@@ -400,7 +410,8 @@ final class AudioEditorSelectingTests: XCTestCase {
         try harness.fixture.changeEdits { $0.setMarkers(markers + [other]) }
         await model.revertToOriginal()
         await model.session.markersKept()
-        XCTAssertEqual(model.lastMessage, AudioEditError.fileChanged.localizedDescription)
+        XCTAssertEqual(model.lastMessage, AudioEditError.editedElsewhere.localizedDescription)
+        XCTAssertEqual(model.markers, markers + [other], "the next question is about all of them")
         XCTAssertEqual(try keptMarkers(of: harness.fixture), markers + [other])
         XCTAssertEqual(model.session.list.cursor, 2)
     }

@@ -126,8 +126,7 @@ extension AudioEditorModel {
             let entry = try await work()
             outcome = AudioEditorEditOutcome(entry: entry, before: before, after: duration)
         } catch {
-            announceFailure(error)
-            await reloadPreview(ifChangedSince: known)
+            await refuse(error, since: known)
             return nil
         }
         let sentence = settle(outcome)
@@ -137,15 +136,45 @@ extension AudioEditorModel {
         return outcome
     }
 
+    /// Says why a command given on `known` wasn't carried out. Where another
+    /// device has edited the audio, the editor takes its edits over, so that
+    /// the next try is made on the audio as it is (B512).
+    func refuse(_ error: Error, since known: AudioEditTimeline) async {
+        if error as? AudioEditError == .editedElsewhere { try? await session.catchUp() }
+        announceFailure(error)
+        await reloadPreview(ifChangedSince: known)
+    }
+
     /// Plays the audio as the session has it now, when that isn't `known`
     /// any more: a command that failed can have found edits that another
-    /// device made meanwhile, and taken them over (B503). As after Undo, the
-    /// selection, whose times were of the audio before, is cleared.
+    /// device made meanwhile, and taken them over (B503).
     func reloadPreview(ifChangedSince known: AudioEditTimeline) async {
         guard session.timeline != known else { return }
-        clearSelectionQuietly()
         cursor = clamped(cursor)
         await loadPreview()
+    }
+
+    /// Keeps the cursor and the selection at their sound when the session
+    /// takes over another device's edits, which moved it along `way`. Where
+    /// that isn't known, the selection could cover other sound, and goes.
+    func follow(_ way: AudioEditorTimeMap.Route?) {
+        guard let way else { return clearSelectionQuietly() }
+        cursor = way.map(cursor)
+        selectionStart = selectionStart.map(way.map)
+        selectionEnd = selectionEnd.map(way.map)
+    }
+
+    /// Says why markers weren't kept, and shows what another device did, if
+    /// that is why. A command under way finds that out by itself.
+    func markersRefused(_ error: Error) {
+        guard error as? AudioEditError == .editedElsewhere, !isWorking, punchIn == nil else { return announceFailure(error) }
+        isWorking = true
+        stopPlayingForEdit()
+        let known = session.timeline
+        Task {
+            await refuse(error, since: known)
+            isWorking = false
+        }
     }
 
     /// Clears the selection, as an edit that removed or replaced it does.
@@ -239,8 +268,7 @@ extension AudioEditorModel {
         do {
             guard try await session.undo(forPaste: cut.entryID) != nil else { throw AudioEditError.anotherFile }
         } catch {
-            announceFailure(error)
-            return await reloadPreview(ifChangedSince: known)
+            return await refuse(error, since: known)
         }
         // Asked of the cursor, on the audio after the cut: a hair past the
         // cut's place, `place` already lies past the audio put back.
@@ -391,11 +419,11 @@ extension AudioEditorModel {
         do {
             var place: TimeInterval?
             while let entry = try await session.undo() {
+                clearSelectionQuietly()
                 place = AudioEditorTimeMap.place(of: entry.edit)
                 // The first edit of a Trim to Selection goes with the second.
                 guard let partner = pairedEdits[entry.id], session.list.nextUndo?.id == partner else { break }
             }
-            clearSelectionQuietly()
             cursor = clamped(place ?? cursor)
             await loadPreview()
             announce(AudioEditorWording.undid(name, now: duration))
@@ -415,11 +443,11 @@ extension AudioEditorModel {
         do {
             var place: TimeInterval?
             while let entry = try await session.redo() {
+                clearSelectionQuietly()
                 place = AudioEditorTimeMap.place(of: entry.edit)
                 // The second edit of a Trim to Selection goes with the first.
                 guard let next = session.list.nextRedo, pairedEdits[next.id] == entry.id else { break }
             }
-            clearSelectionQuietly()
             cursor = clamped(place ?? cursor)
             await loadPreview()
             announce(AudioEditorWording.redid(name, now: duration))

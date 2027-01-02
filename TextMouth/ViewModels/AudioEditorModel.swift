@@ -224,7 +224,8 @@ final class AudioEditorModel: ObservableObject {
             self?.objectWillChange.send()
         }
         session.onMarkersChanged = { [weak self] in self?.markers = $0 }
-        session.onMarkerFailure = { [weak self] in self?.announceFailure($0) }
+        session.onMarkerFailure = { [weak self] in self?.markersRefused($0) }
+        session.onTakenOver = { [weak self] in self?.follow($0) }
         player.onTime = { [weak self] time in self?.playerMoved(to: time) }
         player.onStop = { [weak self] in self?.playerStopped() }
         shortcutObserver = NotificationCenter.default.addObserver(
