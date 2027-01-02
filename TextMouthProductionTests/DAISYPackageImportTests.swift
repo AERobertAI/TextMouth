@@ -528,6 +528,30 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertNil(model.errorMessage)
     }
 
+    /// A talking book that lacks a SMIL file of its reading order plays the
+    /// rest. The import names the file and keeps the original, and a reload
+    /// from the web is refused, which keeps the earlier copy (B514).
+    func testATalkingBookLackingASMILFileSaysSoAndKeepsItsArchive() throws {
+        var entries = try Self.talkingBookEntries()
+        let package = "book.opf"
+        let opf = try String(decoding: XCTUnwrap(entries[package]), as: UTF8.self)
+        let item = #"<item id="lost" href="content/lost.smil" media-type="application/smil"/></manifest>"#
+        let listed = opf.replacingOccurrences(of: "</manifest>", with: item)
+            .replacingOccurrences(of: "</spine>", with: #"<itemref idref="lost"/></spine>"#)
+        XCTAssertTrue(listed.contains(item) && listed.contains(#"idref="lost""#), listed)
+        for (text, isWhole) in [(opf, true), (listed, false)] {
+            entries[package] = Data(text.utf8)
+            let imported = try FileImportService.importDAISYAudioZipWithReport(from: makeArchive(entries), toFolder: folderPath)
+            XCTAssertEqual(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.segments?.count, 2)
+            XCTAssertEqual(imported.report.isComplete, isWhole)
+            XCTAssertEqual(imported.warning?.contains("content/lost.smil"), isWhole ? nil : true)
+        }
+        let reload = WebImportOrigin(source: WebSource(address: WebTestPages.address), isReload: true)
+        XCTAssertThrowsError(try FileImportService.importDAISYAudioZipWithReport(
+            from: makeArchive(entries), standingInFor: nil, toFolder: folderPath, web: reload
+        )) { XCTAssertTrue($0.localizedDescription.contains("content/lost.smil"), $0.localizedDescription) }
+    }
+
     /// A DAISY 3 talking-book archive that also holds a file whose name only
     /// ends in `ncc.html` (such as `xncc.html`) is still imported as DAISY 3,
     /// not routed through DAISY 2.02 (R28).
