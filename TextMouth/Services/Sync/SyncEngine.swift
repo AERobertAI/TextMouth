@@ -509,6 +509,11 @@ actor SyncEngine {
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))
+        // A fold may have reached the library just before a stop, leaving the old ID in the baseline. As in didApply,
+        // an option carried over to a folder the store already knew is local until the listener changes it (FU140).
+        if opening, !joining, !newRows.isEmpty {
+            staying.formUnion(changes.keys.filter { $0.isFolderOption && isNewRow($0) })
+        }
         if joining {
             // The options every new library starts with are no choice of a person's. Sent, they would tie with the ones
             // chosen on the first device before it synced, and the device ID would decide.
@@ -1016,6 +1021,8 @@ actor SyncEngine {
         let landedBooks = Set(keys.compactMap(\.bookID)), landedFeeds = Set(keys.compactMap(\.feedID))
         let own = application.ownValues.keepingEntries { key, _ in
             if application.appliedKeys.contains(key) { return keys.contains(key) }
+            // A younger folder's local options went with its row to the older one's ID (FU140).
+            if let folder = key.folderID { return keys.contains(.folder(folder, .presence)) }
             return key.bookID.map(landedBooks.contains) ?? key.feedID.map(landedFeeds.contains) ?? false
         }
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.

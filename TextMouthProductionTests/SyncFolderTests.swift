@@ -184,6 +184,51 @@ final class SyncFolderTests: XCTestCase {
         XCTAssertTrue(quiet.entries.isEmpty)
     }
 
+    /// An older reader can have passed the changes without ever seeing a snapshot. On update, an incomplete listing
+    /// must leave those options to try again, even if a newer file arrives in the meantime (FU140).
+    func testUpdatingBeforeTheFirstSnapshotReadsPastFolderChoices() async throws {
+        let (folder, _) = try makeFolder()
+        let device = "dev-b"
+        let earlier = SyncCursors(merged: [device: 1])
+        var updated = reader(folder)
+        updated.looksForFolderOptions = true
+        try put(changeFile(device: device, seq: 2), in: folder)
+        let waiting = try await updated.read(after: earlier)
+        XCTAssertEqual(waiting.cursors.merged[device], 2)
+        XCTAssertNotEqual(waiting.cursors.withFolderOptions?.contains(device), true)
+
+        var first = changeFile(device: device, seq: 1)
+        let choice = SyncTestFixtures.entry(.folder(UUID(), .continuation), .string("stop"), wall: 1, device: device)
+        first.entries = [choice]
+        try put(first, in: folder)
+        let caughtUp = try await updated.read(after: waiting.cursors)
+        XCTAssertTrue(caughtUp.entries.contains(choice))
+        let quiet = try await updated.read(after: caughtUp.cursors)
+        XCTAssertTrue(quiet.entries.isEmpty)
+    }
+
+    /// A snapshot can still hold a choice the listener cleared in the next file. An upgrade looks behind its cursor,
+    /// so publishing half that replay would briefly put the old choice back (FU140).
+    func testUpdatingWaitsForTheRestOfAClearedChoice() async throws {
+        let (folder, drive) = try makeFolder()
+        let device = "dev-b", key = SyncKey.folder(UUID(), .continuation)
+        var start = changeFile(device: device, seq: 1, kind: .snapshot)
+        start.entries = [SyncTestFixtures.entry(key, .string("stop"), wall: 1, device: device)]
+        var removal = changeFile(device: device, seq: 2)
+        removal.entries = [SyncTestFixtures.entry(key, .null, wall: 2, device: device)]
+        try put(start, in: folder)
+        try put(removal, in: folder)
+        let name = SyncNames.changeFile(seq: 2, kind: .changes)
+        drive.setNotDownloaded(name)
+        var updated = reader(folder)
+        updated.looksForFolderOptions = true
+        let waiting = try await updated.read(after: SyncCursors(merged: [device: 2]))
+        XCTAssertTrue(waiting.entries.isEmpty)
+        drive.setNotDownloaded(name, false)
+        let caughtUp = try await updated.read(after: waiting.cursors)
+        XCTAssertEqual(SyncTestFixtures.registers(caughtUp.entries).entries[key]?.value, .null)
+    }
+
     /// A file not downloaded holds that device's cursor, and is read once it arrives.
     func testAFileNotDownloadedHoldsTheCursor() async throws {
         let (folder, drive) = try makeFolder()

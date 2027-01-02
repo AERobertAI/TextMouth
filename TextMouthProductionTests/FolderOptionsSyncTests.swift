@@ -155,6 +155,48 @@ final class FolderOptionsSyncTests: XCTestCase {
         XCTAssertEqual(optionChanges(from: baseline, to: application.library), [:])
     }
 
+    /// Only the younger folder had Skip finished books off. The phone keeps that local choice when it takes the older
+    /// folder's ID. Recording the result, even after a restart, must not switch it off on the Mac (FU140).
+    func testFoldingDoesNotSendTheYoungerFoldersChoiceUnderTheOlderID() async throws {
+        for interrupted in [false, true] {
+            try await checkFold(interrupted: interrupted)
+        }
+    }
+
+    /// With an interruption the library saved the fold but the engine has not yet noted it in the baseline.
+    private func checkFold(interrupted: Bool) async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("folder-options-fold-\(interrupted)"))
+        let mac = library(ListeningOptions(continuation: .stop))
+        let older = try XCTUnwrap(mac.folders.first?.id)
+        _ = try await world.sync(world.mac.engine, holding: mac)
+        // The Mac brought its folder when it joined. The phone makes a fresh one while offline.
+        try await world.phone.engine.record(library: Library())
+        let phone = library(ListeningOptions(continuation: .playBookBelow, skipsFinished: false))
+        let folded: Library
+        if interrupted {
+            try await world.phone.engine.record(library: phone)
+            _ = try await world.phone.engine.exchange(in: world.folder)
+            folded = await world.phone.engine.application(for: phone, voices: nil).library
+        } else {
+            let result = try await world.sync(world.phone.engine, holding: phone)
+            XCTAssertEqual(result.sentBack, 0)
+            folded = result.library
+        }
+        XCTAssertEqual(folded.folders.map(\.id), [older])
+        XCTAssertEqual(folded.folders.first?.listeningOptions, ListeningOptions(continuation: .stop, skipsFinished: false))
+        try world.restart(\.phone)
+        var after = try await world.sync(world.phone.engine, holding: folded).library
+        let received = try await world.sync(world.mac.engine, holding: mac)
+        XCTAssertEqual(received.library.folders.first?.listeningOptions, mac.folders.first?.listeningOptions, "interrupted: \(interrupted)")
+        // Once the listener changes it under the surviving ID, the new choice must travel.
+        let index = try XCTUnwrap(after.folders.firstIndex { $0.id == older })
+        after.folders[index].listeningOptions?.skipsFinished = true
+        _ = try await world.sync(world.phone.engine, holding: after)
+        let reset = await world.phone.engine.entry(for: .folder(older, .skipsFinished))
+        XCTAssertEqual(reset?.value, .null)
+        XCTAssertEqual(reset?.stamp.isUndated, false)
+    }
+
     // MARK: After the library's index was lost
 
     /// A library made again from the books' own files takes its folders' options from what the sync remembers, the baseline

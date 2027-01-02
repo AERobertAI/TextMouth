@@ -174,10 +174,17 @@ struct SyncReader: Sendable {
     private func readAgain(
         _ directory: URL, _ listed: [Int: Listed], upTo cursor: Int, started: ContinuousClock.Instant, into result: inout SyncReadResult
     ) async -> Bool {
-        guard let snapshot = listed.filter({ $0.value.kind == .snapshot && $0.key <= cursor }).keys.max() else { return true }
-        for seq in snapshot...cursor {
+        // The earlier reader may have seen only change files. Without a snapshot start at the first one, as it did.
+        guard cursor > 0 else { return true }
+        let first = listed.filter { $0.value.kind == .snapshot && $0.key <= cursor }.keys.max() ?? 1
+        let start = result.entries.endIndex
+        for seq in first...cursor {
             guard !isOutOfTime(since: started),
-                  case .file(let file) = await readFile(directory, listed[seq], expecting: seq, into: &result) else { return false }
+                  case .file(let file) = await readFile(directory, listed[seq], expecting: seq, into: &result) else {
+                // A missing file may have cleared a choice in the snapshot. Only use a complete replay (FU140).
+                result.entries.removeSubrange(start...)
+                return false
+            }
             result.entries += file.entries
         }
         return true
