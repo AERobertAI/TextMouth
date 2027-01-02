@@ -3,9 +3,10 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The import overlay, every refusal's sentence, and the Book Imported alert are in [Import progress and errors](import-progress-and-errors.md).
-The duplicate question, Replace Existing, and the questions that wait their turn are in [Duplicate books and Replace Existing](duplicate-books.md).
-Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlists, CUE sheets, and audio to convert](adding-audio.md).
+The import overlay, every refusal, and the Book Imported alert are in [Import progress and errors](import-progress-and-errors.md).
+The duplicate question and those that wait their turn are in [Duplicate books and Replace Existing](duplicate-books.md).
+[Playlists, CUE sheets, and audio to convert](adding-audio.md) have a page of their own.
+On the Mac you can also [add files in Terminal](terminal.md#adding-files-to-the-library).
 
 ## The Add to Library sheet
 <!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift, TextMouth/Phone/PhoneRowWording.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift; -->

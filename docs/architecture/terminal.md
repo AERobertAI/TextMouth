@@ -26,7 +26,7 @@ Help shows a shell command that links the current executable, leaving its execut
 It reads the flag as an ASCII scalar so a combining mark at the start of the value stays with the value.
 It keeps the spelling separate from the value, including after an equals sign.
 Help for one command and the unknown-option error use the same list of flags.
-The general overview keeps its original bytes, with `delete` after them.
+The general overview keeps its original bytes, with `delete`, `import` and `open` after them.
 The streams and the password prompt are arguments of `TMouth` so a test can capture the real dispatcher's output in process.
 Plain text fields flatten embedded control characters before reaching the terminal.
 `TMouth.labelled` gives a label and its value the colon of the interface's language.
@@ -120,16 +120,16 @@ A local feed uses its parser's size and item limits without a base URL or networ
 A repaired or partial list would be indistinguishable from a complete response, so the command requires a complete feed or OPML file.
 
 ## The channel to the running app
-<!-- id: terminal-channel; keys: FR132, Unix socket, AppRequest, AppAnswer, getpeereid, version, notYet, open and import; src: TextMouth/Platform/macOS/Terminal/AppChannel.swift, TextMouth/Platform/macOS/Terminal/AppRequest.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift -->
+<!-- id: terminal-channel; keys: FR132, Unix socket, AppRequest, AppAnswer, getpeereid, version, notYet, bringToFront; src: TextMouth/Platform/macOS/Terminal/AppChannel.swift, TextMouth/Platform/macOS/Terminal/AppRequest.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift -->
 
 Only the app writes its library, so a command that changes it asks the app that runs.
 `AppChannelListener` listens on the Unix socket `Terminal/app` below `MachineLocalPaths.root`, from the first Library window until the app quits.
 The folder is the user's own with mode 0700, and each side asks `getpeereid` for the other's user.
 There is no further protection: a program that runs as the listener can delete the files itself.
 
-A connection carries one `AppRequest` and one `AppAnswer`.
-Each is a frame of four bytes of length and at most 1 MiB of JSON, `{"version": 1, "body": …}`.
-Raise `AppChannel.version` with any change to a request or an answer: each side reads the version first and refuses another one.
+A connection carries one `AppRequest` and one `AppAnswer`, and for an import the [talk that follows](#importing-from-terminal).
+Each message is a frame of four bytes of length and at most 1 MiB of JSON, `{"version": 2, "body": …}`.
+Raise `AppChannel.version` with any change to a message: each side reads the version first and refuses another one.
 A request is named after what it asks, so that `findBooks` can serve other commands too.
 `AppConnection` gives a frame five seconds, and the listener serves 16 commands at once, so one that hangs holds up nobody.
 The TextMouth that started last takes the socket over.
@@ -139,7 +139,7 @@ If it can't listen, `TERMINAL_CHANNEL` in the debug log says why, and the next L
 `AppCaller.ask` opens the app if none runs, and asks again for a minute while there is no answer or `notYet`.
 It asks macOS to leave the app in the background.
 While nothing but Finder has been opened since login, macOS brings the app to the front all the same; with the command typed in Terminal it never did (B391).
-It sends a removal only once, since a lost answer doesn't tell whether the book has gone.
+It sends a removal or an import only once, since a lost answer doesn't tell whether the library has changed.
 An app that has long been open without listening, unless the command opened it, or that answers in another version, is from before an update.
 
 ## Removing a book from Terminal
@@ -164,8 +164,39 @@ The app removes nothing for a command that has ended meanwhile.
 
 The question goes to standard error, which keeps it out of the results, and only what is typed after it counts.
 
+## Importing from Terminal
+<!-- id: terminal-import-code; keys: tmouth import, ImportOrder, ImportNews, ImportReply, ImportChoice, settleKnown, waitsForTerminal, giveUp; src: TextMouth/Platform/macOS/Terminal/TMouthImport.swift, TextMouth/Platform/macOS/Terminal/TerminalImport.swift, TextMouth/Platform/macOS/Terminal/ImportTalk.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+FolderBooks.swift -->
+
+`TMouthImport` sends an `ImportOrder` for each file, on a connection of its own, and waits for it to end before the next.
+The app answers `importing` at once, and after that `ImportTalk` carries its `ImportNews` and the command's `ImportReply` until `over`.
+How far the import is, the app says only when the command asks (`howFar`), which it does where a terminal shows the answer.
+
+`TerminalImport` takes its turn on the app's import queue and reads the books in with the functions that the app's own imports call.
+It passes no original on to After Importing a Book, and puts no question and no alert in the app's window.
+While it waits for an answer the import overlay says "Waiting for an answer in Terminal...", and `waitsForTerminal` lets an idle Mac sleep.
+Each import has a cancellation of its own, so Control-C ends no other, while Cancel Import in the window reaches it too.
+A command that has gone counts as Control-C.
+
+A file's checksum settles whether the library has its book before anything is copied, and the finished copy is compared once more.
+A copy joins the library in `commitOnceSaved`, so the command names it only when the list on the disk has it.
+Until then a failure, a refusal or a cancel deletes the copy's package (`giveUp`), and `DuplicateQuestionMarker` has the next launch put it aside if the app quits at the question.
+The books of an archive or a folder join with one save.
+
+Two steps of an import can't wait for storage work, since they are part of one and a library move may be waiting for it.
+So a TextMouth package goes to its `--folder` in `commitLibraryTransition`, and `replaceBook` gets a `prepare` without `StorageBoundary.perform`.
+A replacement needs the same question as was answered: if the copy finished later changes it, the command asks again.
+The file given never replaces a book whose package it lies in, since it would go along with that package.
+
+## Opening from Terminal
+<!-- id: terminal-open-code; keys: tmouth open, openBook, readerOpener, bringToFront, FoundBook, activate; src: TextMouth/Platform/macOS/Terminal/TMouthOpen.swift, TextMouth/Platform/macOS/Terminal/TMouthTalk.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift -->
+
+`TMouth.open` finds the book by its name, or lets `TMouthImport` bring the file in and takes the one book that came of it, new or known.
+The app then opens the book through `LibraryViewModel.readerOpener`, as for a file from the Finder, and refuses while its files are moved or repaired.
+Only after that `AppCaller.bringToFront` asks macOS to put TextMouth in front, since every question before it stands in Terminal.
+It waits until macOS has done so, as the request of a command that ends at once can get lost.
+
 ## Checking a build
-<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments; src: TextMouthProductionTests/TMouthTests.swift, TextMouthProductionTests/AppChannelTests.swift, TextMouthProductionTests/AppRequestTests.swift, TextMouthProductionTests/TMouthDeleteTests.swift, Scripts/agents/probes/tmouth-delete/run.py, Scripts/l10n/tests/test_pack.py -->
+<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments, random orders; src: TextMouthProductionTests/TMouthTests.swift, TextMouthProductionTests/AppChannelTests.swift, TextMouthProductionTests/AppRequestTests.swift, TextMouthProductionTests/TMouthDeleteTests.swift, TextMouthProductionTests/TMouthTestSupport.swift, TextMouthProductionTests/TMouthImportTests.swift, TextMouthProductionTests/TMouthOpenTests.swift, TextMouthProductionTests/ImportTalkTests.swift, TextMouthProductionTests/TerminalImportTests.swift, TextMouthProductionTests/TerminalImportOrderTests.swift, Scripts/agents/probes/tmouth-delete/run.py, Scripts/l10n/tests/test_pack.py -->
 
 `TMouthTests` keeps two attachments in the hosted test results.
 `tmouth TestData output` holds the command output for the sample EPUB, its library copy and a local feed.
@@ -179,6 +210,9 @@ Another test saves two later outputs during the first password prompt and checks
 
 `AppChannelTests` has both ends of the channel in a temporary folder, `AppRequestTests` the app's answers and removals, and `TMouthDeleteTests` the command as it is typed.
 A folder stands in for the Trash, and no test looks for the app that runs.
+`TMouthImportTests` and `TMouthOpenTests` have the command and the app in one process, `TerminalImportTests` the app's half alone.
+`TerminalImportOrderTests` gives imports, removals, failures, cancels, quits and a library move in random orders and compares the library, its saved list and its folder with a small model.
+A failure names the seed and everything that happened up to there.
 `Scripts/agents/probes/tmouth-delete/run.py`, a [program of a shared list](../developer/testing-github-list.md#time-limits-and-logs-of-a-part), runs the built command and app on GitHub's Macs.
 Only it shows that the command finds or opens the app, and only once, and that files reach the real Trash.
 It opens TextEdit before it checks that the same app stays in front (B391).

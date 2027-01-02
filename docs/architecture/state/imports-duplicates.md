@@ -25,6 +25,7 @@ Import questions.
   A recording or a book made with New from Text keeps its own request and questions.
   For cancelled requests, `withdraw` discards the new duplicate, keeps the original file and drops any transcription offer.
   A ZIP archive's books stay where they are, and `tellOfJoiningTheReadingList(_:afterQuestion:)` reports those of them on the reading list.
+- An import [for a command in Terminal](../terminal.md#importing-from-terminal) asks there, and never joins this queue.
 - How others observe it: each Library window's ImportDecisionPresenter watches the queue, and exactly one window asks the question at its front (ImportDecisionQueue.askingWindow).
   It is the window its import started in while that is open, or else the first open Library window, the question waiting while none is open.
   That window shows ImportDecisionSheet, whose words, the screen's and VoiceOver's alike, come from ImportDecisionWording, with a title that gives the question's place when there is more than one, as in "Duplicate Book Found, 2 of 5".
@@ -62,9 +63,9 @@ Import questions.
   When both are waiting, it offers a question first, with password and collection requests ahead of other decisions.
 
 ## Typed books and recordings
-<!-- id: import-authored-books; keys: AUTHORED_PACKAGE_LEFT, commitOnceSaved; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/TextDraft.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
+<!-- id: import-authored-books; keys: AUTHORED_PACKAGE_LEFT, listOnceSaved, commitOnceSaved; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/TextDraft.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
 
-For a recording or typed book, `commitOnceSaved` requires a durable index before the caller can discard the take or draft.
+For a recording or typed book, `listOnceSaved` requires a durable index before the caller can discard the take or draft.
 On failure TextMouth tries to remove the new package and logs `AUTHORED_PACKAGE_LEFT` with the path and reason if cleanup fails.
 
 ## Unanswered duplicates

@@ -150,9 +150,9 @@ Opening the book and Redo Text Extraction still read it, and a reading that ends
 Quitting, and leaving the app on the iPhone, remove the notes first.
 
 ### Terminal
-<!-- id: this-mac-terminal; keys: tmouth delete, socket, command, running app; src: TextMouth/Platform/macOS/Terminal/AppChannel.swift, TextMouth/Base/MachineLocalPaths.swift -->
+<!-- id: this-mac-terminal; keys: tmouth, socket, command, running app; src: TextMouth/Platform/macOS/Terminal/AppChannel.swift, TextMouth/Base/MachineLocalPaths.swift -->
 
-Terminal: a single file named app, through which [`tmouth delete`](terminal.md#removing-books) reaches TextMouth while it is open.
+Terminal: a single file named app, through which [`tmouth`](terminal.md#commands-that-need-textmouth-open) reaches TextMouth while it is open.
 Only your user account can open the folder.
 It holds nothing of yours, and TextMouth makes the file anew each time it starts.
 

@@ -43,8 +43,8 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
 <!-- id: folder-of-several-books; keys: folderBooks, importFolderBooks, FolderChoice, talking book folder, loose book, F3, F4; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: FR136 -->
 
 `FileImportService.folderBooks(in:)` looks through a folder chosen to import, and returns nil when it is imported as one item: one book, a folder of tracks, or a folder with no book beneath.
-`LibraryViewModel.importsFolderOfBooks` runs it on the import queue.
-- It asks `CollectionQuestion` only with an unpacked book to import and single files or archives beside it.
+`FileImportService.importBooks(inFolder:…)` looks, asks and imports on the import queue, for `LibraryViewModel.importsFolderOfBooks` and for [a command in Terminal](../terminal.md#importing-from-terminal).
+- It asks only with an unpacked book to import and single files or archives beside it, in the app by `CollectionQuestion`.
 - `importFolderBooks` runs the batch through `importSupportedFiles`, so duplicates, progress, Cancel, and the closing words are a ZIP's.
 - Archives are not part of the batch: each is queued as its own import, before the folder's import counts as over, when the iPhone may sweep its copy.
 - A subfolder is treated as if chosen alone; links, hidden items, and packages are never entered.

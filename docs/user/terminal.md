@@ -2,9 +2,9 @@
 <!-- id: terminal-mac; keys: tmouth, command line, CLI, VoiceOver, braille; src: TextMouth/Platform/macOS/Terminal/TMouth.swift -->
 
 `tmouth` prints a book, its headings or information about it, finds books in your library and converts files.
-It can also unpack an archive, tell you what a saved feed contains and [remove books from your library](#removing-books).
+It can also unpack an archive and tell you what a saved feed contains.
+For your library it can [add files](#adding-files-to-the-library), [open a book](#opening-a-book) and [remove books](#removing-books).
 It leaves your place in a book alone.
-Only `tmouth delete` needs TextMouth to be open, and opens it if it is closed.
 
 ## Install the link
 <!-- id: terminal-link; keys: Help, install, clipboard, password, sudo, symbolic link; src: TextMouth/Platform/macOS/Terminal/TMouthMenu.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift -->
@@ -181,6 +181,82 @@ For an audiobook, `search` can find words in a saved transcript, while `info` gi
 These commands read the last saved library and never add a book, change a bookmark or download missing reading text.
 `--data-dir` takes the folder that contains `library.json`.
 
+## Commands that need TextMouth open
+<!-- id: terminal-running-app; keys: background, starts TextMouth, in front, did not answer, another version, update, --data-dir; src: TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Platform/macOS/Terminal/TMouthTalk.swift -->
+
+Only TextMouth itself changes your library, so it does the work of `tmouth import`, `tmouth open` and `tmouth delete`.
+If it is closed, the command opens it, says "TextMouth is open now." and leaves it open.
+Terminal stays in front, so you can answer a question right away.
+Only `tmouth open` brings TextMouth to the front, once the book opens.
+These commands use the library that TextMouth has open and take no `--data-dir`.
+
+"Quit TextMouth and open it again." means that the open TextMouth is another version than the command, as after an update.
+The command says that TextMouth did not answer after a minute without a reply, or when TextMouth quits during the work.
+The work may then be done or not, so look with `tmouth list`.
+
+## Adding files to the library
+<!-- id: terminal-import; keys: tmouth import, --folder, originals, progress, Control-C, permission, Documents, Downloads; src: TextMouth/Platform/macOS/Terminal/TMouthImport.swift, TextMouth/Platform/macOS/Terminal/TerminalImport.swift -->
+
+```sh
+tmouth import "Crates and Pages.epub"
+tmouth import *.epub Orders.zip "Talking book" --folder "Book club"
+```
+
+The command adds files and folders [as TextMouth does in its window](adding-books.md), one after another.
+It gives the title and ID of each book that comes in.
+If a file doesn't come in, or only in part, you hear why and the command goes on with the next.
+The originals stay as they are, whatever you chose for [After Importing a Book](settings-storage.md#import-behavior).
+A [book with a password](book-passwords.md) comes in locked.
+
+Give `--folder` the name of a folder in your library, including any parent folders separated by `/`.
+The command doesn't make a new one.
+
+After ten seconds without news you hear how far the import is, and then every half minute if that has changed.
+Control-C cancels the import, as Cancel Import does in the Library window.
+The books that came in before it stay in the library.
+
+TextMouth reads the files, not Terminal.
+So macOS may first ask, in a window of its own, whether TextMouth may read files in your Documents, Downloads or Desktop folder.
+
+### Questions during an import
+<!-- id: terminal-import-questions; keys: --keep-both, --replace, --separate-books, --one-audiobook, --unpacked-books, --everything, duplicate, password; src: TextMouth/Platform/macOS/Terminal/TMouthImport.swift, TextMouth/Platform/macOS/Terminal/TerminalImport.swift, TextMouth/Platform/macOS/Terminal/ImportTalk.swift -->
+
+What TextMouth would ask in its window, the command asks in Terminal.
+Type the letter it names and press Return, or press Return alone to leave the file out.
+A flag answers the question beforehand, for every file you name:
+
+- `--keep-both` or `--replace` for [a book that is in the library already](duplicate-books.md);
+- `--separate-books` or `--one-audiobook` for [a large archive](reads-text-files.md#rar-archives);
+- `--unpacked-books` or `--everything` for [a folder with unpacked books and single files](adding-books.md#a-folder-of-several-books).
+
+Where nobody can answer, as in a script, the file stays out and the command names the flags.
+For an archive with a password, type the password when the command asks for it.
+Terminal shows no characters as you type, and TextMouth doesn't remember the password.
+
+An archive or a folder can bring several books.
+The command doesn't ask about those that your library has, but leaves them out and gives the ID of each.
+With `--keep-both` or `--replace` they come in too.
+A TextMouth package (.tmb) of a book that your library has stays out with any flag.
+
+## Opening a book
+<!-- id: terminal-open; keys: tmouth open, reader, bring to front, Finder, double-click, several books; src: TextMouth/Platform/macOS/Terminal/TMouthOpen.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift -->
+
+```sh
+tmouth open "Crates and Pages"
+tmouth open "Crates and Pages.epub"
+```
+
+The first command opens a book of your library by its title or ID.
+The second adds the file to the library and then opens it, with the questions and flags of [`tmouth import`](#adding-files-to-the-library).
+If your library has that file's book already, the command opens the book without asking.
+If the file has changed since you added it, the command asks whether to keep both books or replace the old one.
+Return alone then opens neither.
+
+A file and a title are told apart [as for `tmouth info`](#find-a-library-book-and-its-bookmarks).
+If an archive or a folder brings several books, none of them opens.
+You get the ID of each, to open the one you want.
+TextMouth itself asks for the password of a book that has one.
+
 ## Removing books
 <!-- id: terminal-delete; keys: delete, rm, Trash, --force, --keep-files, --yes, open now, did not answer; src: TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift -->
 
@@ -208,16 +284,10 @@ If a title belongs to several books, you get the title, authors and ID of each.
 The list and the question name the authors as `tmouth list` does, but only the first for a book with a password or a file that is only in the cloud.
 If any name fits no book or several, the command removes none of the books you named.
 
-If TextMouth is closed, the command opens it, says "TextMouth is open now." and leaves it open.
-Terminal stays in front, so you can answer the question right away.
 A book stays while it is open, plays or is being worked on, and so does an episode or article of a feed.
 After Edit Text a book stays until you have quit TextMouth, which can't tell when you are done in your editor.
 The command says why and goes on to the next book.
 If the Trash doesn't take the files, the book stays too.
-
-"Quit TextMouth and open it again." means that the open TextMouth is another version than the command, as after an update.
-The command says that TextMouth did not answer after a minute without a reply, or when TextMouth quits during a removal.
-The book may then be gone or not, so look for it with `tmouth list`.
 
 ## List or extract an archive
 <!-- id: terminal-archive; keys: ZIP, RAR, 7z, tar, gzip, bzip2, xz, Zstandard; src: TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Services/ArchiveExtraction.swift -->
@@ -254,19 +324,30 @@ For `info`, `list`, `search`, `archive list` and `feed`, add `--json` for a sing
 For several files, the document is a list of the successful results in order.
 For example, two archives give two lists of names inside one list.
 
-`tmouth delete` needs `--yes` where nobody can answer its question.
-With `--json` it lists a row for each book, also for those that stayed.
-A book you named twice has one row.
-`input` is the number of the name you gave, `title` and `id` are the book's, and `action` is `trash`, `delete` or `keep-files`.
-Where `success` is false, `error` takes the place of `action`:
-
-- `not-found`, or `several-books` with their IDs as `candidates`;
-- `open`, `busy` or `feed-item` for a book that has to stay, `declined` for one you kept, and `changed` for one that is no longer what the question said;
-- `failed` if its files couldn't go, so that the book stays;
-- `not-saved` if they did but the library couldn't be saved, so that the book can be listed again, without its files, the next time TextMouth opens;
-- `unavailable` if the library can't be changed now, and `no-answer` if TextMouth didn't answer; the books after it are `not-tried`.
-
 The status is 0 on success, including a search with no matches.
 An error goes to standard error with status 2 for command syntax or 1 for a command that failed.
 Even one failed file, or one book that stays, gives status 1 after all of them have been tried.
+So does a file that came in only in part, or that the library had already.
+After Control-C the status is 130.
 If the program receiving the output stops accepting it, `tmouth` stops before the next file.
+
+### Results of import, open and delete
+<!-- id: terminal-rows; keys: JSON, row, input, action, error, candidates, not-tried, in-library; src: TextMouth/Platform/macOS/Terminal/TMouthTalk.swift, TextMouth/Platform/macOS/Terminal/TMouthImport.swift, TextMouth/Platform/macOS/Terminal/TMouthOpen.swift, TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/AppRequest.swift -->
+
+Where nobody can answer a question, `tmouth delete` needs `--yes`, and `tmouth import` and `tmouth open` [a flag](#questions-during-an-import).
+With `--json` each of the three lists a row for each book or file, also for those that stayed as they were.
+`input` is the number of the name you gave, and `title` and `id` are the book's.
+Where `success` is true, `action` is `added`, `replaced`, `opened`, `trash`, `delete` or `keep-files`.
+Where it is false, `error` takes the place of `action`, and for a file `file` is its name and `message` the reason in words:
+
+- `not-found`, or `several-books` with their IDs as `candidates`;
+- `in-library` for a file whose book the library has, with that book's title and ID;
+- `incomplete` for a file that came in only in part, in a second row for its book;
+- `declined` for a question you didn't agree to, and `cancelled` for an import that was cancelled;
+- `open`, `busy` or `feed-item` for a book that has to stay, and `changed` for one that is no longer what the command found;
+- `failed` if a file couldn't be added, or if a book's files couldn't go, so that it stays;
+- `not-saved` if the library couldn't be saved: a book you added isn't in it, and one you removed can be listed again, without its files, the next time TextMouth opens;
+- `no-folder` if the library has no folder of that name, `unavailable` if it can't be changed now, and `no-answer` if TextMouth didn't answer.
+
+After the last three and after `cancelled`, the rest are `not-tried`.
+A book or file you named twice has one row, and an archive has one for each of its books.
