@@ -43,9 +43,6 @@ final class BookManifestEditor: PackageFileEditor {
     /// What Edit Manifest shares with Edit Text (`PackageFileEditing`).
     let files: PackageFileEditing
 
-    /// The library the books edited belong to, as the last Edit Manifest
-    /// gave it.
-    private weak var library: LibraryViewModel?
     /// The digest of the manifest last refused for each book, so the same
     /// refused bytes are announced once, however often they are checked.
     private var announcedRefusals: [UUID: String] = [:]
@@ -104,7 +101,7 @@ final class BookManifestEditor: PackageFileEditor {
         case true?:
             break
         }
-        self.library = library
+        files.note(library)
         guard let choice = await files.chooseEditor(bookTitle: book.title, choosingApp: choosingApp, from: window) else { return }
         let sessions = self.sessions
         let prepared = await OffMainWork.run { BookManifestFile.prepare(book, sessions: sessions) }
@@ -141,7 +138,6 @@ final class BookManifestEditor: PackageFileEditor {
     @discardableResult
     func begin(_ bookID: UUID, baseline: FileFingerprint) -> Bool {
         guard !sessions.isEditing(bookID) else { return false }
-        let library = self.library
         sessions.begin(bookID, BookManifestEditSessions.Session(
             baseline: baseline,
             report: { [weak self] bookID, found in
@@ -152,8 +148,8 @@ final class BookManifestEditor: PackageFileEditor {
         ))
         files.watch(
             bookID,
-            file: { [weak library] in
-                library?.bookByID(bookID).flatMap { AudioManifestLocation.find(in: $0.bookFileURL)?.url }
+            file: { [weak files] in
+                files?.book(bookID).flatMap { AudioManifestLocation.find(in: $0.bookFileURL)?.url }
             },
             changed: { [weak self] in self?.check(bookID) }
         )
@@ -163,7 +159,7 @@ final class BookManifestEditor: PackageFileEditor {
     /// Checks the book `bookID` for an edit, as the library holds the book
     /// now; a book that has left the library ends its session instead.
     func check(_ bookID: UUID) {
-        guard let book = library?.bookByID(bookID) else {
+        guard let book = files.book(bookID) else {
             end(bookID)
             return
         }
@@ -205,7 +201,7 @@ final class BookManifestEditor: PackageFileEditor {
     /// given to `library` and announced, and one refused is announced once
     /// for the same bytes (FR18).
     func handle(_ found: BookManifestEditCheck, for bookID: UUID, in library: LibraryViewModel) {
-        self.library = library
+        files.note(library)
         handle(found, for: bookID)
     }
 
@@ -221,17 +217,17 @@ final class BookManifestEditor: PackageFileEditor {
         case .unchanged, .inCloud:
             return
         case .missing:
-            if library?.bookByID(bookID) == nil {
+            if files.book(bookID) == nil {
                 end(bookID)
             }
         case .adopted(let edit):
             announcedRefusals[bookID] = nil
-            library?.commitManifestEdit(edit)
+            files.library(of: bookID)?.commitManifestEdit(edit)
             files.announce(BookManifestEditWording.updated)
         case .refused(let problem, let digest):
             guard announcedRefusals[bookID] != digest else { return }
             announcedRefusals[bookID] = digest
-            let title = library?.bookByID(bookID)?.title ?? ""
+            let title = files.book(bookID)?.title ?? ""
             files.announce(BookManifestEditWording.notTaken(problem: problem, bookTitle: title))
         }
     }

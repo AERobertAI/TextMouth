@@ -80,6 +80,11 @@ final class PackageFileEditing {
     let isAppActive: @MainActor () -> Bool
     /// The editor owns this observer, so the return reference must be weak.
     weak var editor: (any PackageFileEditor)?
+    /// The open temporary books (FR131), each of which has a library of its
+    /// own; a test gives its own.
+    var temporaryBooks = TemporaryBookSessions.shared
+    /// The listener's library, as the last edit of one of its books gave it.
+    private weak var listenersLibrary: LibraryViewModel?
 
     /// The watcher of each edited book's file, by book ID.
     private var watchers: [UUID: FileEventWatcher] = [:]
@@ -123,6 +128,26 @@ final class PackageFileEditing {
         guard choosingApp else { return .defaultApp }
         guard let chosen = await chooseApp(bookTitle, window) else { return nil }
         return .chosen(chosen)
+    }
+
+    // MARK: The Books' Libraries
+
+    /// Remembers `library`, which an edit of one of its books was given to.
+    /// A temporary book's library isn't kept: it has that one book, so the
+    /// sessions of the listener's books would find theirs gone, and end.
+    func note(_ library: LibraryViewModel) {
+        if library.home == .shared { listenersLibrary = library }
+    }
+
+    /// The library that has the book `bookID` now: a temporary book's own
+    /// (FR131), or the listener's.
+    func library(of bookID: UUID) -> LibraryViewModel? {
+        temporaryBooks.library(ofBook: bookID) ?? listenersLibrary
+    }
+
+    /// The book `bookID` as its library has it now; nil once it is gone.
+    func book(_ bookID: UUID) -> Book? {
+        library(of: bookID)?.bookByID(bookID)
     }
 
     // MARK: Watching

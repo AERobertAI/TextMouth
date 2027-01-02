@@ -336,15 +336,7 @@ final class BookManifestEditTests: XCTestCase {
     private func makeEditor() -> TestEditor {
         let recorder = EditorRecorder()
         let sessions = BookManifestEditSessions()
-        let editor = BookManifestEditor(
-            sessions: sessions,
-            preferences: makeSandboxedPreferences("Edit Manifest"),
-            notificationCenter: NotificationCenter(),
-            explain: { title, _ in recorder.explain(title) },
-            chooseApp: { title, _ in recorder.chooseApp(title) },
-            open: { file, app in try recorder.open(file, app) },
-            isAppActive: { true }
-        )
+        let editor = recorder.manifestEditor(of: sessions, preferences: makeSandboxedPreferences("Edit Manifest"))
         return TestEditor(editor: editor, recorder: recorder, sessions: sessions)
     }
 

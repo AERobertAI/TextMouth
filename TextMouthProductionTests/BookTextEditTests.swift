@@ -2475,15 +2475,7 @@ final class BookTextEditTests: XCTestCase {
         let recorder = EditorRecorder()
         let readingTexts = ReadingTextCache(folder: HostedTestSandbox.home.appendingPathComponent("Edit Text Reading Texts \(UUID().uuidString)"))
         let sessions = given ?? BookTextEditSessions(access: access, readingTexts: readingTexts, boundary: boundary)
-        let editor = BookTextEditor(
-            sessions: sessions,
-            preferences: makeSandboxedPreferences("Edit Text"),
-            notificationCenter: recorder.notifications,
-            explain: { title, _ in recorder.explain(title) },
-            chooseApp: { title, _ in recorder.chooseApp(title) },
-            open: { file, app in try recorder.open(file, app) },
-            isAppActive: { recorder.isAppActive }
-        )
+        let editor = recorder.textEditor(of: sessions, preferences: makeSandboxedPreferences("Edit Text"))
         return TestEditor(editor: editor, recorder: recorder, sessions: sessions, readingTexts: readingTexts)
     }
 
@@ -2638,6 +2630,33 @@ final class EditorRecorder {
     func open(_ file: URL, _ app: URL?) throws {
         if let openError { throw openError }
         opened.append((file, app))
+    }
+
+    /// Edit Text with this recorder in place of the user and the system,
+    /// its explanation remembered in `preferences`.
+    func textEditor(of sessions: BookTextEditSessions, preferences: UserDefaults) -> BookTextEditor {
+        BookTextEditor(
+            sessions: sessions,
+            preferences: preferences,
+            notificationCenter: notifications,
+            explain: { title, _ in self.explain(title) },
+            chooseApp: { title, _ in self.chooseApp(title) },
+            open: { file, app in try self.open(file, app) },
+            isAppActive: { self.isAppActive }
+        )
+    }
+
+    /// Edit Manifest in the same way.
+    func manifestEditor(of sessions: BookManifestEditSessions, preferences: UserDefaults) -> BookManifestEditor {
+        BookManifestEditor(
+            sessions: sessions,
+            preferences: preferences,
+            notificationCenter: notifications,
+            explain: { title, _ in self.explain(title) },
+            chooseApp: { title, _ in self.chooseApp(title) },
+            open: { file, app in try self.open(file, app) },
+            isAppActive: { self.isAppActive }
+        )
     }
 }
 

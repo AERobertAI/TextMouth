@@ -58,8 +58,6 @@ final class BookTextEditor: PackageFileEditor {
     /// becoming active, and the announcements.
     let files: PackageFileEditing
 
-    /// The library the books edited belong to, as the last Edit Text gave it.
-    private weak var library: LibraryViewModel?
     /// The edit last refused for each book, so the same refused bytes are
     /// announced once, however often they are checked.
     private var announcedRefusals: [UUID: BookTextEditSessions.RefusedEdit] = [:]
@@ -121,7 +119,7 @@ final class BookTextEditor: PackageFileEditor {
             files.announce(BookTextEditWording.noText(bookTitle: book.title), from: window)
             return
         }
-        self.library = library
+        files.note(library)
         // Read before the dialogs, so a text that can't be edited is said at once.
         guard await currentBaseline(of: book, in: library, from: window) != nil else { return }
         guard let choice = await files.chooseEditor(bookTitle: book.title, choosingApp: choosingApp, from: window) else { return }
@@ -219,7 +217,6 @@ final class BookTextEditor: PackageFileEditor {
     @discardableResult
     func begin(_ bookID: UUID, baseline: BookTextBaseline) -> Bool {
         guard !sessions.isEditing(bookID) else { return false }
-        let library = self.library
         sessions.begin(bookID, BookTextEditSessions.Session(
             baseline: baseline,
             report: { [weak self] bookID, found in
@@ -230,12 +227,12 @@ final class BookTextEditor: PackageFileEditor {
         ))
         files.watch(
             bookID,
-            file: { [weak library] in library?.bookByID(bookID).map(MarkdownCacheService.cacheURL(for:)) },
+            file: { [weak files] in files?.book(bookID).map(MarkdownCacheService.cacheURL(for:)) },
             changed: { [weak self] in self?.check(bookID) }
         )
         // The session's copy of the text its edits replace, and the title
         // to name the book by if it leaves the library.
-        if let book = library?.bookByID(bookID) {
+        if let book = files.book(bookID) {
             sessions.keepOldText(of: book)
             sessionTitles[bookID] = book.title
         }
@@ -246,7 +243,7 @@ final class BookTextEditor: PackageFileEditor {
     /// now; a book that has left the library ends its session instead,
     /// saying so.
     func check(_ bookID: UUID) {
-        guard let book = library?.bookByID(bookID) else {
+        guard let book = files.book(bookID) else {
             endBecauseBookIsGone(bookID)
             return
         }
@@ -301,12 +298,12 @@ final class BookTextEditor: PackageFileEditor {
     /// kept; text a rebuild replaced is announced once for each copy kept of
     /// it; a book gone from the library ends its session.
     func handle(_ found: BookTextEditCheck, for bookID: UUID) {
-        let title = library?.bookByID(bookID)?.title ?? ""
+        let title = files.book(bookID)?.title ?? ""
         switch found {
         case .unchanged, .inCloud:
             return
         case .missing:
-            if library?.bookByID(bookID) == nil {
+            if files.book(bookID) == nil {
                 endBecauseBookIsGone(bookID)
             }
         case .adopted(let edit):
@@ -314,8 +311,8 @@ final class BookTextEditor: PackageFileEditor {
             // Read before the commit, which refreshes the row: a feed
             // episode's first edit in a session also says where its
             // transcript stays; later edits say only that the text updated.
-            let isFeedItem = library?.bookByID(bookID)?.isFeedItem == true
-            library?.commitTextEdit(edit)
+            let isFeedItem = files.book(bookID)?.isFeedItem == true
+            files.library(of: bookID)?.commitTextEdit(edit)
             let firstInFeed = isFeedItem && announcedFeedNotes.insert(bookID).inserted
             files.announce(firstInFeed ? BookTextEditWording.updatedInFeed : BookTextEditWording.updated)
         case .refused(let refusal, let digest, let keptCopy):
