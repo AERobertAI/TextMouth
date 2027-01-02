@@ -13,13 +13,17 @@ enum AppRequest: Codable, Equatable, Sendable {
     case removeBook(RemovalOffer)
     /// The import of a file or folder, in its turn.
     case importItem(ImportOrder)
+    /// The reader of the book with this ID. TextMouth stays where it is among
+    /// the other apps.
+    case openBook(UUID)
 
     /// Whether the app does something once it has this. If its answer is
-    /// lost then, nobody knows whether it did.
+    /// lost then, nobody knows whether it did. To open a book twice does no
+    /// more than once.
     var changesLibrary: Bool {
         switch self {
         case .removeBook, .importItem: true
-        case .findBooks, .offerRemoval: false
+        case .findBooks, .offerRemoval, .openBook: false
         }
     }
 }
@@ -35,6 +39,8 @@ enum AppAnswer: Codable, Equatable, Sendable {
     case removed(RemovalMode, report: String)
     /// The import begins, or waits for its turn. `ImportNews` follows.
     case importing
+    /// The book's reader opens, or comes before the app's other windows.
+    case opened
     /// Nothing was done, and why.
     case refused(AppRefusal)
     /// Nothing was done, since the app can't answer yet: ask again.

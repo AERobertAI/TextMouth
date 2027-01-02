@@ -65,6 +65,14 @@ extension LibraryViewModel {
                     throw AppRefusal(code: .noFolder, words: TMouthWording.noFolder(order.folder))
                 }
                 return isWanted() && !ImportTalk.isFull ? .importing : .notYet
+            case .openBook(let id):
+                try requireFilesAtRest()
+                guard library.books.contains(where: { $0.id == id && $0.belongsToSharedLibrary }) else {
+                    throw AppRefusal(code: .changed, words: AudioEditError.bookNotInLibrary.localizedDescription)
+                }
+                guard isWanted() else { return .notYet }
+                readerOpener(id)
+                return .opened
             }
         } catch {
             return .refused(error as? AppRefusal ?? AppRefusal(code: .failed, words: error.localizedDescription))
@@ -78,12 +86,17 @@ extension LibraryViewModel {
         return place as URL?
     }
 
-    /// Throws why no book can join or leave the library now: its files are
-    /// being moved or repaired, or its list can't be saved.
+    /// Throws why the library's files can't be used now: they are being moved
+    /// or repaired.
+    private func requireFilesAtRest() throws {
+        guard let reason = StorageBoundary.shared.heldFor else { return }
+        throw AppRefusal(code: .unavailable, words: StorageBusyError(reason: reason).localizedDescription)
+    }
+
+    /// Throws why no book can join or leave the library now: its files can't
+    /// be used, or its list can't be saved.
     private func requireChangeable() throws {
-        if let reason = StorageBoundary.shared.heldFor {
-            throw AppRefusal(code: .unavailable, words: StorageBusyError(reason: reason).localizedDescription)
-        }
+        try requireFilesAtRest()
         // A list whose last save failed is saved again first: the old one
         // would bring a removed book back later, without its files.
         guard maySyncNow, !syncUnsavedRecords.index || LibraryPersistenceService.saveAndWait(library) else {

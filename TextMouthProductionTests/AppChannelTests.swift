@@ -299,7 +299,8 @@ final class AppChannelTests: XCTestCase {
         pace = 0.5
         let command = caller(.none)
         var opened = 0
-        command.openApp = { [weak command] _ in
+        command.openApp = { [weak command] inFront, _ in
+            XCTAssertFalse(inFront)
             opened += 1
             command?.presence = { .open }
         }
@@ -323,9 +324,33 @@ final class AppChannelTests: XCTestCase {
     /// What keeps TextMouth from opening is said in the system's words.
     func testSaysWhyTextMouthCanNotBeOpened() {
         let command = caller(.none)
-        command.openApp = { failed in failed(WriteRefused()) }
+        command.openApp = { _, done in done(WriteRefused()) }
         assertGivesUp(command, .findBooks(["Crates"]), "The volume is read-only.")
         XCTAssertEqual(said, [])
+    }
+
+    /// A command that brings TextMouth to the front stays until it is there.
+    /// What keeps it from there is said, and so is that nothing happens.
+    func testStaysUntilTextMouthIsInFront() throws {
+        pace = 0.5
+        let command = caller(.open)
+        var tell: (@Sendable ((any Error)?) -> Void)?
+        command.openApp = { inFront, done in
+            XCTAssertTrue(inFront)
+            tell = done
+        }
+        command.pause = { [self] in
+            step()
+            if now >= 5 { tell?(nil) }
+        }
+        try command.bringToFront()
+        XCTAssertGreaterThanOrEqual(now, 5)
+
+        command.pause = { [self] in step() }
+        for (answer, words) in [(WriteRefused(), "The volume is read-only."), (nil, TMouthWording.failed)] as [((any Error)?, String)] {
+            command.openApp = { _, done in if let answer { done(answer) } }
+            XCTAssertThrowsError(try command.bringToFront()) { XCTAssertEqual($0 as? AppRefusal, AppRefusal(code: .failed, words: words)) }
+        }
     }
 
     /// A TextMouth that has just started is waited for. One that has long
@@ -493,7 +518,7 @@ final class AppChannelTests: XCTestCase {
         let caller = AppCaller()
         caller.folder = folder
         caller.presence = { presence }
-        caller.openApp = { _ in XCTFail("opened TextMouth") }
+        caller.openApp = { _, _ in XCTFail("opened TextMouth") }
         caller.clock = { [self] in now }
         caller.pause = { [self] in step() }
         caller.hasAnswer = { [self] app in

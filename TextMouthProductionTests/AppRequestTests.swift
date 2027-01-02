@@ -106,9 +106,9 @@ final class AppRequestTests: XCTestCase {
     }
 
     /// A private book is read outside the library. No command finds it, by
-    /// its title or its ID, and none removes it, should it know the ID all
-    /// the same: neither one that strayed into the library's list nor one in
-    /// the private list of its reader.
+    /// its title or its ID, and none opens or removes it, should it know the
+    /// ID all the same: neither one that strayed into the library's list nor
+    /// one in the private list of its reader.
     func testAPrivateBookIsOutOfACommandsReach() throws {
         let home = try LibraryHome.temporary()
         let folder = try XCTUnwrap(home.directory)
@@ -123,6 +123,8 @@ final class AppRequestTests: XCTestCase {
             let books = asked.library.books
             XCTAssertTrue(books.contains(hidden))
             XCTAssertEqual(reply(to: .findBooks(["Diary", hidden.id.uuidString])), .found([[], []]))
+            asked.readerOpener = { _ in XCTFail("opened a private book") }
+            XCTAssertEqual(reply(to: .openBook(hidden.id)), .refused(Self.goneBook))
             for way in RemovalMode.allCases {
                 let offer = RemovalOffer(book: FoundBook(hidden), way: way, question: "Remove it?")
                 for request in [AppRequest.offerRemoval(of: offer.book, way), .removeBook(offer)] {
@@ -144,6 +146,37 @@ final class AppRequestTests: XCTestCase {
                 .refused(AppRefusal(code: .changed, words: row.title + ": " + RemovalText.libraryChanged))
             )
         }
+    }
+
+    // MARK: - Opening a Book
+
+    /// The refusal for a book that has gone.
+    private static let goneBook = AppRefusal(code: .changed, words: "The book is no longer in the library.")
+
+    /// A book opens in its reader, also one that is open already. What can't
+    /// open now opens nothing: a book that has gone, one of a library that is
+    /// moved, repaired or away, and one that the command no longer waits for.
+    func testABookOpensInItsReader() throws {
+        let crates = book("Crates")
+        model.library.books = [crates, book("Barrels")]
+        let opened = OpenedBooks(recordingFor: model)
+        XCTAssertEqual(reply(to: .openBook(crates.id)), .opened)
+        model.audioEditActivity.setOpenInReader(crates.id, true)
+        XCTAssertEqual(reply(to: .openBook(crates.id)), .opened)
+        model.audioEditActivity.setOpenInReader(crates.id, false)
+        XCTAssertEqual(opened.ids, [crates.id, crates.id])
+
+        XCTAssertEqual(reply(to: .openBook(UUID())), .refused(Self.goneBook))
+        XCTAssertEqual(model.answer(.openBook(crates.id), trash: putInBin, isWanted: { false }), .notYet)
+        for reason in [StorageHoldReason.movingDataDirectory, .rebuildingDirectory] {
+            let hold = try StorageBoundary.shared.holdWork(for: reason)
+            let words = StorageBusyError(reason: reason).localizedDescription
+            XCTAssertEqual(reply(to: .openBook(crates.id)), .refused(AppRefusal(code: .unavailable, words: words)))
+            hold.release()
+        }
+        model.noteDataDirectoryUnavailable(.gettingFromCloud(nil, folder: "Library", files: ["library.json"]))
+        XCTAssertEqual(reply(to: .openBook(crates.id)), .notYet)
+        XCTAssertEqual(opened.ids, [crates.id, crates.id])
     }
 
     // MARK: - The Question

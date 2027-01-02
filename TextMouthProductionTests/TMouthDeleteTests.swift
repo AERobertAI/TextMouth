@@ -315,8 +315,8 @@ final class TMouthDeleteTests: XCTestCase {
             .offered(RemovalOffer(book: book, way: way, question: "\(book.title): \(way.rawValue)?"))
         case .removeBook(let offer):
             .removed(offer.way, report: "\(offer.book.title): \(offer.way.rawValue).")
-        case .importItem:
-            .refused(AppRefusal(code: .failed, words: "Nothing is imported here."))
+        case .importItem, .openBook:
+            .refused(AppRefusal(code: .failed, words: "Nothing is added or opened here."))
         }
     }
 

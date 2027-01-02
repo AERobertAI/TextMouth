@@ -8,6 +8,8 @@ struct TMouthRun: Equatable {
     var output = ""
     var errors = ""
     var questions: [String] = []
+    /// How often TextMouth was brought to the front.
+    var timesInFront = 0
 }
 
 extension XCTestCase {
@@ -42,7 +44,11 @@ extension XCTestCase {
         let caller = AppCaller()
         caller.folder = folder
         caller.presence = { .open }
-        caller.openApp = { _ in XCTFail("opened TextMouth") }
+        caller.openApp = { inFront, done in
+            XCTAssertTrue(inFront, "opened TextMouth")
+            run.timesInFront += 1
+            done(nil)
+        }
         caller.isInterrupted = { false }
         // On a busy Mac no "Waiting for TextMouth." gets among the lines to
         // compare. After half a minute the wait is over all the same.

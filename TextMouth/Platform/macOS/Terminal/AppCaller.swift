@@ -19,8 +19,9 @@ final class AppCaller {
     /// a folder, an app and a clock of their own.
     var folder = MachineLocalPaths.terminalChannel
     var presence: @MainActor () -> Presence = AppCaller.systemPresence
-    /// Opens TextMouth. A failure comes back later, on any thread.
-    var openApp: @MainActor (_ failed: @escaping @Sendable (any Error) -> Void) -> Void = AppCaller.openInBackground
+    /// Opens TextMouth in front of the other apps or behind them, or only
+    /// brings it there. What came of it follows later, on any thread.
+    var openApp: @MainActor (_ inFront: Bool, _ done: @escaping @Sendable ((any Error)?) -> Void) -> Void = AppCaller.systemOpen
     var clock: @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     var pause: @MainActor () -> Void = AppCaller.letTimePass
     /// Waits a moment for an answer, and tells whether one can be read.
@@ -80,7 +81,7 @@ final class AppCaller {
                 switch presence() {
                 case .none where !isOpeningApp:
                     isOpeningApp = true
-                    openApp { [failure] error in failure.withLock { $0 = error.localizedDescription } }
+                    openApp(false) { [failure] error in failure.withLock { $0 = error?.localizedDescription } }
                 // One that this command opened is no older one, only slow.
                 case .open where !isOpeningApp && clock() - start >= Self.silence:
                     throw TMouth.Failure(message: LibraryViewModelWording.openAgain)
@@ -92,6 +93,22 @@ final class AppCaller {
             try goOnWaiting()
             pause()
         }
+    }
+
+    /// Brings the TextMouth that runs to the front, and waits until the system
+    /// has done it: with a command that ends sooner its request can get lost.
+    func bringToFront() throws {
+        let outcome = OSAllocatedUnfairLock<Result<Void, any Error>?>(initialState: nil)
+        openApp(true) { error in outcome.withLock { $0 = error.map(Result.failure) ?? .success(()) } }
+        let start = clock()
+        while clock() - start < Self.patience {
+            switch outcome.withLock({ $0 }) {
+            case .success?: return
+            case .failure(let error)?: throw AppRefusal(code: .failed, words: error.localizedDescription)
+            case nil: pause()
+            }
+        }
+        throw AppRefusal(code: .failed, words: TMouthWording.failed)
     }
 
     // MARK: - The System
@@ -107,14 +124,12 @@ final class AppCaller {
         return isSettled ? .open : .opening
     }
 
-    /// Opens the app this command belongs to, behind the app in front.
-    private static func openInBackground(_ failed: @escaping @Sendable (any Error) -> Void) {
+    /// Opens the app this command belongs to, or finds the one that runs.
+    private static func systemOpen(inFront: Bool, _ done: @escaping @Sendable ((any Error)?) -> Void) {
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = false
+        configuration.activates = inFront
         configuration.addsToRecentItems = false
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in
-            if let error { failed(error) }
-        }
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in done(error) }
     }
 
     /// Waits a tenth of a second. What the system knows of other apps comes
