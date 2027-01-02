@@ -42,6 +42,9 @@ struct PhoneBookContent: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PhoneBookTextView {
         let view = PhoneBookTextView()
+        // Known by its kind, so a landing here ends the arrival's pull to Play. Only as it is made: an update that comes as the
+        // view goes would take the name back from the formatted page (B389).
+        PhoneFocusRegistry.shared.register(view, as: .bookContent)
         view.attach(model: model, followsInBraille: followsInBraille)
         view.snapshotChanged(to: snapshot)
         return view
@@ -154,8 +157,6 @@ final class PhoneBookTextView: UITextView {
     func attach(model: PhoneReaderModel, followsInBraille: @escaping @MainActor () -> Bool) {
         self.model = model
         self.followsInBraille = followsInBraille
-        // Known by its kind, so a landing here ends the arrival's pull to Play.
-        PhoneFocusRegistry.shared.register(self, as: .bookContent)
         model.placeDidMove = { [weak self] in
             self?.passageEvent(.movedWhilePaused)
         }
