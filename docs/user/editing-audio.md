@@ -91,7 +91,7 @@ Editing:
   With the cursor at the very end, a preview of the whole file begins at its start.
   Apply's hint says what a press does now: that it plays the filtered audio first, until that preset has been previewed on that target, through Apply or Preview, since the sheet opened; or that it applies the filter.
   With every preset deleted in Settings, Apply Filter starts VoiceOver on Cancel, since there is no preset to start on.
-- R punches in: it says what it will record and from which microphone, beeps, and records over the selection, or, with nothing selected, inserts at the cursor.
+- R punches in: it pauses any book that plays, says what it will record and from which microphone, beeps, and records over the selection, or, with nothing selected, inserts at the cursor.
   R, S, or Space ends the recording and selects it, and Escape discards it.
   If the microphone disconnects just as a punch-in starts, the editor keeps what it recorded.
   If the editor can't add it to the book, open New Recording and look under [Recovered recordings](recording.md#recovered-recordings).

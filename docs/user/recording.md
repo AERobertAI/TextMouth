@@ -68,7 +68,7 @@ Through speakers, VoiceOver's speech can be recorded too.
 ### Books playing in a reader
 <!-- id: new-recording-pauses-readers; keys: playback paused, echo, audio feedback, Paused the book that was playing; src: TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
 
-Record and Resume first pause every book playing in a reader, so the microphone doesn't pick it up, and say so first, as in "Paused the book that was playing.
+Record and Resume first pause every book playing in a reader, and keep a next book that waits from starting, so the microphone doesn't pick it up, and say so first, as in "Paused the book that was playing.
 Recording from AirPods Pro."; resuming the books is yours to do.
 
 ### Elapsed time and level

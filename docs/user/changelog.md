@@ -87,6 +87,7 @@ Your places stay.
 - Exporting a Kindle book's original file brings its page file along.
 - An import, or a conversion of a library file under a new name, says how many chapters past 4,096 were left out, and keeps the original.
 - A rich text file, web page or DAISY book that breaks off in the middle now says so when you add it, and your original stays.
+  So does a DAISY 2.02 book that lacks a text or SMIL file, or a talking book that lacks a SMIL file: TextMouth names the first missing one.
 - When a book's new chapters can't be saved, as on a full disk, they are saved with the book's next save instead of being forgotten.
 
 ### Listening
@@ -118,6 +119,7 @@ Your places stay.
 - A recording keeps its markers when its chapter track can't be written.
 - The marker number you hear is the chapter number the saved book uses.
 - Record uses another microphone when the one you chose is gone, and remembers yours.
+- On the Mac, a next book that waits to start no longer begins while you record, and Punch In pauses a book that plays.
 - Export asks again rather than replace a recording that arrived after you chose the name.
 - The iPhone says whether a save or an export worked, failed or was stopped.
 - Save and Export say how many chapter markers didn't fit into the file.
@@ -150,6 +152,7 @@ Your places stay.
 - A device restored from a backup reads your other devices' changes again, and your newest choice wins even after sync's clock file was lost.
 - An author or title that came from another device no longer comes back as if you had just typed it.
 - If TextMouth can't open its sync data, it says so and tries again, instead of saying Syncing… for good.
+- When your Mac or iPhone has no free space, sync says so, instead of saying that the TextMouth Sync folder can't be found or that iCloud Drive is full.
 - If Keep on All Devices can't be saved, TextMouth says so and shows the choice that holds.
 - Sync Now names each device whose changes came.
 - A place from another device that couldn't be saved at first is no longer replaced by your old one when you press Retry.

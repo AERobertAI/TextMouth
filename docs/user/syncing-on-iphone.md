@@ -39,6 +39,7 @@ If you move or rename the folder, the bookmark is renewed.
 If you delete it, so that it is in Recently Deleted, it counts as gone: the status line says "TextMouth can't find the TextMouth Sync folder in iCloud Drive.
 It may have been moved or deleted, or iCloud Drive signed out.
 Your library on this iPhone is as it was."
+"There isn't enough free space on the disk." means that the iPhone is full, not iCloud Drive.
 
 What sync refuses is the Mac's list, with two sentences of the iPhone's own:
 - "Sync needs a library kept on this iPhone, and this one isn't."

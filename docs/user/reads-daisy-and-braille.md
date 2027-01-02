@@ -15,11 +15,12 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   It names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."
 - A talking book in a ZIP can have [printed pages](reads-pages-and-limits.md#pages-in-daisy-books) even without a text file.
-- A missing file or a link that leads to no file is skipped, with two exceptions:
-  - Without a DAISY 3 text book's text file, the book is refused.
-  - Without an audio file that a section plays, a talking book is refused and the file named, as in "The file “audio/03.mp3” in this book is damaged or incomplete: the book's package lists it, but it is not there.
+- A missing file or a link that leads to no file is skipped.
+  For a text or SMIL file of a DAISY 2.02 book, or a SMIL file of a talking book, TextMouth names the first one and keeps your original.
+  A book is refused in two cases:
+  - A DAISY 3 text book lacks its text file.
+  - A talking book lacks an audio file that a section plays; the file is named, as in "The file “audio/03.mp3” in this book is damaged or incomplete: the book's package lists it, but it is not there.
     Get a fresh copy of the book, then import it again."
-    A file of the same name in another folder may play different words, so TextMouth leaves it alone.
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - In DAISY 3 and DTBook, a MathML [equation](what-textmouth-reads.md#equations) keeps its place in the text, so you get `1/2` for one half.
 - For several DTBook files, TextMouth follows the package's reading order, else the SMIL references, else the package's file list.
