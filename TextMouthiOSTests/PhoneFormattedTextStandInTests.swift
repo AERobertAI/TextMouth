@@ -14,7 +14,7 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
     /// Shows a book's formatted text on the reader's screen until the test ends, for a listener whose VoiceOver runs as
     /// `voiceOverRuns` says. `text` gives what runs the web view, once the screen has made it.
     private func openBook(voiceOverRuns: Bool) throws -> (window: UIWindow, text: () -> FormattedTextCoordinator?) {
-        let saved = VoiceOverLanding.voiceOverRuns
+        let (saved, savedPlace) = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isOnElement)
         VoiceOverLanding.voiceOverRuns = { voiceOverRuns }
         let reader = makeLongBookReader(parts: 1)
         // The book has no file. An alert would say so over the page, and VoiceOver would be on that.
@@ -35,6 +35,7 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
             window.rootViewController = nil
             VoiceOverLanding.shared.listenerActed()
             VoiceOverLanding.voiceOverRuns = saved
+            VoiceOverLanding.isOnElement = savedPlace
             reader.close()
         }
         return (window, { reader.formattedText })
@@ -70,9 +71,10 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         return { hold.finish() }
     }
 
-    /// Tells the app that VoiceOver has landed. The app can read no element here, which it takes for the text, unless
-    /// another screen covers the reader.
-    private func landVoiceOver() {
+    /// Puts VoiceOver on the plain text or elsewhere, and tells the app that it has landed. The app can read no element here, as
+    /// between any two landings, which counts as in the page unless another screen covers the reader.
+    private func landVoiceOver(onThePlainText isOnIt: Bool) {
+        VoiceOverLanding.isOnElement = { isOnIt && $0 is PhoneBookTextView }
         NotificationCenter.default.post(name: UIAccessibility.elementFocusedNotification, object: nil)
     }
 
@@ -101,10 +103,8 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         XCTAssertTrue(page.accessibilityElementsHidden)
         XCTAssertTrue(bookContent === plainText(in: window))
 
-        landVoiceOver()
-        XCTAssertTrue(
-            eventually { formatted.focusIsInView() }, "VoiceOver counts as elsewhere, with \(String(describing: window.frontController)) in front"
-        )
+        landVoiceOver(onThePlainText: true)
+        XCTAssertTrue(formatted.focusIsInView(), "VoiceOver counts as elsewhere")
         loadAgain()
         XCTAssertTrue(eventually(within: Self.patience) { formatted.isReady })
         letTheMainQueueRun(for: 0.5)
@@ -112,8 +112,23 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         XCTAssertTrue(page.accessibilityElementsHidden)
 
         window.rootViewController?.present(UIViewController(), animated: false)
-        landVoiceOver()
+        landVoiceOver(onThePlainText: false)
         XCTAssertTrue(try waitForThePage(in: window, of: text) === page)
+    }
+
+    /// The last that the app was told of VoiceOver can be a landing on nothing it could read. VoiceOver isn't on the plain text by
+    /// then, so a page that comes in takes its place all the same.
+    func testAPageThatComesInAfterALandingOnNothingTakesItsPlace() throws {
+        let (window, text) = try openBook(voiceOverRuns: true)
+        let page = try waitForThePage(in: window, of: text)
+        let formatted = try XCTUnwrap(text())
+        let loadAgain = endProcess(of: page, shownBy: formatted)
+        XCTAssertTrue(eventually { plainText(in: window) != nil }, "Nothing stood in for a page that went")
+        landVoiceOver(onThePlainText: false)
+        XCTAssertFalse(formatted.focusIsInView(), "A command would take VoiceOver into the text")
+        loadAgain()
+        XCTAssertTrue(try waitForThePage(in: window, of: text) === page)
+        XCTAssertFalse(formatted.focusIsInView(), "The text would hold still while the book plays")
     }
 
     /// One screen can still be closing as the next one opens. What it makes last goes with it, and a request for focus on Book

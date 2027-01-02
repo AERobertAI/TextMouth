@@ -194,7 +194,7 @@ final class PhoneFormattedFocusWatcher {
         self.text = text
         self.noteReading = noteReading
         self.pageIsIn = pageIsIn
-        text.focusIsInView = { [weak self] in self?.presence.isInText ?? false }
+        text.focusIsInView = { [weak self] in self?.isInText ?? false }
         // VoiceOver goes where a layout change points it; the page then
         // focuses the paragraph, which VoiceOver follows inside web content.
         text.takeKeyboardFocus = { [weak self, weak webView] in
@@ -212,11 +212,7 @@ final class PhoneFormattedFocusWatcher {
         // VoiceOver keeps the elements it found as the screen opened, before
         // the page was there, and WebKit doesn't tell it of a loaded page: a
         // swipe passed over the whole text (B357).
-        text.pageCameIn = { [weak self] in
-            self?.pageTakesPlace()
-            // The plain text's going tells VoiceOver too, once it has gone.
-            if self?.isStoodInFor != true { Self.tellOfNewElements() }
-        }
+        text.pageCameIn = { [weak self] in self?.pageCameIn() }
         text.pageWent = { [weak self] in self?.pageIsIn(false) }
         // In the background the system suspends the page's process and may
         // end it; a page whose process ended there loads once the app is
@@ -246,6 +242,24 @@ final class PhoneFormattedFocusWatcher {
         }
         observers = []
         allowScreenSleep()
+    }
+
+    /// Whether VoiceOver is in the text, as far as the app can tell.
+    ///
+    /// Between any two elements VoiceOver is on nothing that the app can read, which counts as in the page (`presence`). On the
+    /// plain text that stands in for the page it can be read, so there the system is asked where it is now (B389).
+    private var isInText: Bool {
+        guard isStoodInFor else { return presence.isInText }
+        return PhoneFocusRegistry.shared.view(for: .bookContent).map(VoiceOverLanding.isOnElement) ?? false
+    }
+
+    /// A page has come in while VoiceOver is outside the text: it takes its place, and VoiceOver is told of it.
+    private func pageCameIn() {
+        // The plain text's going tells VoiceOver too, once it has gone.
+        guard isStoodInFor else { return Self.tellOfNewElements() }
+        // The last landing told can count as in the text still.
+        apply(presence.land(.outside))
+        pageTakesPlace()
     }
 
     /// Has VoiceOver list the elements around its place anew. The notice has
