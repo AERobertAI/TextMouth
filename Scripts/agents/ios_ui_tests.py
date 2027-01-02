@@ -192,8 +192,9 @@ NAMES_ONLY = {
     "PhoneLaunchRequestTests.swift": ("PhoneAppModel",),
     # The Library screen's model for a list of thousands of books (FU28): its sounds go to SilentSoundEffectPlayer, and it opens no book.
     "PhoneLongListTests.swift": ("PhoneAppModel",),
-    # Play and Pause of LongBookSupport.swift's reader, whose speech is handed to nothing, as headphones leave (B508).
-    "PhoneMediaCommandsTests.swift": ("playOrResume", "togglePlayPause"),
+    # Play and Pause of LongBookSupport.swift's reader, whose speech is handed to nothing, as headphones leave (B508). The audio
+    # session is held as for a recording, which never begins, so that it refuses to start a book (FR128).
+    "PhoneMediaCommandsTests.swift": ("playOrResume", "togglePlayPause", "PhoneAudioSession"),
     # One sentence of the speech service's, compared as text; no service is made.
     "PhoneReaderControlsTests.swift": ("SpeechService",),
     # The hook that takes what would be said in the place of the voice.
