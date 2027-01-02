@@ -808,6 +808,10 @@ final class LibraryViewModel: ObservableObject {
         let madeIdentity = recordLibraryIdentity()
         // Clear what ZIP imports interrupted by a crash left extracted.
         removeLeftoverArchiveExtractions()
+        // Clear the temporary books that an earlier run left unchanged or half imported (FR131), off the main thread.
+        // Nothing is imported before the library has started, so every folder made until now is an earlier run's.
+        let launch = Date()
+        DispatchQueue.global(qos: .utility).async { TemporaryBookSessions.clearLeftovers(madeBefore: launch) }
         // Clear the reading texts this Mac kept that went unused for a day,
         // off the main thread; they are this Mac's own, never in the cloud.
         ReadingTextCache.shared.removeExpiredInBackground()

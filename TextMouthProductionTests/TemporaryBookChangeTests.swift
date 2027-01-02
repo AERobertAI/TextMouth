@@ -1,0 +1,202 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+
+/// What counts as a change in a temporary book, when closing one asks first, what a quit does with the open ones, and what
+/// the next start clears away (FR131).
+final class TemporaryBookChangeTests: TemporaryBookTestCase {
+    /// An open book in a registry of the test's own, with the place of its mark.
+    @MainActor
+    private func open(_ name: String = "Harbour Notes.txt", in sessions: TemporaryBookSessions) throws -> (id: UUID, library: LibraryViewModel, mark: URL) {
+        let owner = try TemporaryBook.make(from: note(name))
+        let mark = try directory(of: owner.imported.book).appendingPathComponent(TemporaryBookSessions.changedMarkName)
+        let id = try XCTUnwrap(sessions.begin(owner))
+        return (id, try XCTUnwrap(sessions.library(ofBook: id)), mark)
+    }
+
+    // MARK: - The listener's work
+
+    /// A bookmark, its note, a detail and a setting of the book are the listener's work. The place, the dates of
+    /// listening, the checksum and where a bookmark lies in the text are not.
+    func testOnlyWhatTheListenerMadeCounts() {
+        var book = Book(title: "Tide Tables", format: .txt, filePath: "", md5Hash: "first")
+        let start = TemporaryBookWork(of: book)
+        book.readingPosition = ReadingPosition(chapterIndex: 2, characterOffset: 40)
+        book.lastOpened = Date()
+        book.lastPlaybackStarted = Date()
+        book.lastPlaybackStopped = Date()
+        book.md5Hash = "second"
+        XCTAssertEqual(TemporaryBookWork(of: book), start)
+
+        /// Whether `change` makes the work of the book another.
+        func counts(_ change: (inout Book) -> Void) -> Bool {
+            var changed = book
+            change(&changed)
+            return TemporaryBookWork(of: changed) != TemporaryBookWork(of: book)
+        }
+        XCTAssertTrue(counts { $0.title = "Tide Tables, Corrected" })
+        XCTAssertTrue(counts { $0.author = "Odalys Brennecke" })
+        XCTAssertTrue(counts { $0.localWPM = 240 })
+        XCTAssertTrue(counts { $0.localVoiceID = "a voice" })
+        XCTAssertTrue(counts { $0.skippedHeadingIDs = ["h1"] })
+        XCTAssertTrue(counts { $0.textEncoding = "windows-1252" })
+
+        var library = Library(books: [book])
+        library.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 3, label: "")
+        let marked = library.books[0]
+        XCTAssertNotEqual(TemporaryBookWork(of: marked), start, "a bookmark without a note")
+        var moved = marked
+        moved.bookmarks[0].characterOffset = 90
+        XCTAssertEqual(TemporaryBookWork(of: moved), TemporaryBookWork(of: marked), "a text read anew moves its bookmarks")
+        var noted = marked
+        noted.bookmarks[0].label = "the ferry"
+        XCTAssertNotEqual(TemporaryBookWork(of: noted), TemporaryBookWork(of: marked))
+    }
+
+    /// Each choice of the setting asks for exactly its cases.
+    func testTheSettingsThreeChoices() {
+        XCTAssertEqual(TemporaryBookClosing.standard, .askWhenChanged)
+        XCTAssertEqual(TemporaryBookClosing.allCases.count, 3)
+        let asked = TemporaryBookClosing.allCases.map { [$0.asks(changed: false), $0.asks(changed: true)] }
+        XCTAssertEqual(asked, [[false, false], [false, true], [true, true]])
+    }
+
+    // MARK: - An open book
+
+    /// Saving the place changes nothing. A bookmark does, for good: taking it away again leaves the book changed, and the
+    /// mark in its folder says so to the next start.
+    @MainActor
+    func testABookmarkCountsAndThePlaceDoesNot() throws {
+        let sessions = TemporaryBookSessions()
+        let (id, library, mark) = try open(in: sessions)
+        var choice = TemporaryBookClosing.askWhenChanged
+        sessions.closing = { choice }
+
+        library.persistReadingPosition(bookID: id, position: ReadingPosition(chapterIndex: 0, characterOffset: 12))
+        library.markBookOpened(id)
+        XCTAssertFalse(sessions.isChanged(id))
+        XCTAssertFalse(isThere(mark))
+        XCTAssertFalse(sessions.asksBeforeClosing(id))
+        choice = .alwaysAsk
+        XCTAssertTrue(sessions.asksBeforeClosing(id))
+        choice = .askWhenChanged
+
+        XCTAssertTrue(library.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 5, label: "the mail"))
+        XCTAssertTrue(sessions.isChanged(id))
+        XCTAssertTrue(isThere(mark))
+        XCTAssertTrue(sessions.asksBeforeClosing(id))
+        let bookmark = try XCTUnwrap(library.bookByID(id)?.bookmarks.first)
+        XCTAssertTrue(library.removeBookmark(bookID: id, bookmarkID: bookmark.id))
+        XCTAssertTrue(sessions.isChanged(id), "taking a change back was work too")
+        choice = .deleteSilently
+        XCTAssertFalse(sessions.asksBeforeClosing(id))
+
+        // Nothing is known, and nothing asked, of a book that isn't open here.
+        XCTAssertFalse(sessions.isChanged(UUID()))
+        choice = .alwaysAsk
+        XCTAssertFalse(sessions.asksBeforeClosing(UUID()))
+        sessions.noteChanged(UUID())
+        try library.home.waitForSaves()
+        sessions.endAll()
+        XCTAssertFalse(isThere(mark.deletingLastPathComponent()))
+    }
+
+    /// A quit asks about the changed books alone, by title. Delete for all lets them go as the app ends. A book that had
+    /// a question and got no answer stays on the disk with its mark, and one that changed after its answer is asked
+    /// about again.
+    @MainActor
+    func testAQuitAsksOnceAndKeepsWhatNobodyAnswered() throws {
+        let sessions = TemporaryBookSessions()
+        let plain = try open("Plain.txt", in: sessions)
+        let first = try open("Anchorage.txt", in: sessions)
+        let second = try open("Breakwater.txt", in: sessions)
+        for book in [first, second] {
+            XCTAssertTrue(book.library.addBookmark(bookID: book.id, chapterIndex: 0, characterOffset: 1))
+            try book.library.home.waitForSaves()
+        }
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [first.id, second.id])
+
+        // The system ends the session: nothing was asked, so the changed books stay for the next start.
+        sessions.endForTermination()
+        XCTAssertFalse(sessions.holds(plain.id))
+        XCTAssertFalse(isThere(plain.mark.deletingLastPathComponent()))
+        XCTAssertEqual(sessions.bookIDs, [first.id, second.id])
+        XCTAssertTrue(isThere(first.mark))
+
+        // The listener answers Delete for both, and the quit is then cancelled elsewhere.
+        sessions.noteDeleteAtQuit([first.id, second.id])
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [])
+        XCTAssertTrue(first.library.addBookmark(bookID: first.id, chapterIndex: 0, characterOffset: 2))
+        try first.library.home.waitForSaves()
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [first.id], "it changed after the answer")
+        XCTAssertTrue(sessions.asksBeforeClosingWindow(of: second.id), "a window asks for itself")
+        XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [first.id, second.id])
+
+        sessions.noteDeleteAtQuit([second.id])
+        sessions.endForTermination()
+        XCTAssertEqual(sessions.bookIDs, [first.id])
+        XCTAssertFalse(isThere(second.mark.deletingLastPathComponent()))
+        XCTAssertTrue(isThere(first.mark))
+        sessions.endAll()
+        XCTAssertFalse(isThere(first.mark.deletingLastPathComponent()))
+    }
+
+    // MARK: - The next start
+
+    /// What a start finds among the temporary books, in random mixtures: a changed book stays, an unchanged or half
+    /// imported one and a folder on its way out go, and so does nothing else: not a link, what it leads to, a loose
+    /// file, or a folder that this run made. Compared with a small model of what should be left.
+    func testAStartClearsOnlyWhatNobodyWouldMiss() throws {
+        let parent = MachineLocalPaths.temporaryBooks
+        let files = FileManager.default
+        try files.createDirectory(at: parent, withIntermediateDirectories: true)
+        let outside = sources.appendingPathComponent("Outside", isDirectory: true)
+        try files.createDirectory(at: outside, withIntermediateDirectories: true)
+        try Data("kept".utf8).write(to: outside.appendingPathComponent("Kept.txt"))
+        let before = try ItemOnDisk.all(in: sources)
+        var random = SystemRandomNumberGenerator()
+        enum Kind: CaseIterable { case changed, unchanged, halfImported, leaving, link, file, thisRun }
+
+        for round in 0..<12 {
+            var made: [URL] = []
+            var expected: Set<String> = []
+            defer { for item in made { try? files.removeItem(at: item) } }
+            let early = (0..<Int.random(in: 1...6, using: &random)).map { _ in Kind.allCases.randomElement(using: &random)! }
+                .filter { $0 != .thisRun }
+            /// Makes one item of `kind` and notes whether the start should leave it.
+            func make(_ kind: Kind) throws {
+                let name = (kind == .leaving ? LibraryHome.removalPrefix : "") + UUID().uuidString
+                let item = parent.appendingPathComponent(name)
+                made.append(item)
+                switch kind {
+                case .link:
+                    try files.createSymbolicLink(at: item, withDestinationURL: outside)
+                case .file:
+                    try Data("loose".utf8).write(to: item)
+                default:
+                    try files.createDirectory(at: item, withIntermediateDirectories: false)
+                    if kind != .halfImported {
+                        let package = item.appendingPathComponent("Book.tmb", isDirectory: true)
+                        try files.createDirectory(at: package, withIntermediateDirectories: false)
+                        try Data("text".utf8).write(to: package.appendingPathComponent("content.md"))
+                        try files.createSymbolicLink(at: item.appendingPathComponent("Link"), withDestinationURL: outside)
+                    }
+                    if kind == .changed || kind == .leaving {
+                        try Data().write(to: item.appendingPathComponent(TemporaryBookSessions.changedMarkName))
+                    }
+                }
+                if [.changed, .link, .file, .thisRun].contains(kind) { expected.insert(name) }
+            }
+            try early.forEach(make)
+            // The disk keeps a folder's date to the second on some volumes.
+            let launch = Date().addingTimeInterval(1.5)
+            Thread.sleep(forTimeInterval: 2.5)
+            try make(.thisRun)
+
+            TemporaryBookSessions.clearLeftovers(madeBefore: launch)
+            let left = Set(try files.contentsOfDirectory(atPath: parent.path)).intersection(made.map(\.lastPathComponent))
+            XCTAssertEqual(left, expected, "round \(round): \(early)")
+            XCTAssertEqual(try ItemOnDisk.all(in: sources), before, "round \(round)")
+        }
+    }
+}

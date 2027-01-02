@@ -169,6 +169,10 @@ struct BookReaderWindowView: View {
             .background(WindowAccessor(
                 onWindowFound: { window in
                     viewModel.attach(to: window)
+                    #if os(macOS)
+                    // A temporary book's window asks before it closes, when the setting says so (FR131).
+                    TemporaryBookWindowGuard.install(on: window, bookID: bookID)
+                    #endif
                     // With no Library window open, the router opens a book's
                     // reader through a reader window like this one (TODO A05).
                     LibraryWindowRouter.shared.registerReaderWindow(window) { bookID in

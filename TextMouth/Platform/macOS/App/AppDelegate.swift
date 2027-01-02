@@ -319,6 +319,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DataDirectoryMoveProgress.stopForQuit(then: requestTermination)
             || recordingWindows.holdQuit(then: requestTermination)
             || audioEditors.holdQuit(then: requestTermination)
+            || temporaryBooksHoldQuit()
+    }
+
+    /// Asks about the open temporary books that a quit would delete (FR131), and says whether the quit is held: the
+    /// app's own question, unless a test sets one that shows nothing. The system's end of the session asks nothing.
+    var temporaryBooksHoldQuit: @MainActor () -> Bool = {
+        !QuitReason.currentRequestEndsTheSession && TemporaryBookCloseReview.holdQuit()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -342,8 +349,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statsService.endSession()
         statsService.flushPendingSaves()
         statsService.shutdown()
-        // Last, when nothing reads any longer: the temporary books that were open go off the disk (FR131).
-        TemporaryBookSessions.shared.endAll()
+        // Last, when nothing reads any longer: the temporary books that were open go off the disk (FR131), except one whose
+        // question nobody answered.
+        TemporaryBookSessions.shared.endForTermination()
     }
 
     /// Takes the items opened from Finder, with Open With, a drop on the

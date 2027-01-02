@@ -150,6 +150,11 @@ final class LibraryHome: Sendable, Equatable {
     func remove() -> Bool {
         guard let directory, let identity else { return false }
         writes.sync {}
+        return Self.remove(directory, known: identity)
+    }
+
+    /// Takes `directory` off the disk while it is still the item that `identity` names, by the steps that `remove()` describes.
+    private static func remove(_ directory: URL, known identity: FileIdentity) -> Bool {
         let leaving = directory.deletingLastPathComponent()
             .appendingPathComponent(Self.removalPrefix + UUID().uuidString, isDirectory: true)
         guard FileIdentity(itemAt: directory) == identity,
@@ -161,6 +166,31 @@ final class LibraryHome: Sendable, Equatable {
         }
         // A failure would be logged with the name of a file, which can be the book's title.
         return DiagnosticLog.$protectedBookID.withValue(UUID()) { ImportStaging.removeStagedPackage(at: leaving) }
+    }
+
+    /// Takes off the disk the folders that earlier runs of TextMouth left among the temporary books and that hold nothing
+    /// the listener would miss (FR131): one on its way out (`removalPrefix`), and one that `keeps` doesn't vouch for, such
+    /// as the book of an import that was cut off or a book that nobody changed.
+    ///
+    /// Only real folders directly in `MachineLocalPaths.temporaryBooks` that were made before `launch` go: a link stays,
+    /// with what it leads to, and so does the folder of an import that this run has begun. Call it as the app starts.
+    /// - Returns: How many folders went.
+    @discardableResult
+    static func removeLeftovers(madeBefore launch: Date, keeping keeps: (URL) -> Bool) -> Int {
+        let files = FileManager.default
+        let parent = MachineLocalPaths.temporaryBooks
+        var removed = 0
+        for name in (try? files.contentsOfDirectory(atPath: parent.path)) ?? [] {
+            let directory = parent.appendingPathComponent(name, isDirectory: true)
+            // Read without following a link, so a link is no folder here.
+            guard let attributes = try? files.attributesOfItem(atPath: directory.path),
+                  attributes[.type] as? FileAttributeType == .typeDirectory,
+                  let made = attributes[.creationDate] as? Date, made < launch,
+                  name.hasPrefix(removalPrefix) || !keeps(directory),
+                  let identity = FileIdentity(itemAt: directory) else { continue }
+            if remove(directory, known: identity) { removed += 1 }
+        }
+        return removed
     }
 
     /// Creation attributes do not change an existing folder.

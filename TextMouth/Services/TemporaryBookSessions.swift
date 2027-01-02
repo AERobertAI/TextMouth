@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import TextMouthBase
 
@@ -11,15 +12,41 @@ final class TemporaryBookSessions {
     static let shared = TemporaryBookSessions()
 
     /// One open temporary book.
-    private struct Session {
+    private final class Session {
         /// Takes the book's home off the disk at the end.
         let owner: TemporaryBook
         /// The library of this one book, which its reader and the reader's sheets get in place of the listener's.
         let library: LibraryViewModel
+        /// Whether the listener changed something in the book, now or earlier: a change taken back counts as well, since
+        /// taking it back was work too.
+        var isChanged = false
+        /// The listener's work as the library last showed it, which the next change is compared with.
+        var work: TemporaryBookWork
+        /// Follows the library's changes for as long as the book is open.
+        var changes: AnyCancellable?
+
+        init(owner: TemporaryBook, library: LibraryViewModel) {
+            self.owner = owner
+            self.library = library
+            work = TemporaryBookWork(of: owner.imported.book)
+        }
     }
+
+    /// The name of the empty file in a book's private folder that says, also after a crash, that the listener changed
+    /// something in the book (`isChanged(_:)`). A folder without it holds nothing that anybody would miss.
+    nonisolated static let changedMarkName = "Changed" // l10n: no (a file's name on disk)
+
+    /// Makes the open temporary book with the given ID a book of the library, and says whether it did; it tells the
+    /// listener itself why not. Nil until Save to Library is built, and the question then offers no such button.
+    var saver: (@MainActor (UUID) async -> Bool)?
+
+    /// What the setting for closing says now. The app's own default stands until Settings offer the choice.
+    var closing: @MainActor () -> TemporaryBookClosing = { .standard }
 
     /// The open books by their IDs.
     private var sessions: [UUID: Session] = [:]
+    /// The books whose question at a quit was answered with Delete (`noteDeleteAtQuit(_:)`).
+    private var deletesAtQuit: Set<UUID> = []
 
     /// A registry with no book.
     init() {}
@@ -34,8 +61,58 @@ final class TemporaryBookSessions {
         guard let library = owner.claim() else { return nil }
         configure(library)
         let id = owner.imported.book.id
-        sessions[id] = Session(owner: owner, library: library)
+        let session = Session(owner: owner, library: library)
+        sessions[id] = session
+        // Each value of the library, from the next one on, is looked at for the listener's work.
+        session.changes = library.libraryPublisher.dropFirst().sink { [weak self] library in
+            guard let self, let row = library.books.first(where: { $0.id == id }) else { return }
+            self.compare(row, in: session)
+        }
         return id
+    }
+
+    // MARK: - What the listener changed
+
+    /// Whether the listener changed something in the open temporary book `id` (`TemporaryBookWork`), or an editor said so
+    /// (`noteChanged(_:)`). False for any other book.
+    func isChanged(_ id: UUID) -> Bool { sessions[id]?.isChanged == true }
+
+    /// Counts the open temporary book `id` as changed: for work that leaves no mark in the book's row, as an edited
+    /// recording or a text typed in for it.
+    func noteChanged(_ id: UUID) {
+        // An answer given at a quit was for the book as it was then.
+        deletesAtQuit.remove(id)
+        guard let session = sessions[id], !session.isChanged else { return }
+        session.isChanged = true
+        // Kept on the disk too, so that a crash doesn't make the book look untouched. Only a failure is logged, without a name.
+        guard let folder = session.library.home.directory else { return }
+        let mark = folder.appendingPathComponent(Self.changedMarkName, isDirectory: false)
+        if !FileManager.default.createFile(atPath: mark.path, contents: nil) {
+            DiagnosticLog.event(.storage, "Could not mark a temporary book as changed") // l10n: no (a log line)
+        }
+    }
+
+    /// Takes `row`, the book as its library now has it, and counts the book as changed if the listener's work differs
+    /// from what `session` saw last.
+    private func compare(_ row: Book, in session: Session) {
+        let work = TemporaryBookWork(of: row)
+        guard work != session.work else { return }
+        session.work = work
+        noteChanged(row.id)
+    }
+
+    /// A window of the open temporary book `id` is asked to close: whether the listener is asked first
+    /// (`asksBeforeClosing(_:)`). A quit that was cancelled after its question is over by now, so its answer counts no more.
+    func asksBeforeClosingWindow(of id: UUID) -> Bool {
+        deletesAtQuit.remove(id)
+        return asksBeforeClosing(id)
+    }
+
+    /// Whether closing the open temporary book `id` asks the listener first, by the setting (`closing`) and by what was
+    /// done in the book. False for any other book.
+    func asksBeforeClosing(_ id: UUID) -> Bool {
+        guard let session = sessions[id] else { return false }
+        return closing().asks(changed: session.isChanged)
     }
 
     /// The library of the open temporary book `id`; nil for every other book, which the listener's library answers for.
@@ -54,12 +131,45 @@ final class TemporaryBookSessions {
     /// Takes the temporary book `id` off the disk, whatever has it open: its reader has to be closed first, since a reader
     /// that writes later would make the book's folder again.
     func end(_ id: UUID) {
-        sessions.removeValue(forKey: id)?.owner.end()
+        deletesAtQuit.remove(id)
+        guard let session = sessions.removeValue(forKey: id) else { return }
+        session.changes = nil
+        session.owner.end()
     }
 
-    /// Ends every open book and waits until each is off the disk: as the app quits.
+    /// Ends every open book and waits until each is off the disk.
     func endAll() {
         for id in sessions.keys { end(id) }
         TemporaryBook.waitForRemovals()
+    }
+
+    // MARK: - Quitting and starting
+
+    /// The open books that a quit has to ask about, by the setting, in the order of their titles. One whose question
+    /// was answered with Delete for an earlier try at this quit isn't asked about again unless it has changed since.
+    var booksToAskAboutAtQuit: [Book] {
+        sessions.keys.filter { asksBeforeClosing($0) && !deletesAtQuit.contains($0) }
+            .compactMap { sessions[$0]?.library.bookByID($0) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// The listener answered every question of a quit with Delete for the books `ids`. Nothing goes yet: another question
+    /// can still cancel the quit.
+    func noteDeleteAtQuit(_ ids: some Sequence<UUID>) { deletesAtQuit.formUnion(ids) }
+
+    /// The app is ending. Every open book goes off the disk, except one that still had a question to ask and got no
+    /// answer, as when the system ends the session: its folder keeps its mark, and the next start finds it.
+    func endForTermination() {
+        for id in sessions.keys where !asksBeforeClosing(id) || deletesAtQuit.contains(id) { end(id) }
+        TemporaryBook.waitForRemovals()
+    }
+
+    /// As the app starts: clears away what earlier runs left among the temporary books, except the books that the
+    /// listener had changed (`changedMarkName`), which wait to be opened again.
+    /// - Parameter launch: When this run began. A folder made since is an import's of this run and stays.
+    nonisolated static func clearLeftovers(madeBefore launch: Date) {
+        LibraryHome.removeLeftovers(madeBefore: launch) { folder in
+            FileManager.default.fileExists(atPath: folder.appendingPathComponent(changedMarkName, isDirectory: false).path)
+        }
     }
 }
