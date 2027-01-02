@@ -327,6 +327,63 @@ enum BookDetailsWording {
         InterfaceText.line("bookDetails.role", "Role")
     }
 
+    /// What a contributor did, for the codes of MARC's relators that books give
+    /// most. The words name the work, since a word for the person depends on
+    /// their gender in many languages. "ctb" and "oth" add nothing to the row's
+    /// name, Contributor. Any other role stays as the file or the listener
+    /// wrote it.
+    static func work(of role: String) -> String {
+        switch role {
+        case "ill":
+            // Translators: What a contributor did for the book, after the name and a colon (J. Das: illustrations).
+            InterfaceText.line("bookDetails.work.illustrations", "illustrations")
+        case "pht":
+            // Translators: What a contributor did for the book, after the name and a colon (the pictures are photographs).
+            InterfaceText.line("bookDetails.work.photographs", "photographs")
+        case "art":
+            // Translators: What a contributor did for the book, after the name and a colon (a work of art used in the book or on its cover).
+            InterfaceText.line("bookDetails.work.artwork", "artwork")
+        case "cov":
+            // Translators: What a contributor did for the book, after the name and a colon (the design of the cover).
+            InterfaceText.line("bookDetails.work.cover", "cover")
+        case "bkd":
+            // Translators: What a contributor did for the book, after the name and a colon (how the pages look).
+            InterfaceText.line("bookDetails.work.bookDesign", "book design")
+        case "bkp":
+            // Translators: What a contributor did for the book, after the name and a colon (making the e-book's file).
+            InterfaceText.line("bookDetails.work.production", "e-book production")
+        case "aui", "win":
+            // Translators: What a contributor did for the book, after the name and a colon (wrote the introduction).
+            InterfaceText.line("bookDetails.work.introduction", "introduction")
+        case "wpr":
+            // Translators: What a contributor did for the book, after the name and a colon (wrote the preface).
+            InterfaceText.line("bookDetails.work.preface", "preface")
+        case "aft":
+            // Translators: What a contributor did for the book, after the name and a colon (wrote the afterword).
+            InterfaceText.line("bookDetails.work.afterword", "afterword")
+        case "com":
+            // Translators: What a contributor did for the book, after the name and a colon (chose and arranged the texts).
+            InterfaceText.line("bookDetails.work.compilation", "compilation")
+        case "adp":
+            // Translators: What a contributor did for the book, after the name and a colon (adapted another work).
+            InterfaceText.line("bookDetails.work.adaptation", "adaptation")
+        case "ann":
+            // Translators: What a contributor did for the book, after the name and a colon (wrote the explanatory notes).
+            InterfaceText.line("bookDetails.work.notes", "notes")
+        case "cmm":
+            // Translators: What a contributor did for the book, after the name and a colon (wrote a commentary).
+            InterfaceText.line("bookDetails.work.commentary", "commentary")
+        case "pfr":
+            // Translators: What a contributor did for the book, after the name and a colon (read the proofs).
+            InterfaceText.line("bookDetails.work.proofreading", "proofreading")
+        case "trc":
+            // Translators: What a contributor did for the book, after the name and a colon (typed or wrote out the text).
+            InterfaceText.line("bookDetails.work.transcription", "transcription")
+        case "ctb", "oth": ""
+        default: role
+        }
+    }
+
     /// Add to the named list, even when it has no rows yet.
     static func addName(_ field: String) -> String {
         // Translators: Add to a list in Edit Details. %@: singular field label, e.g. Author.
