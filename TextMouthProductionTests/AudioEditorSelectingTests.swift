@@ -472,7 +472,7 @@ final class AudioEditorSelectingTests: XCTestCase {
             case .editElsewhere:
                 try fixture.changeEdits { $0.record(.insertSilence(at: 0, duration: 1), at: Date()) }
                 await model.insertSilence(1)
-                XCTAssertEqual(model.duration, 6)
+                XCTAssertEqual(model.duration, 5, "the other Mac's silence alone")
             }
             let edits = model.session.list.cursor, markers = model.markers.count
 

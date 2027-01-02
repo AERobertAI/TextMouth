@@ -301,7 +301,7 @@ final class AudioSectionSaveTests: XCTestCase {
             history.setList(list)
         }
 
-        try await session.perform(.filter(chain: "volume=-6dB", range: nil))
+        try await session.performAgain(.filter(chain: "volume=-6dB", range: nil))
         let made = session.timeline
         XCTAssertEqual(made.duration, 2, accuracy: 0.001)
         try await session.undo()
@@ -510,7 +510,7 @@ final class AudioSectionSaveTests: XCTestCase {
             }
             XCTAssertEqual(model.library.books[0].bookmarks.map(\.characterOffset), [6, 6])
             model.library.books[0] = row
-            try await here.perform(.cut(fifth))
+            try await here.performAgain(.cut(fifth))
             try await here.save()
         }
         XCTAssertEqual(model.library.books[0].bookmarks.map(\.characterOffset), [4, 4])
@@ -581,7 +581,7 @@ final class AudioSectionSaveTests: XCTestCase {
             do {
                 try await session.save()
                 XCTFail("Applied another device’s edit.")
-            } catch { XCTAssertEqual(error as? AudioEditError, .fileChanged) }
+            } catch { XCTAssertEqual(error as? AudioEditError, .editedElsewhere) }
             XCTAssertEqual(try Data(contentsOf: url), bytes)
             XCTAssertEqual(try Data(contentsOf: AudioEditPackage.historyURL(in: package)), competing)
         }

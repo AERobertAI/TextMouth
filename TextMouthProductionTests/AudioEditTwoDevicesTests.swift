@@ -288,19 +288,6 @@ final class AudioEditTwoDevicesTests: XCTestCase {
     }
 }
 
-private extension AudioEditSession {
-    /// Makes `edit` in an editor that doesn't know of the other device's edits yet: it is refused, as its times are of the
-    /// audio before them, and made once the editor has them (B512).
-    func performAgain(_ edit: AudioEdit) async throws {
-        do {
-            try await perform(edit)
-            XCTFail("The edit was made on audio that nobody here has heard")
-        } catch AudioEditError.editedElsewhere {
-            try await perform(edit)
-        }
-    }
-}
-
 /// Two devices, each with its row of one book and an editor open on its recording.
 @MainActor
 private final class TwoDevices {
