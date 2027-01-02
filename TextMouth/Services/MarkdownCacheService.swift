@@ -1424,12 +1424,14 @@ enum MarkdownCacheService {
         }
         let markdown: String
         var guessedEncoding: String?
+        var report = ExtractionReport()
         switch format {
         case .epub:
             return try extractFromEPUB(url: url, includesPages: includesPages, pictureDescriptions: pictureDescriptions)
         case .html:
             let decoded = try decodedText()
             guessedEncoding = decoded.guessedEncodingIdentifier
+            if HTMLParser.breaksOff(decoded.text) { report.noteBreakOff() }
             markdown = try HTMLToMarkdownConverter.convert(
                 HTMLReaderMode.reading(of: decoded.text, as: htmlArticle), stripDuplicateNavigation: true,
                 includesPages: includesPages)
@@ -1539,7 +1541,7 @@ enum MarkdownCacheService {
             // Audio books don't get text caching
             markdown = ""
         }
-        return ExtractedCache(markdown: markdown, guessedEncoding: guessedEncoding)
+        return ExtractedCache(markdown: markdown, report: report, guessedEncoding: guessedEncoding)
     }
 
     #if os(macOS)

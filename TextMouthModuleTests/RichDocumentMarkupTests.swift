@@ -28,7 +28,7 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
-    // MARK: - Rich Text That Breaks Off
+    // MARK: - Files That Break Off
 
     /// Asserts whether the rich text `source` says that it gave all of its
     /// text, as a file of its own, in a package with attachments, and under
@@ -82,6 +82,20 @@ final class RichDocumentMarkupTests: XCTestCase {
             try check(start + end, isWhole: true)
         }
         try check(#"{\rtf1\ansi\trowd\cellx3000\intbl Index.\cell\row"#, isWhole: true)
+    }
+
+    /// A page of the web says so when it ends inside a tag or a comment. Whole
+    /// pages can leave out end tags, and can end in a sign that opens no tag.
+    func testAPageThatEndsInsideATagBreaksOff() {
+        let page = "<!DOCTYPE html><html><body><!-- The menu --><p class=\"first\">At the desk.</p><p>Cut the cloth wider."
+        XCTAssertFalse(HTMLParser.breaksOff(page))
+        XCTAssertFalse(HTMLParser.breaksOff(page + "</p></body></html>\n"))
+        for cut in ["<!DOCTYPE", "<html", "<!-- The", "<p class=\"fi", "</p", "<p"] {
+            XCTAssertTrue(HTMLParser.breaksOff(String(page[..<page.range(of: cut)!.upperBound])), cut)
+        }
+        for whole in ["Is 3 < 4", "Ends in <", "no tag at all", "", "<p>Done.</body></html><!-- from the cache"] {
+            XCTAssertFalse(HTMLParser.breaksOff(whole), whole)
+        }
     }
 
     // MARK: - Helpers
