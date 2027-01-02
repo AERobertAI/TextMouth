@@ -509,6 +509,7 @@ final class AudioEditorSavingTests: XCTestCase {
         XCTAssertTrue(discarded)
         XCTAssertFalse(model.session.hasUnsavedEdits)
         XCTAssertEqual(model.duration, 9, accuracy: 0.000_1)
+        XCTAssertEqual(harness.player.loadedFrames.last, 72_000, "an editor that stays open still plays the cut that was discarded")
 
         await model.undo()
         XCTAssertTrue(model.session.hasUnsavedEdits)
