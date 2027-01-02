@@ -105,5 +105,8 @@ A reader of such a book credits no listening, counts no finished book and is nev
   The private copy loses its mark and goes when its last reader has closed.
   A failure at any step leaves the book temporary and the library without it.
 - **A start** clears the folders of earlier runs (`LibraryHome.removeLeftovers`), except changed books, links and what this run made.
-  Nothing opens a changed book again yet.
+  Then the changed books come back: `TemporaryBook.reopen(at:)` checks each folder as a new home and its package as an import's, and `takeBack(_:)` registers it as changed.
+  The Mac opens a reader for each, and the iPhone asks about each, where Cancel opens the book.
+  The Mac counts its starts in the folder's file named Reopening, and after two without a clean end the book stays on the disk unopened.
+  A folder that is no book stays as it is, and a process that hosts tests opens none by itself.
 - `TemporaryBookSessions.shared.saver` is set by the library that started, so the question offers Save to Library.
