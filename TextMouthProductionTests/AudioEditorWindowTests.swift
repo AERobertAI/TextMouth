@@ -178,6 +178,17 @@ final class AudioEditorWindowTests: XCTestCase {
         }
     }
 
+    /// Every command's button is there for VoiceOver as the window opens, also in the smallest window, where most of them lie
+    /// below its edge, and in the order of the groups (B516).
+    func testEveryButtonIsThereInTheSmallestWindow() async throws {
+        let model = try await openRamp(seconds: 4, loadsPreview: false).model
+
+        try readControls(of: AudioEditorView(model: model), size: NSSize(width: 640, height: 520), role: .button) { controls in
+            let titles = AudioEditorView.groups.flatMap(\.actions).map(model.title(for:))
+            XCTAssertEqual(controls.filter { $0.role == .button }.map(\.label), titles)
+        }
+    }
+
     /// A save's sheet draws a native progress bar, which VoiceOver reads as
     /// the progress indicator it is, at how far the save is. AppKit exposes
     /// no progress bar among a hosted window's elements, so its words, the
