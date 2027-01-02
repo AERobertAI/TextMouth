@@ -882,7 +882,8 @@ enum FFmpegAudioConverter {
             bitRate: written.bitRate,
             partlyDecoded: silence || losses.frames > 0 || isShort,
             keepsSilence: silence && !isShort,
-            chaptersLeftOut: keepingChapters && recipe != .afconvert ? report.chaptersLeftOut : 0
+            // Also of a library file that takes a new name and no chapter marks: its source goes too (B507).
+            chaptersLeftOut: recipe == .afconvert ? 0 : report.chaptersLeftOut
         )
         if naming {
             do {
