@@ -233,6 +233,35 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertEqual(reader.book.title, "Harbour Notes, Revised")
     }
 
+    /// The formatted text takes its next pages from the library's copy, whose text an edit can change from then on, and
+    /// not from the private one, which goes with the reader.
+    @MainActor
+    func testTheFormattedTextReadsTheLibrarysFilesNext() async throws {
+        let library = makeLibrary()
+        let (sessions, talk) = makeSessions(savingTo: library)
+        let page = try write("<html><head><title>Harbour</title></head><body><p>The <b>tide</b> turns.</p></body></html>", to: "Harbour.html")
+        let owner = try TemporaryBook.make(from: page)
+        let id = try XCTUnwrap(sessions.begin(owner))
+        let reader = openReader(on: owner.imported.book, in: try XCTUnwrap(sessions.library(ofBook: id)))
+        await waitForReaderToLoadYielding(reader)
+        let formatted = FormattedTextCoordinator()
+        formatted.follow(reader)
+        var source = await formatted.reader?.ownMarkup?.files.source
+        XCTAssertEqual(source?.fileURL, owner.imported.book.bookFileURL)
+
+        let saved = await sessions.save(id)
+        XCTAssertTrue(saved, "\(talk.reasons)")
+        let row = try XCTUnwrap(library.bookByID(id))
+        source = await formatted.reader?.ownMarkup?.files.source
+        XCTAssertEqual(source?.fileURL, row.bookFileURL)
+        XCTAssertEqual(source?.home, .shared)
+        // The private content.md is gone, so only the library's can answer.
+        try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: owner.imported.book))
+        let chapter = try XCTUnwrap(reader.content?.chapters.first)
+        let structure = await formatted.reader?.structure?(0, chapter)
+        XCTAssertNotNil(structure, "the structure was looked for in the private copy")
+    }
+
     /// A book that is saved while its reader still loads it is read from the library's copy in the end, and opens at its
     /// place.
     @MainActor

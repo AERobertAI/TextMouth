@@ -2211,10 +2211,13 @@ extension FormattedTextCoordinator {
             }
         )
         // The book's structure, from its content.md; a book that has none
-        // by rule (one with a password) gives no reader of it.
-        if let source = FormattedChapterStructure.Source(viewModel.book) {
-            reader?.structure = { index, chapter in
-                await FormattedChapterStructure.load(from: source, chapterIndex: index, readingText: chapter.text)
+        // by rule (one with a password) gives no reader of it. Each read
+        // finds the file where it is then: a move in the library, and Save to
+        // Library (FR131), give the open book's files another place.
+        if FormattedChapterStructure.Source(viewModel.book) != nil {
+            reader?.structure = { [weak viewModel] index, chapter in
+                guard let source = viewModel.flatMap({ FormattedChapterStructure.Source($0.book) }) else { return nil }
+                return await FormattedChapterStructure.load(from: source, chapterIndex: index, readingText: chapter.text)
             }
         }
         // Go Back returns to a link that moved only the view.
@@ -2226,11 +2229,14 @@ extension FormattedTextCoordinator {
         subscriptions = [
             // The book's own documents (phase 5), for a book that has some,
             // while its file is here. A file that arrives while the book is
-            // read from its saved text (FR115) gives them from the next
-            // chapter loaded: the page shown stays, with VoiceOver's place.
-            viewModel.$missingFiles.removeDuplicates().sink { [weak self, weak viewModel] missing in
+            // read from its saved text (FR115), or that is somewhere else
+            // now, gives them from the next chapter loaded: the page shown
+            // stays, with VoiceOver's place.
+            Publishers.CombineLatest(
+                viewModel.$missingFiles.removeDuplicates(), viewModel.$book.removeDuplicates { $0.filePath == $1.filePath }
+            ).sink { [weak self, weak viewModel] missing, book in
                 guard let self, let viewModel else { return }
-                self.reader?.ownMarkup = missing?.ownFileIsHere != false ? OwnMarkup(of: viewModel) : nil
+                self.reader?.ownMarkup = missing?.ownFileIsHere != false ? OwnMarkup(of: book, in: viewModel) : nil
             },
             viewModel.spokenPlace.sink { [weak self] place in self?.show(place) },
             // Published before the change, as the content is below.
@@ -2258,11 +2264,11 @@ extension FormattedTextCoordinator {
 }
 
 extension FormattedTextCoordinator.OwnMarkup {
-    /// How to reach the own documents of the book `viewModel` reads, in the
-    /// style its settings choose; nil for a book that has none to show.
+    /// How to reach the own documents of `book`, which `viewModel` reads, in
+    /// the style its settings choose; nil for a book that has none to show.
     @MainActor
-    init?(of viewModel: ReaderViewModel) {
-        guard let source = FormattedBookSource(viewModel.book) else { return nil }
+    init?(of book: Book, in viewModel: ReaderViewModel) {
+        guard let source = FormattedBookSource(book) else { return nil }
         self.init(
             files: FormattedBookFiles(source: source),
             chapterCount: { [weak viewModel] in viewModel?.content?.chapters.count ?? 0 },
