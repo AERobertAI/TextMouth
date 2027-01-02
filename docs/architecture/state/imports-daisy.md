@@ -41,7 +41,8 @@ The marker of a page that begins between two of them stands inside the paragraph
 `DirectoryFileProvider.fileURL(at:)` treats a directory as missing, since a link without a file can resolve to the book's folder.
 A talking book that lacks a track is refused by the track's path (`PackageDamage.missingFile`).
 DTBookToMarkdownConverter(pagesBefore:) takes the number of pages the files before it read, and DTBookConversion.pagesRead hands it on, so a page that holds no words is numbered by its place in the whole book (1, 2, then 3, 4, not 1, 2, 1, 2).
-DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.5" (it once shared "1.0.0" with PDF).
+DAISY has its own page reader version, PageReaderVersions.current(for: .daisy) "1.0.7" (it once shared "1.0.0" with PDF).
+`DAISYParser.extract(from:includesPages:)` reports the first content file that broke off.
 [The page reader's version](page-markers.md#the-page-readers-version) says which books already in the library are read again.
 DAISYParser.parseTime reads a SMIL timecount, a number with ms, min, h, or s ("500ms" is 0.5, "2min" 120, "1h" 3,600), as well as "npt=38.228s", "0:02:43.650", and plain seconds.
 A time that is no place in a recording ("inf", "nan", or one below 0) is 0, as text that is no time is.

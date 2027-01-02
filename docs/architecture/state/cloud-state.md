@@ -111,11 +111,12 @@ Books kept on this Mac (Keep on This Mac).
   It reads the volume's free space too (ArchiveLimits.volumeFreeSpace(at:), less ArchiveLimits.standard.freeSpaceReserve, 1 GB), all off the main thread, and the books left over wait for a later refresh.
   LibraryCloudCommands.planDownloads(of:) starts only the first book of unknown size in a pass and puts the books after it off (deferred), since the room cannot be weighed until it has downloaded.
   LibraryCloudCommands.downloadWhatFits loops: it downloads what starts, waits for it, then plans the deferred books again against the free space read afresh.
+  Plans take turns, and adding sizes stops at the first unknown one.
   Each pass after the first first drops the books isStillWanted no longer wants, since they waited through a whole download.
   A book stays wanted: Download Now's books always, a keep's and a refresh's while the book is kept for either reason, and the reading list's add while the book is on the list and keepsReadingListBooks holds.
   The loop ends when nothing is deferred or the task is cancelled.
   A later pass that leaves list books out for room says so once (announceShortfallOfLaterPass, in the first notice's words for a list none of whose books starts).
-  And every book left out for room, kept by the listener or by the list, is logged once as DOWNLOAD_SKIPPED_NO_ROOM until it next starts (logBooksLeftOutForRoom).
+  And every book left out for room, kept by the listener or by the list, is logged once as DOWNLOAD_SKIPPED_NO_ROOM until it next starts (noteShortOfRoom).
   One huge book of unknown size can still fill the disk once it has started.
   VoiceOver hears one notice, at medium priority, the first time the list's books start or find no room (LibraryCloudWording.readingListDownloadsStarted(titles:short:quietly:)), once for each book, so a book evicted again or still short of room says nothing more.
   Turning the checkbox on says it afresh.

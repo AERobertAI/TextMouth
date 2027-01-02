@@ -55,9 +55,10 @@ While a book plays, its reading position reaches the index within five minutes, 
 Each book's row also records which version of TextMouth's metadata reader last read its file for its title and author, and which of its details you edited by hand (see [Editing a book's details](editing-book-details.md#details-you-edited-by-hand)).
 After an update that improves a format's reader, the first launch reads older books of that format again in the background before it prepares the text caches.
 It fills in an Unknown author when the file names one and leaves every hand edit alone.
-For a book imported from its own file by Open Book, from Finder, in a ZIP of books, or with Import Folder…, whose record of hand edits begins at its import, it also brings up to date the title, author, publisher, and publication date the file names.
+For a book imported from its own file by Open Book, from Finder, in a ZIP of books, or with Import Folder…, whose record of hand edits begins at its import, it also brings up to date the title, author, publisher, publication date, language, and ISBN the file names.
 Every other book is one imported before its record of hand edits began, or made with New from Text, by a recording, from a feed's episode or article, or from a ZIP of audio tracks or a DAISY audio book's ZIP, whose names come from elsewhere than the file it reads.
 For these books it leaves a title or a known author alone.
+For every book it takes the series, narrators, translators, description, subjects, editors, and other contributors the file names.
 If the file's first author matches the Library's and you haven't edited the author, the refresh can still add the other names.
 This applies to EPUB, DAISY, FictionBook, Kindle and braille books with separate credits.
 It never reads an episode or article its feed lists, whose title and author come from the feed.
@@ -98,11 +99,14 @@ If an episode's record can't be read, TextMouth looks for it in the feed's own i
 Rebuild Library Index saves a copy of the unreadable file before replacing it.
 The Mac offers them under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
 TextMouth first looks for your Reading List, sort settings and folders in the library it had open, then in what it can read of the damaged file.
+TextMouth writes the books last, so a file cut short among them still holds your folders and Reading List.
+If they are lost while sync is off, TextMouth takes them from your other devices when you turn it on.
 A folder recovered this way keeps its Folder Settings and its link to a feed.
 If any folder rows are unreadable, TextMouth also keeps empty folders it finds on disk, including any left behind after deletion.
 The [books that a newer TextMouth added](#rows-this-textmouth-cannot-read) are kept in the same way.
 With sync on, TextMouth can also match folders by name and path to the ones this device last synced.
-If it needs to restore the Reading List from sync, it gets the books back without the episodes and articles.
+If you lose the index while sync is off, turning it on lets TextMouth take the missing folders and Reading List from your other devices.
+A Reading List restored from sync holds books only, without episodes or articles.
 The Rebuild choice and the result tell you when this happens, or when the list or sort settings could not be read.
 The Rebuild choice also says how many books and folders are left out, because their files are only in the cloud or can't be read.
 Once such a book is downloaded, TextMouth adds it the next time it opens.

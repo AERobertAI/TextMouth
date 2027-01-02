@@ -1419,10 +1419,12 @@ final class SyncCenterTests: XCTestCase {
     }
 
     /// Another device's engine and the sync folder it writes to.
-    private func anotherDevice(in world: World, now: @escaping @Sendable () -> Date = { Date() }) throws -> (engine: SyncEngine, folder: SyncFolder) {
+    private func anotherDevice(
+        in world: World, named name: String = "Phone Name", now: @escaping @Sendable () -> Date = { Date() }
+    ) throws -> (engine: SyncEngine, folder: SyncFolder) {
         let folder = SyncFolder(root: world.parent.appendingPathComponent("TextMouth Sync"), access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(SyncPreferences.bookmark.read(from: world.preferences))))
-        let otherFiles = SyncLocalFiles(root: world.dataDirectory.deletingLastPathComponent().appendingPathComponent("other-device", isDirectory: true))
-        let other = try SyncEngine(local: otherFiles, identity: SyncDeviceIdentity(name: "Phone Name", platform: "ios", appVersion: "0.6.0", installID: "other-install"), now: now)
+        let otherFiles = SyncLocalFiles(root: world.dataDirectory.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true))
+        let other = try SyncEngine(local: otherFiles, identity: SyncDeviceIdentity(name: name, platform: "ios", appVersion: "0.6.0", installID: "other-install"), now: now)
         return (other, folder)
     }
 
@@ -1436,6 +1438,130 @@ final class SyncCenterTests: XCTestCase {
         _ = try await other.exchange(in: folder)
         XCTAssertNotNil(storeID)
         return book
+    }
+
+    // MARK: - Sync's own files on this device (B416, B419)
+
+    /// The sync's own files of `world`'s device.
+    private func ownFiles(of world: World) throws -> SyncLocalFiles {
+        let storeID = try XCTUnwrap(SyncPreferences.storeID.read(from: world.preferences))
+        return SyncLocalFiles(syncFolder: world.dataDirectory.appendingPathComponent("Sync", isDirectory: true), storeID: storeID)
+    }
+
+    /// A launch on a full disk keeps sync closed only until the next request: the status says why, Sync Now answers, and once
+    /// its files can be made again the same device syncs on (B419).
+    func testAStartThatFailedIsSaidAndTriedAgain() async throws {
+        let (world, _) = try await makeDriveWorld()
+        let files = try ownFiles(of: world), device = try XCTUnwrap(files.loadDevice()?.deviceID)
+        // A file where the outbox's folder belongs refuses it, as a full disk would.
+        let away = files.root.appendingPathComponent("away", isDirectory: true)
+        try FileManager.default.moveItem(at: files.outboxFolder, to: away)
+        try Data().write(to: files.outboxFolder)
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await waitUntil { world.center.status.problem == .cannotOpen }
+        await world.center.waitUntilIdle()
+        XCTAssertFalse(world.center.status.isSyncing)
+        let said = SyncWording.cannotOpen(device: SyncWording.thisDevice(isPhone: false))
+        XCTAssertEqual(SyncStatusLine.text(for: world.center.status, isPhone: false), said)
+        XCTAssertEqual(world.spoken.lines, [], "only Sync Now is answered aloud")
+        world.center.syncNow()
+        try await waitUntil { world.spoken.lines.contains(said) }
+        await world.center.waitUntilIdle()
+
+        try FileManager.default.removeItem(at: files.outboxFolder)
+        try FileManager.default.moveItem(at: away, to: files.outboxFolder)
+        world.center.syncNow()
+        try await waitUntil { world.spoken.lines.last == SyncWording.announceNothingNew }
+        XCTAssertNil(world.center.status.problem)
+        XCTAssertEqual(files.loadDevice()?.deviceID, device)
+    }
+
+    /// A write refused during a sync is told as what it is: a full disk here, another trouble with the files here, or the
+    /// folder, when that went away meanwhile. It was always the folder's, which the listener then looked for (B504). The
+    /// next Sync Now sends what waited.
+    func testAWriteRefusedDuringASyncNamesItsOwnCause() async throws {
+        let book = SyncTestFixtures.book()
+        let (world, drive) = try await makeDriveWorld(books: [book])
+        // Each sync writes here what it sent.
+        let own = try ownFiles(of: world).root.path
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: own) }
+        let mac = SyncWording.thisDevice(isPhone: false)
+        /// Refuses the next writes as each cause does; the system's own errors, as the Mac's access throws them on.
+        let causes: [(problem: SyncProblem, says: String, refuse: () throws -> Void)] = [
+            (.deviceFull, ImportFailure.outOfSpaceDescription, {
+                drive.failCopies(after: 0, with: CocoaError(.fileWriteOutOfSpace))
+            }),
+            (.cannotOpen, SyncWording.cannotOpen(device: mac), {
+                try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: own)
+            }),
+            (.folderMissing, SyncWording.statusFolderMissing(device: mac), {
+                drive.failCopies(after: 0, with: CocoaError(.fileNoSuchFile))
+                drive.atNextRead(of: SyncNames.storeFile) { drive.setFolderLost(true) }
+            }),
+        ]
+        for (index, cause) in causes.enumerated() {
+            world.host.library.edit(book.id) { $0.readingPosition = ReadingPosition(characterOffset: 100 + index) }
+            world.center.libraryDidChange()
+            try cause.refuse()
+            world.center.syncNow()
+            await world.center.waitUntilIdle()
+            XCTAssertEqual(world.center.status.problem, cause.problem)
+            XCTAssertEqual(world.spoken.lines.last, cause.says)
+
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: own)
+            drive.failCopies(after: nil)
+            drive.setFolderLost(false)
+            world.center.syncNow()
+            await world.center.waitUntilIdle()
+            XCTAssertNil(world.center.status.problem, "after \(cause.problem)")
+            XCTAssertEqual(world.center.status.pendingChanges, 0, "after \(cause.problem)")
+            await world.center.waitUntilBackupEnds()
+        }
+    }
+
+    /// A Keep on All Devices that couldn't be saved is taken back in the rows, the listener hears that it wasn't saved, and
+    /// choosing it again works (B416).
+    func testAKeepThatCouldNotBeSavedIsTakenBackAndSaid() async throws {
+        let book = SyncTestFixtures.book(title: "Tide Tables")
+        let (world, _) = try await makeDriveWorld(books: [book])
+        let outbox = try ownFiles(of: world).outboxFolder.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: outbox)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: outbox) }
+        world.host.lastKept = nil
+        world.center.setKeep(true, for: [book.id])
+        try await waitUntil { world.host.lastKept != nil }
+        XCTAssertEqual(world.host.lastKept, [], "the rows show what holds")
+        XCTAssertEqual(world.center.keptBookIDs, [])
+        XCTAssertEqual(world.spoken.lines.count, 1)
+        XCTAssertTrue(world.spoken.lines.first?.hasPrefix("Changes to “Tide Tables” could not be saved") == true, "\(world.spoken.lines)")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: outbox)
+        world.center.setKeep(true, for: [book.id])
+        try await waitUntil { world.center.keptBookIDs == [book.id] }
+        XCTAssertEqual(world.spoken.lines.count, 1)
+    }
+
+    /// Sync Now names the devices whose changes came, not one that it only heard from (B417).
+    func testSyncNowNamesTheDevicesWhoseChangesCame() async throws {
+        let (world, _) = try await makeDriveWorld()
+        var others: [(engine: SyncEngine, folder: SyncFolder, name: String, id: String)] = []
+        for name in ["Phone", "Tablet"] {
+            let (engine, folder) = try anotherDevice(in: world, named: name)
+            _ = try await engine.exchange(in: folder)
+            others.append((engine, folder, name, await engine.deviceID))
+        }
+        // The device whose ID came first used to be named, whoever wrote. Here the other one writes.
+        others.sort { $0.id < $1.id }
+        for writers in [others.suffix(1), others[...]] {
+            for writer in writers {
+                try await writer.engine.recordKeep(true, for: [UUID()])
+                _ = try await writer.engine.exchange(in: writer.folder)
+            }
+            world.center.syncNow()
+            await world.center.waitUntilIdle()
+            let names = CountWording.list(writers.map(\.name).sorted())
+            XCTAssertEqual(world.spoken.lines.last, SyncWording.announceSynced(changes: writers.count, from: names))
+        }
     }
 
     // MARK: - As the Mac's TextMouth quits (B299)

@@ -176,7 +176,8 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         let document = PhoneFileEditorDocument(
             kind: kind, title: "Meeting", text: original,
             save: { _ in
-                await background.value
+                let failure = await background.value
+                XCTAssertNil(failure, "A failed background write would not exercise the ordering of two drafts")
                 return .refused("Try again.")
             },
             close: {}

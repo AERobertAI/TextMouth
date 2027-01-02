@@ -459,6 +459,21 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         XCTAssertEqual(report.tags["artist"], "TextMouth Test")
     }
 
+    /// The session writes the first 4,096 chapters of a file. One with
+    /// exactly as many is whole, and one more is stated, not dropped without
+    /// a word (B480).
+    func testOnlyAChapterPastTheMostIsStatedAsLeftOut() async throws {
+        for (chapters, leftOut) in [(4_096, 0), (4_097, 1)] {
+            let file = try matroskaOfPCM([MatroskaPCMTrack()], chapters: chapters, named: "\(chapters) chapters.mka")
+            let run = try await runHelper(["probe", "matroska", file.path])
+            var stream = FFmpegHelperStream(data: Data(run.bytes))
+            let report = try await stream.readReport()
+            XCTAssertEqual(report.chapters.count, 4_096, "of \(chapters)")
+            XCTAssertEqual(report.chapters.last?.title, "Chapter 4096", "of \(chapters)")
+            XCTAssertEqual(report.chaptersLeftOut, leftOut, "of \(chapters)")
+        }
+    }
+
     /// The import's Stop kills a helper that is decoding: the conversion
     /// ends in a cancellation at once, no helper is left running, and
     /// nothing is left beside the source.

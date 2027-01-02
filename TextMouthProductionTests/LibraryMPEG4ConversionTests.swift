@@ -164,6 +164,41 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         try assertTranscriptIsShown(of: row, describing: ["Elegy.m4a"])
     }
 
+    /// An edit that Edit Text has saved goes into the converted book, and so
+    /// does the next one: the session goes on from the transcript of the
+    /// converted file (B509).
+    func testEditTextGoesOnInTheConvertedBook() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Edit Text")
+        let (book, file) = try makeElegy(in: world)
+        try installTranscript(of: [("Elegy.ogg", file)], for: book)
+        let sessions = BookTextEditSessions()
+        let editor = BookTextEditor(
+            sessions: sessions, preferences: makeSandboxedPreferences("MPEG-4 Edit Text"), notificationCenter: NotificationCenter(),
+            explain: { _, _ in true }, chooseApp: { _, _ in nil }, open: { _, _ in }, isAppActive: { true }
+        )
+        world.library.textEditSessions = sessions
+        world.library.bookTextEditor = { editor }
+        defer { editor.endAll() }
+        await editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        let text = MarkdownCacheService.cacheURL(for: book)
+        /// Saves the text with `new` for `old`, as the listener's editor does.
+        func save(_ new: String, for old: String) throws {
+            let before = try String(contentsOf: text, encoding: .utf8)
+            XCTAssertTrue(before.contains(old), "The text doesn't say \(old)")
+            try before.replacingOccurrences(of: old, with: new).write(to: text, atomically: true, encoding: .utf8)
+        }
+
+        try save("Terns", for: "Gulls")
+        let result = await convert(book, in: world)
+
+        guard case .converted = result else { return XCTFail("The file must be converted, not \(result)") }
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        try assertTranscriptIsShown(of: row, saying: "Terns circle the quay.", describing: ["Elegy.m4a"])
+        try save("pier", for: "quay")
+        _ = await OffMainWork.run { sessions.settlePendingEdit(of: row) }
+        try assertTranscriptIsShown(of: row, saying: "Terns circle the pier.", describing: ["Elegy.m4a"])
+    }
+
     /// The pass over the library at launch, which converts Ogg books alone,
     /// leaves the file for its first Play.
     func testTheLaunchLeavesTheFileForItsFirstPlay() async throws {
@@ -286,6 +321,31 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
         XCTAssertEqual(kept.map(\.lastPathComponent), ["03.mp3"])
         XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska])
+    }
+
+    /// Chapters that found no room are told of in the same way, and the
+    /// original, which alone holds them all, stays in the package: of a file
+    /// that is converted in place (B480), and of one that takes a new name
+    /// (B507).
+    func testAFileWithChaptersLeftOutIsToldOfAndItsOriginalKept() async throws {
+        for name in ["03.m4a", "03.mp3"] {
+            let (world, _) = try makeWorld("MPEG-4 Many Chapters \(name)")
+            world.library.oggConversion.tool.ffmpeg = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, chaptersLeftOut: 3))
+            let matroska = Data(matroskaFile(tracks: [MatroskaTrack(type: 2)])) + Self.sound
+            let (book, tracks) = try makeBookOfTracks(endingWith: name, holding: matroska, in: world)
+
+            let result = await convert(book, in: world)
+
+            XCTAssertEqual(result, .converted(
+                tracks: 2,
+                notice: "3 chapter markers were left out because the file reached its chapter limit. "
+                    + "The original audio is kept with the book, and Export offers it."
+            ), name)
+            XCTAssertNotEqual(try Data(contentsOf: tracks.appendingPathComponent("03.m4a")), matroska, name)
+            let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+            XCTAssertEqual(kept.map(\.lastPathComponent), [name])
+            XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska], name)
+        }
     }
 
     /// Converted files that come out short of what they were made from lack
@@ -989,24 +1049,21 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
     /// Gives `book` a transcript of one sentence in each of `files`, by their
     /// paths in it, as they are now. Nothing measures the files.
     private func installTranscript(of files: [(path: String, url: URL)], for book: Book) throws {
-        var transcript = TranscriptFixtures.transcript(files.map { file in
-            (path: file.path, duration: 1_000, sentences: [TranscriptFixtures.sentence("Gulls circle the quay.", from: 0, to: 900)])
-        })
-        for index in transcript.files.indices {
-            transcript.files[index].fingerprint = try XCTUnwrap(FileFingerprint(of: files[index].url, hasher: .md5))
-        }
-        try TranscriptStore.install(transcript, for: book)
+        try TranscriptStore.install(TranscriptFixtures.transcript(of: files, saying: "Gulls circle the quay.", duration: 1_000), for: book)
     }
 
-    /// Checks that `book` shows its transcript, which describes `paths`.
-    private func assertTranscriptIsShown(of book: Book, describing paths: [String], line: UInt = #line) throws {
+    /// Checks that `book` shows its transcript, which says `text` of each of
+    /// `paths`.
+    private func assertTranscriptIsShown(
+        of book: Book, saying text: String = "Gulls circle the quay.", describing paths: [String], line: UInt = #line
+    ) throws {
         let index = try BookContentAnalysisService.load(book: book).index
         XCTAssertNotNil(TranscriptTextLoader.load(for: book, audioIndex: index).text, "The book no longer shows its transcript", line: line)
         guard case .found(let saved) = TranscriptStore.read(from: book.tmbDirectory) else {
             return XCTFail("The transcript went", line: line)
         }
         XCTAssertEqual(saved.files.map(\.path), paths, line: line)
-        XCTAssertEqual(saved.files.flatMap(\.sentences).map(\.text), paths.map { _ in "Gulls circle the quay." }, line: line)
+        XCTAssertEqual(saved.files.flatMap(\.sentences).map(\.text), paths.map { _ in text }, line: line)
     }
 
     /// Has each conversion in `world`, or the first alone, add a byte to the

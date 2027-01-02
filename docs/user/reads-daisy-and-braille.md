@@ -15,11 +15,12 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   It names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."
 - A talking book in a ZIP can have [printed pages](reads-pages-and-limits.md#pages-in-daisy-books) even without a text file.
-- A missing file or a link that leads to no file is skipped, with two exceptions:
-  - Without a DAISY 3 text book's text file, the book is refused.
-  - Without an audio file that a section plays, a talking book is refused and the file named, as in "The file “audio/03.mp3” in this book is damaged or incomplete: the book's package lists it, but it is not there.
+- A missing file or a link that leads to no file is skipped.
+  For a text or SMIL file of a DAISY 2.02 book, or a SMIL file of a talking book, TextMouth names the first one and keeps your original.
+  A book is refused in two cases:
+  - A DAISY 3 text book lacks its text file.
+  - A talking book lacks an audio file that a section plays; the file is named, as in "The file “audio/03.mp3” in this book is damaged or incomplete: the book's package lists it, but it is not there.
     Get a fresh copy of the book, then import it again."
-    A file of the same name in another folder may play different words, so TextMouth leaves it alone.
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - In DAISY 3 and DTBook, a MathML [equation](what-textmouth-reads.md#equations) keeps its place in the text, so you get `1/2` for one half.
 - For several DTBook files, TextMouth follows the package's reading order, else the SMIL references, else the package's file list.
@@ -28,7 +29,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A DAISY 3 book's words are read as its file has them, so a number or a sign at the start of a paragraph is there.
   A numbered list reads each item's number, letter, or Roman numeral.
 - In a DAISY 2.02 book a word stays whole where its type changes inside it, and the cells of a table's row stay apart.
-  Headings and page numbers leave out [pronunciation notes](what-textmouth-reads.md#pronunciation-notes-and-fallback-text-in-epub-and-html) and skip links meant for a missing media player.
+  Headings and page numbers leave out [pronunciation notes](what-textmouth-reads.md#pronunciation-notes-and-fallback-text-in-epub-and-html), links for a missing player, and hidden entries.
   Where the recording goes from sentence to sentence, the text still has the book's paragraphs and headings.
 - Where a line of the file ends inside a Chinese or Japanese sentence, no space is read, also beside a quotation mark, a dash, or a page's number.
   A space that the book itself puts there stays.
@@ -50,7 +51,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - Any other XML is refused by name.
 
 ## Braille files
-<!-- id: braille-files-read; keys: BRF, BRL, PEF, liblouis, Braille tab, table changed, Book Information; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift; status: incomplete; issues: FMT40 -->
+<!-- id: braille-files-read; keys: BRF, BRL, PEF, liblouis, Braille tab, table changed, Book Information; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift; status: incomplete; issues: FR135 -->
 
 - TextMouth reads BRF files (.brf), BRL files (.brl), and PEF files (.pef), and BARD braille books of several BRF volumes (see BARD braille books, below).
 - It translates them to print with liblouis, using the braille code chosen in the Braille tab of Settings (see [Settings: the Braille tab](settings-braille.md)), and the print becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
@@ -277,7 +278,7 @@ Uncontracted British braille is read the same way, with the uncontracted America
 ### Titles and authors of PEF, BRF, and BRL files
 <!-- id: titles-authors-pef-brf-brl; keys: title page, by, Unknown author, metadata refresh, first 64 KB; src: TextMouth/Parsers/BrailleTitlePage.swift, TextMouth/Parsers/BrailleFileReader.swift -->
 
-- TextMouth reads a PEF's title and authors from its first 64 KB.
+- TextMouth reads a PEF's title, authors and other details from its first 64 KB.
 - A BRL takes its title from its filename without the extension and its author is Unknown.
 - A BRF names them on its title page, if it has one, and the import and the launch read them there:
   - The title page is the first page with anything on it, and TextMouth reads its centered lines.
@@ -319,7 +320,7 @@ Uncontracted British braille is read the same way, with the uncontracted America
 - The volumes together are held to the 32 MB limit of a braille file (see Braille file limits, below).
 
 ### eBraille books
-<!-- id: ebraille-books; keys: eBraille, .ebrl, braille EPUB, grade guessed, braille display, org.daisy.ebraille; src: TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift; status: incomplete; issues: FMT40, FR79 -->
+<!-- id: ebraille-books; keys: eBraille, .ebrl, braille EPUB, grade guessed, braille display, org.daisy.ebraille; src: TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift; status: incomplete; issues: FR135, FU171 -->
 
 - An eBraille book is a braille book in one .ebrl file, or in a folder with the same files, whose braille is in web pages.
   TextMouth imports one as a braille book, on the Mac and the iPhone:
@@ -350,7 +351,7 @@ Uncontracted British braille is read the same way, with the uncontracted America
   - For a book in a braille code TextMouth has no table for, naming the first as the book writes it: "This eBraille book is written in the braille code “UEB grade2”, which TextMouth has no table for."
   - For a book whose pages hold no braille: "This eBraille book holds no braille to read."
 - A book in eight-dot braille gets the eight-dot sentence of a BRF, above.
-  A book that lists no reading order, or lists a page that is not in it, gets the sentence any damaged book gets.
+  A book with no reading order, one that lists a page not in it, or one that would lose a volume its file list lacks gets any damaged book's sentence.
 - The iPhone refuses a book that needs one of a Mac's own tables as it does a BRF (see Braille files, above).
 - A book whose package holds more than 20,000 files, or more than 2 GB once unpacked, is refused with the two sentences an EPUB gets (see [Import progress and errors](import-progress-and-errors.md#a-book-package-that-is-too-large)).
 

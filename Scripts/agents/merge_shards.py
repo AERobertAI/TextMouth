@@ -13,6 +13,7 @@ never needs to know there were shards.
 - run.log: the shard logs one after another, each under a heading, then a closing "Test Suite 'All tests'"
   verdict and TEST SUCCEEDED or TEST FAILED, so the reading of a log's tail (run_suite.py,
   tests_all_passed) judges the whole run and not only the last shard.
+- request.json: the request that was split, which each shard's own request.json holds (shard.WHOLE_REQUEST).
 
 Usage: python3 -I -B Scripts/agents/merge_shards.py [--size SIZE_DIR] SHARDS_DIR OUT_DIR EXPECTED [IOS_DIR [IOS_EXPECTED]]
   SHARDS_DIR holds one folder per shard; OUT_DIR is where the four files go; EXPECTED is the number of shards.
@@ -36,6 +37,7 @@ import mac_size  # noqa: E402
 import test_results  # noqa: E402
 import test_tries  # noqa: E402
 import merge_ios_shards  # noqa: E402
+from shard import WHOLE_REQUEST  # noqa: E402
 
 EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and )?(\d+) failures?"
                       r"(?: \((\d+) unexpected\))?(?: in ([\d.]+) \(([\d.]+)\) seconds)?")
@@ -268,6 +270,8 @@ def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=
         if request_path.exists():
             request = json.loads(request_path.read_text(encoding="utf-8"))
             break
+    # A shard's own request names its classes alone, and the joined results are of them all (TL138).
+    request = request.get(WHOLE_REQUEST, request)
     (out_dir / "request.json").write_text(json.dumps(request, indent=2) + "\n", encoding="utf-8")
     if ios_dir is not None and merge_ios_shards.shard_folders(ios_dir, ios_expected):
         # The iPhone work was split over several jobs: join their files into the five one job would have written.

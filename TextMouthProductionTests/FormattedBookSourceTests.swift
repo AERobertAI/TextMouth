@@ -493,6 +493,88 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(places, ["true,2,Two", "true,3,The end."])
     }
 
+    /// A saved web page's `<base href>` gives the page's own links another address: a footnote's asked to open the web, or went
+    /// nowhere. They stay in the page, and a link that leaves it keeps its address (FU146).
+    @MainActor
+    func testALinkWithinAPageThatNamesABaseStaysInIt() async throws {
+        for base in ["https://example.com/a/page.html", "parts/"] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            _ = try await prepare("""
+                <html><head><base href="\(base)"></head><body><p>Words<a id="ref" href="#note">1</a>, <a id="far" href="b.html#x">more</a>.</p>
+                <p id="note">A note.</p><a id="local" href="#caf%C3%A9">Here</a><p id="café">Here.</p>
+                <a id="away" href="#part-two">Another part</a></body></html>
+                """, in: page)
+            let addresses = await page.script("""
+                const own = location.href.split('#')[0];
+                return [document.getElementById('ref').href === own + '#note', document.getElementById('far').href.startsWith(own),
+                  document.getElementById('local').href === own + '#caf%C3%A9',
+                  document.getElementById('away').href === new URL('#part-two', document.baseURI).href];
+                """) as? [Bool]
+            XCTAssertEqual(addresses, [true, false, true, true], base)
+        }
+    }
+
+    /// A page's style can forbid selecting, and nothing could be copied from it. The words read aloud can be selected; a page
+    /// number, which is no part of them, stays out of what is copied (FU146).
+    @MainActor
+    func testWordsThatAreReadCanBeSelected() async throws {
+        for rule in ["body { -webkit-user-select: none }", "#text { -webkit-user-select: none !important }", "* { -webkit-user-select: none }"] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("""
+                <html><head><style>\(rule) small { -webkit-user-select: none }</style></head>
+                <body><p id="text">The <b>ferry</b> left.<small> ←</small></p></body></html>
+                """, reading: "The ferry left.", in: page)
+            let selected = await page.script("getSelection().selectAllChildren(document.body); return getSelection().toString().trim()") as? String
+            XCTAssertEqual(selected, "The ferry left.", rule)
+        }
+    }
+
+    /// A box that scrolls by itself, as a poem's or a wide table's in a web page, brings the spoken sentence into view like the
+    /// window, which alone moved. One in another moves first, and a person's own scroll of a box counts as one (FU146).
+    @MainActor
+    func testABoxThatScrollsFollowsTheSpokenSentence() async throws {
+        let lines = (0..<40).map { "Line \($0) of the poem." }
+        let text = lines.joined(separator: "\n\n")
+        let line = try XCTUnwrap(lines.dropFirst(30).first)
+        let start = text.utf16Offset(of: try XCTUnwrap(text.range(of: line)).lowerBound)
+        let html = lines.map { "<p>\($0)</p>" }.joined()
+        for (outer, inner) in [("", "height: 120px; overflow: auto"), ("height: 200px; overflow-y: scroll", "height: 90px; overflow: auto"),
+                               ("", "height: 120px; overflow: auto; scroll-behavior: smooth")] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("""
+                <!DOCTYPE html><html><body><div style="\(outer)"><div style="height: 300px"></div><div id="box" style="\(inner)">\(html)</div>
+                <div style="height: 900px"></div></div></body></html>
+                """, reading: text, in: page)
+            let sight = await page.script("""
+                textmouth.show(start, start + 20, start, start + 4, true, false);
+                const line = document.querySelectorAll('#box p')[30].getBoundingClientRect();
+                return [document.getElementById('box'), document.getElementById('box').parentElement, document.documentElement].map((view) => {
+                  const box = view === document.documentElement ? {top: 0, bottom: innerHeight} : view.getBoundingClientRect();
+                  return line.top >= box.top && line.bottom <= box.bottom;
+                });
+                """, ["start": start]) as? [Bool]
+            XCTAssertEqual(sight, [true, true, true], inner)
+            // While the listener is in the text, painting alone moves no
+            // box. A manual scroll right after speech's own must be heard.
+            let held = await page.script("""
+                const box = document.getElementById('box');
+                const before = box.scrollTop;
+                textmouth.show(0, 12, 0, 4, false, false);
+                const stayed = before > 0 && box.scrollTop === before;
+                textmouth.show(0, 12, 0, 4, true, false);
+                box.scrollTo({top: before, behavior: 'instant'});
+                box.dispatchEvent(new Event('scroll'));
+                return stayed;
+                """) as? Bool
+            XCTAssertEqual(held, true, inner)
+            _ = await page.script("return true")
+            XCTAssertTrue(page.messages.contains("scroll:-1"), inner)
+        }
+    }
+
     /// "Back to top" in a web page goes to `#top`, which is its beginning though no element has that name.
     @MainActor
     func testALinkToTheTopGoesToThePagesBeginning() async throws {
@@ -645,6 +727,29 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(recovered?.path, "OEBPS/ch2.xhtml")
         XCTAssertEqual(cache.paths(for: source.bookID, key: key), ["OEBPS/ch1.xhtml", "OEBPS/ch2.xhtml"])
         XCTAssertEqual(FormattedDocumentMapCache.Key(file: epub), key)
+    }
+
+    /// A link can name the picture of the reading order or the text read in
+    /// its place, with a fresh map and a kept one (B491). The picture is
+    /// still served as one, and a file without a chapter leads nowhere.
+    func testALinkToAPictureFindsTheTextReadForIt() async throws {
+        let epub = try Fixtures.makeEPUB(in: makeSandboxDirectory("PictureLink"), secondIsFallback: true)
+        let source = FormattedBookSource(kind: .epub, fileURL: epub)
+        let cache = try mapCache()
+        for map in ["fresh", "kept"] {
+            let files = FormattedBookFiles(source: source, maps: cache)
+            for (path, chapter) in [("OEBPS/images/dot.png", 1), ("OEBPS/ch2.xhtml", 1), ("OEBPS/css/book.css", nil)] {
+                let found = await files.chapterIndex(forDocument: path, of: 2)
+                XCTAssertEqual(found, chapter, "\(path), \(map) map")
+            }
+            let picture = try await files.resource(at: "OEBPS/images/dot.png")
+            XCTAssertEqual(picture.contentType, "image/png")
+        }
+        // Two chapters read from one document leave open which a link means.
+        let key = try XCTUnwrap(FormattedDocumentMapCache.Key(file: epub))
+        cache.store(["OEBPS/ch2.xhtml", "OEBPS/ch2.xhtml"], for: source.bookID, key: key)
+        let repeated = await FormattedBookFiles(source: source, maps: cache).chapterIndex(forDocument: "OEBPS/images/dot.png", of: 2)
+        XCTAssertNil(repeated)
     }
 
     /// An EPUB's documents, style sheets, and pictures are served with

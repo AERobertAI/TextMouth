@@ -45,9 +45,12 @@ final class ODTExportWriterTests: XCTestCase {
     /// The title, the author, and the language are in the metadata, and the language, its country apart, is the text's as
     /// well. A book that names neither author nor language says nothing of them.
     func testMetadataHoldsTitleAuthorAndLanguage() throws {
-        let full = try Support.document("Text.", title: "Tea & \"Toast\"", author: "O. Brennick", language: "fr-CA")
+        var full = try Support.document("Text.", title: "Tea & \"Toast\"", author: "O. Brennick", language: "fr-CA")
+        full.book.named.subjects = ["Food, history", "Trade"]
+        full.book.named.bookDescription = "Food & drink."
         let metadata = try Support.part("meta.xml", of: full, by: writer)
         for expected in [
+            "<dc:subject>Food, history; Trade</dc:subject>", "<dc:description>Food &amp; drink.</dc:description>",
             "<dc:title>Tea &amp; \"Toast\"</dc:title>", "<dc:creator>O. Brennick</dc:creator>", "<dc:language>fr-CA</dc:language>",
             "<dc:date>2026-05-28T20:26:40Z</dc:date>",
         ] {

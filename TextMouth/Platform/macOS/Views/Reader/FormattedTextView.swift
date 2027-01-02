@@ -201,6 +201,7 @@ struct FormattedTextView: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let webView = coordinator.webView
         coordinator.voiceOverIsElsewhere = { [weak webView] in Self.voiceOverIsOutside(webView) }
+        coordinator.voiceOverIsInView = { [weak webView] in Self.holdsVoiceOver(webView) }
         coordinator.focusIsInView = { [weak webView] in Self.holdsFocus(webView) }
         coordinator.takeKeyboardFocus = { [weak webView] in
             guard let webView else { return }

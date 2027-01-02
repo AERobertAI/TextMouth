@@ -577,7 +577,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // stepper's title, "Adjust minutes" (see Settings). The first header,
         // "New Timer", is accepted for contrast: a false positive
         // (`Accepted.firstHeader`).
-        try audit(app, screen: "Sleep Timer sheet", informing: .dynamicType, accepting: [.navigationTitle("Sleep Timer"), .barItem("Close"), .firstHeader("New Timer"), .sleepTimerField])
+        try audit(app, screen: "Sleep Timer sheet", informing: .dynamicType, accepting: [.navigationTitle("Sleep Timer"), .navigationSubtitle(Self.bookTitle), .barItem("Close"), .firstHeader("New Timer"), .sleepTimerField])
         closeSheet(titled: "Sleep Timer", with: "Close", in: app)
         handBack(app, on: .reader)
     }

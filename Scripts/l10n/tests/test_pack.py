@@ -19,6 +19,7 @@ import io
 import json
 import lzma
 import os
+import random
 import struct
 import subprocess
 import sys
@@ -140,6 +141,16 @@ class PackCase(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = pack.main([str(argument) for argument in arguments])
         return code, out.getvalue(), err.getvalue()
+
+
+def builder_modules():
+    """The files under Scripts/ that a fresh Python holds once it has loaded pack.py: the builder and every module it runs."""
+    script = ("import sys; sys.path.insert(0, sys.argv[1]); import pack; "
+              "files = [getattr(module, '__file__', None) or '' for module in list(sys.modules.values())]; "
+              "print(*(file for file in files if file.startswith(sys.argv[2])), sep='\\n')")
+    listed = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(L10N), str(L10N.parent)], capture_output=True, text=True,
+                            check=True, timeout=120)
+    return [Path(name) for name in listed.stdout.splitlines()]
 
 
 def line(en, **translations):
@@ -426,6 +437,29 @@ class BuildTests(PackCase):
                 self.assertEqual(ids, ["a.one"])
                 self.assertEqual(len(built), len(previous))
 
+    def test_only_the_lines_the_program_holds_go_in(self):
+        """A line whose ID the linked program lacks can never be looked up there (TL127). A later program that holds it
+        brings it back, and a program that can't be the whole app is refused and leaves the pack as it was."""
+        path = self.write_catalog({"a.one": line("One", es="Uno"), "a.three": line("Three"), "a.two": line("Two", es="Dos")})
+        out, program = self.folder / "Strings.pack", self.folder / "TextMouth"
+        options = ["--catalog", path, "--platform", "iphoneos", "--program", program]
+        # `a.one` ends a longer text, as a linker may share one; `a.two` only begins one, and stands once without its NUL.
+        for held, ids in ((b"\xcf\xfaNot.a.one\0a.twofold\0a.two!\0a.three\0", ["a.one", "a.three"]),
+                          (b"a.one\0a.two\0a.three\0", ["a.one", "a.three", "a.two"])):
+            program.write_bytes(held)
+            self.assertEqual(0, self.run_main("build", "--out", out, *options)[0])
+            self.assertEqual(ids, pack.read_pack(out.read_bytes()).ids)
+            self.assertEqual(0, self.run_main("verify", out, *options)[0])
+        before = out.read_bytes()
+        program.write_bytes(b"a.one\0")
+        status, _, error = self.run_main("build", "--out", out, *options)
+        self.assertEqual(1, status)
+        self.assertIn("1 of the 3 IDs", error)
+        self.assertEqual(before, out.read_bytes())
+        # A Debug build and the Mac's name no program: every line goes in.
+        self.assertEqual(0, self.run_main("build", "--out", out, "--catalog", path, "--program", "")[0])
+        self.assertEqual(3, len(pack.read_pack(out.read_bytes()).ids))
+
     def test_the_same_catalog_gives_the_same_bytes(self):
         path = FIXTURES / "plurals.xcstrings"
         self.assertEqual(pack.build_bytes(pack.build_plan(path)), pack.build_bytes(pack.build_plan(path)))
@@ -473,6 +507,42 @@ class BuildTests(PackCase):
         _, said, _ = self.run_main("build", "--catalog", catalog_path, "--out", out)
         self.assertIn("wrote", said)
         self.assertEqual(2, len(pack.read_pack(out.read_bytes()).ids))
+
+    def test_the_stamp_names_every_module_the_builder_runs(self):
+        """A module that pack.py starts to import is named in the stamp too, or a change in it alone wouldn't build again."""
+        hashes = pack.stamp_of(self.write_catalog({"a.one": line("One")}), pack.MAX_ID_LENGTH).values()
+        modules = builder_modules()
+        self.assertIn(L10N / "catalog.py", modules)
+        self.assertEqual([], [module.name for module in modules if pack.file_hash(module) not in hashes])
+
+    def test_a_change_in_a_helper_alone_builds_what_a_clean_build_does(self):
+        """catalog.py says which states ship. When its rule changes and nothing else, the next build follows it (TL130)."""
+        tools = self.folder / "Scripts"
+        for module in builder_modules():
+            copy = tools / module.relative_to(L10N.parent)
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(module.read_bytes())
+        catalog_path = self.write_catalog({
+            "a.one": line("One", es="Uno"),
+            "a.two": {"localizations": {"en": plain("Two"), "es": plain("Dos", "needs_review")}},
+        })
+
+        def build(out, *extra):
+            """Runs the copied builder on the catalog; returns what it said."""
+            return subprocess.run([sys.executable, "-I", "-B", str(tools / "l10n" / "pack.py"), "build", "--catalog",
+                                   str(catalog_path), "--out", str(out), *extra], capture_output=True, text=True, check=True,
+                                  timeout=120).stdout
+
+        out, clean = self.folder / "Strings.pack", self.folder / "clean" / "Strings.pack"
+        self.assertIn("wrote", build(out))
+        self.assertIn("up to date", build(out))
+        helper = tools / "l10n" / "catalog.py"
+        text, rule = helper.read_text(encoding="utf-8"), 'return state != "new"'
+        self.assertEqual(1, text.count(rule))
+        helper.write_text(text.replace(rule, 'return state == "translated"'), encoding="utf-8")
+        build(clean, "--no-stamp")
+        self.assertIn("wrote", build(out))
+        self.assertEqual([], pack.compare(clean, out))
 
     def test_no_stamp_writes_none_and_never_skips(self):
         catalog_path = self.write_catalog({"a.one": line("One")})
@@ -669,6 +739,54 @@ class InfoPlistStringsTests(PackCase):
         self.write_catalog({"a.one": line("One", es="Uno", fr="Un")})
         self.run_main("build", "--catalog", catalog_path, "--out", out)
         self.assertTrue(self.table("fr").is_file())
+
+    def test_a_language_that_left_the_catalog_leaves_the_folder_too(self):
+        """Its .lproj folder would keep the language in the app's list after the pack has lost it (TL129)."""
+        out, catalog_path = self.build()
+        self.write_catalog({"a.one": line("One")})
+        said = [self.run_main("build", "--catalog", catalog_path, "--out", out, "--remove-apple-tables")[1] for _ in range(2)]
+        self.assertEqual(["en.lproj"], [path.name for path in self.folder.glob("*.lproj")])
+        self.assertIn("no longer in the catalog", said[0])
+        self.assertIn("up to date", said[1])
+
+    def test_a_left_over_table_is_noticed_when_nothing_else_changed(self):
+        """A folder that came back (a product copied over this one) isn't called up to date, and goes again."""
+        out, catalog_path = self.build({"a.one": line("One")})
+        self.table("es").parent.mkdir()
+        self.table("es").write_bytes(self.table("en").read_bytes())
+        _, said, _ = self.run_main("build", "--catalog", catalog_path, "--out", out)
+        self.assertIn("wrote", said)
+        self.assertFalse(self.table("es").parent.exists())
+
+    def test_what_the_tool_did_not_write_stays_in_a_gone_languages_folder(self):
+        """A table without the tool's own first line, and any other file, belong to somebody else."""
+        out, catalog_path = self.build(None)
+        self.table("fr").parent.mkdir()
+        self.table("fr").write_text('"CFBundleName" = "Texte";\n', encoding="utf-8")
+        (self.folder / "es.lproj" / "Credits.rtf").write_text("{\\rtf1 Gracias}", encoding="utf-8")
+        self.write_catalog({"a.one": line("One")})
+        self.run_main("build", "--catalog", catalog_path, "--out", out)
+        self.assertEqual(["en.lproj/InfoPlist.strings", "es.lproj/Credits.rtf", "fr.lproj/InfoPlist.strings"],
+                         sorted(str(path.relative_to(self.folder)) for path in self.folder.glob("*.lproj/*")))
+        _, said, _ = self.run_main("build", "--catalog", catalog_path, "--out", out)
+        self.assertIn("up to date", said)
+
+    def test_languages_that_come_and_go_leave_what_a_clean_build_writes(self):
+        """Twenty builds into one folder, each with its own choice of languages: each leaves a clean build's folders."""
+        chance = random.Random(129)
+        texts = {"de": "Eins", "es": "Uno", "fr": "Un", "pt_BR": "Um", "zh_Hans": "Yi"}
+
+        def tables(folder):
+            """{path under `folder`: bytes} of every file in its languages' folders."""
+            return {str(path.relative_to(folder)): path.read_bytes() for path in folder.glob("*.lproj/*")}
+
+        for turn in range(20):
+            chosen = {code: text for code, text in texts.items() if chance.random() < 0.5}
+            _, catalog_path = self.build({"a.one": line("One", **chosen)})
+            clean = self.folder / f"clean-{turn}"
+            self.run_main("build", "--catalog", catalog_path, "--out", clean / "Strings.pack")
+            self.assertEqual(tables(clean), tables(self.folder), chosen)
+            self.assertEqual(len(chosen) + 1, len(list(self.folder.glob("*.lproj"))), chosen)
 
 
 class RefusalTests(PackCase):

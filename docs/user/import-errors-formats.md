@@ -75,6 +75,13 @@ Part of [Import progress and errors](import-progress-and-errors.md).
   No feed is found on that page, an article's book holds the feed's own text, a title is kept as it was written, and the markup of an item that passes a limit reads as no text.
   Feed discovery reads a page nested up to 512 levels deep, deeper than a book, since it converts nothing.
 
+## Rich text, web pages, and DAISY books that break off
+<!-- id: files-that-break-off; keys: incomplete, truncated, cut file, rtf, html; src: TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/ExtractionReport.swift -->
+
+Rich text or a web page that breaks off comes in as far as it goes, and TextMouth says that it is incomplete.
+It notices nearly every cut rich text file, but a web page only when it ends inside a tag.
+A DAISY book names the damaged file.
+
 ## Documents past the 64 MB limit
 <!-- id: documents-past-64-mb-limit; keys: size limit, too large, 64 MB, DocumentByteLimit; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/FictionBookParser.swift -->
 

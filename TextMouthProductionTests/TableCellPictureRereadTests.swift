@@ -251,6 +251,260 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    // MARK: - Texts for the Pictures of a Reading Order
+
+    /// Pictures in an EPUB's reading order were left out, without a word,
+    /// though its package names a text for each (B442). Only a book that has
+    /// such a text is read again, and once (B482). The place, the bookmark, and
+    /// the skipped heading are on their words, with pages added before, between,
+    /// and after them, in books of chosen pages and of random ones. A text
+    /// changed by hand stays as it is.
+    @MainActor
+    func testTheNextLaunchAddsTheTextsOfPicturesAndPlacesStay() async throws {
+        let log = Self.watchLog
+        var generator = SeededGenerator(state: 482)
+        var books: [(pictures: Set<Int>, edited: Bool)] = [([2], false), ([0, 1, 4], false), ([3, 5], false), ([2, 4], true), ([], false)]
+        for _ in 1...12 {
+            let count = Int.random(in: 0..<log.count, using: &generator)
+            books.append((Set(log.indices.shuffled(using: &generator).prefix(count)), Bool.random(using: &generator)))
+        }
+        for (pictures, edited) in books {
+            let empty = try makeEmptyBook(format: .epub, file: "source.epub", tables: nil)
+            try watchBook(pictures: pictures, namingTexts: false).write(to: empty.bookFileURL)
+            let old = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            try watchBook(pictures: pictures, namingTexts: true).write(to: empty.bookFileURL)
+            let new = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            let context = "pictures \(pictures.sorted()), edited \(edited)"
+            XCTAssertEqual(log.indices.filter { !old.contains(log[$0]) }, pictures.sorted(), context)
+            XCTAssertEqual(log.filter { new.components(separatedBy: $0).count != 2 }, [], context)
+
+            let read = log.indices.filter { !pictures.contains($0) }
+            let place = try XCTUnwrap(read.randomElement(using: &generator)), marked = try XCTUnwrap(read.randomElement(using: &generator))
+            let skipped = "Watch \(try XCTUnwrap(read.randomElement(using: &generator)))"
+            let book = try reading(
+                empty, as: old, byReader: "1.0.7", position: log[place], bookmark: log[marked], skipping: skipped, recordingEdit: edited
+            )
+            if !edited {
+                XCTAssertEqual(
+                    try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), pictures.isEmpty ? .writtenWithPages : .readAgain, context
+                )
+            }
+
+            let row = try await launched(book)
+
+            XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), edited ? old : new, context)
+            try assertPlaces(of: row, position: log[place], bookmark: log[marked], skipped: skipped)
+            XCTAssertEqual(row.editedText != nil, edited, context)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .epub), context)
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], context)
+        }
+    }
+
+    /// What each page of `watchBook(pictures:namingTexts:)` says.
+    private static let watchLog = [
+        "The pilot marks a sandbank on her chart", "Fog hides the breakwater until noon", "Two crates of oranges go ashore",
+        "A gull steals a sandwich from the clerk", "The tide gauge reads four meters", "Lanterns burn along the quay",
+    ]
+
+    /// An EPUB of those pages. The reading order has a picture in the place of
+    /// each page in `pictures`, for which the package names the page with
+    /// `namingTexts`, and none as an older reader took it.
+    private func watchBook(pictures: Set<Int>, namingTexts: Bool) throws -> Data {
+        var manifest = "", spine = "", files: [String: String] = [:]
+        for (number, entry) in Self.watchLog.enumerated() {
+            files["t\(number).xhtml"] = "<html><body><h1>Watch \(number)</h1><p>\(entry).</p></body></html>"
+            manifest += "<item id=\"t\(number)\" href=\"t\(number).xhtml\" media-type=\"application/xhtml+xml\"/>"
+            guard pictures.contains(number) else { spine += "<itemref idref=\"t\(number)\"/>"; continue }
+            files["p\(number).png"] = "picture"
+            manifest += "<item id=\"p\(number)\" href=\"p\(number).png\" media-type=\"image/png\"\(namingTexts ? " fallback=\"t\(number)\"" : "")/>"
+            spine += "<itemref idref=\"p\(number)\"/>"
+        }
+        files["META-INF/container.xml"] = "<container><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"
+        files["book.opf"] = "<package version=\"3.0\"><metadata/><manifest>\(manifest)</manifest><spine>\(spine)</spine></package>"
+        let file = try makeTemporaryZip(prefix: "WatchBook", entries: files.mapValues { Data($0.utf8) })
+        defer { try? FileManager.default.removeItem(at: file) }
+        return try Data(contentsOf: file)
+    }
+
+    // MARK: - Words No Longer Read
+
+    /// Until FU146 the notes beside Japanese words were read aloud, and so
+    /// were the words in place of a film, a recording, a script or a picture.
+    /// The next launch takes them out of each book that has them (FU148), in
+    /// books of random pages of `logPages`. Every saved place stays at its
+    /// words, and one in words that are gone goes to those read next. A book
+    /// without them keeps its very bytes, and so does one changed by hand.
+    @MainActor
+    func testTheNextLaunchTakesOutWordsNoLongerReadAndPlacesStay() async throws {
+        var generator = SeededGenerator(state: 148)
+        for (format, version) in Self.quietSince {
+            for turn in Self.logPages.indices {
+                // Each page has its turn to hold the place, beside some others.
+                let others = Self.logPages.indices.filter { $0 != turn }.shuffled(using: &generator)
+                let pages = ([turn] + others.prefix(Int.random(in: 0...4, using: &generator))).shuffled(using: &generator)
+                let edited = turn % 4 == 2, context = "\(format.rawValue), pages \(pages), edited \(edited)"
+                let (empty, old, new) = try makeLogBook(pages, format: format)
+                XCTAssertEqual(old == new, pages.allSatisfy { Self.logPages[$0].gone == nil }, context)
+
+                let place = Self.logPages[turn], marked = Self.logPages[try XCTUnwrap(pages.randomElement(using: &generator))]
+                let skipped = try XCTUnwrap(pages.randomElement(using: &generator))
+                let book = try reading(
+                    empty, as: old, byReader: version, position: place.gone ?? place.kept, bookmark: marked.kept,
+                    skipping: Self.logHeading(skipped, asBefore: true), recordingEdit: edited
+                )
+                if !edited {
+                    XCTAssertEqual(
+                        try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), old == new ? .writtenWithPages : .readAgain, context
+                    )
+                }
+
+                let row = try await launched(book)
+
+                XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), edited ? old : new, context)
+                try assertPlaces(
+                    of: row, position: edited ? place.gone ?? place.kept : place.next ?? place.kept, bookmark: marked.kept,
+                    skipped: Self.logHeading(skipped, asBefore: edited)
+                )
+                XCTAssertEqual(row.editedText != nil, edited, context)
+                XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: format), context)
+                XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], context)
+            }
+        }
+    }
+
+    /// TextMouth stopped when it had read the first book again, and had
+    /// written the second one's text but not yet its record. The next start
+    /// finishes the second and the third, and every place is at its words. The
+    /// third, heard to its end, stays at its end, though its last words are gone.
+    @MainActor
+    func testAStopBetweenBooksWithWordsNoLongerReadIsTakenUp() async throws {
+        let silent = try XCTUnwrap(Self.logPages.first)
+        var books: [Book] = [], texts: [String] = []
+        for position in [silent.kept, silent.gone, nil] {
+            let (empty, old, new) = try makeLogBook([0, 4], format: .epub, ending: "<noscript>Scripts draw the last chart.</noscript>")
+            XCTAssertTrue(old.hasSuffix("last chart\\."), old)
+            texts.append(new)
+            books.append(try reading(
+                empty, as: old, byReader: "1.0.7", position: position, bookmark: "hides the", skipping: Self.logHeading(4, asBefore: true)
+            ))
+        }
+        guard books.count == 3 else { return XCTFail("\(books.count) books in place of three") }
+        books[0] = try await launched(books[0])
+        XCTAssertNotNil(try MarkdownCacheService.generateReportedCacheContent(for: books[1]))
+        PlaceSnapshot.forgetCopiesInUse()
+
+        let rows = try await launched(books, everyPass: true)
+
+        for (number, position) in [silent.kept, silent.next, nil].enumerated() {
+            let row = rows[number]
+            XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), texts[number], "book \(number)")
+            try assertPlaces(of: row, position: position, bookmark: "hides the", skipped: Self.logHeading(4, asBefore: false))
+            XCTAssertNil(row.editedText, "book \(number)")
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], "book \(number)")
+        }
+    }
+
+    /// Only the words no longer read may go. A text that would lose one more
+    /// sentence stays, and the log says so once: no later start asks again. A
+    /// book with a password isn't looked at.
+    @MainActor
+    func testATextThatWouldLoseMoreAndAProtectedBookStay() async throws {
+        for (format, version) in Self.quietSince {
+            for isProtected in format == .epub ? [false, true] : [false] {
+                let (empty, old, _) = try makeLogBook([0, 2, 6], format: format)
+                let longer = old + "\n\nThe file no longer has this sentence\\."
+                let book = try reading(empty, as: longer, byReader: version, position: "no longer has", bookmark: "おみ", skipping: "Watch 2")
+                if isProtected {
+                    try markEncrypted(["t0.xhtml"], in: book.bookFileURL)
+                    XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live), [])
+                }
+
+                let row = try await launched(book)
+
+                XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), longer, format.rawValue)
+                XCTAssertEqual(row.readingPosition, book.readingPosition, format.rawValue)
+                XCTAssertEqual(row.bookmarks, book.bookmarks, format.rawValue)
+                XCTAssertEqual(row.skippedHeadingIDs, book.skippedHeadingIDs, format.rawValue)
+                XCTAssertEqual(row.pageReaderVersion, isProtected ? version : PageReaderVersions.current(for: format), format.rawValue)
+                XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], format.rawValue)
+                XCTAssertEqual(debugLogLines(containing: "PAGES_LONGER_TEXT_KEPT: \(row.title);").count, isProtected ? 0 : 1, format.rawValue)
+            }
+        }
+    }
+
+    /// The readers that still read those words aloud, in the last release.
+    private static let quietSince: [(format: BookFormat, version: String)] = [
+        (.epub, "1.0.7"), (.html, "1.0.9"), (.mobi, "1.1.6"), (.daisy, "1.0.6"),
+    ]
+
+    /// Pages for books: words that every reader reads, and, where the page has
+    /// them, some that are no longer read, with the words read after those.
+    private static let logPages: [(html: String, kept: String, gone: String?, next: String?)] = [
+        ("<p>The pilot waits at <ruby>潮見<rp>(</rp><rt>しおみ</rt><rp>)</rp></ruby> until noon.</p>", "pilot waits", "おみ", "until noon"),
+        ("<p>船長は<ruby>羅針盤<rt>らしんばん</rt></ruby>を見て、<ruby>舵<rt>かじ</rt></ruby>を取る。</p>", "船長は", "しんばん", "盤を見て"),
+        ("<video controls=\"\"><p>This page cannot show the tide.</p></video><p>The flood runs north.</p>", "runs north", "cannot show", "The flood"),
+        ("<audio controls=\"\">The bell rings at <a href=\"https://example.org/bell_(2).mp3\">the customs house</a>.</audio>"
+            + "<p>Two crates go ashore.</p>", "go ashore", "customs house", "Two crates"),
+        ("<noscript>Switch scripts on for the chart.</noscript><p>Fog hides the breakwater.</p>", "hides the", "scripts on", "Fog hides"),
+        ("<noscript><img src=\"bay.png\" alt=\"A chart of the bay\"/></noscript><p>Lanterns burn along the quay.</p>",
+         "along the quay", "chart of the bay", "Lanterns burn"),
+        ("<p>A gull steals a sandwich.</p>", "steals a", nil, nil),
+        ("<p>The gauge reads four meters.</p>", "gauge reads", nil, nil),
+    ]
+
+    /// The heading of page `number`. The Japanese page's is a word with a
+    /// note, which was read `asBefore` FU146.
+    private static func logHeading(_ number: Int, asBefore: Bool) -> String {
+        number == 1 ? "当直\(asBefore ? "とうちょく" : "")" : "Watch \(number)"
+    }
+
+    /// A library book of `pages` of `logPages` in `format`, each a chapter,
+    /// and `ending` after the last. Its text isn't written yet: here are the one
+    /// that a TextMouth before FU146 wrote, and the one of now. That earlier
+    /// reader took these elements for any others, so they are others here.
+    private func makeLogBook(_ pages: [Int], format: BookFormat, ending: String = "") throws -> (book: Book, old: String, new: String) {
+        let names: [BookFormat: String] = [.html: "log.html", .mobi: "log.azw3", .daisy: "log.zip"]
+        let book = try makeEmptyBook(format: format, file: names[format] ?? "log.epub", tables: nil)
+        var texts: [String] = []
+        for isOld in [true, false] {
+            let chapters = pages.map { number in
+                let heading = number == 1 ? "<ruby>当直<rt>とうちょく</rt></ruby>" : Self.logHeading(number, asBefore: isOld)
+                let html = "<h1>\(heading)</h1>\(Self.logPages[number].html)\(number == pages.last ? ending : "")"
+                guard isOld else { return html }
+                return html.replacingOccurrences(of: "<(/?)r[tp]\\b", with: "<$1span", options: .regularExpression)
+                    .replacingOccurrences(of: "<(/?)(audio|video|noscript)\\b", with: "<$1div", options: .regularExpression)
+            }
+            try logFile(chapters, format: format).write(to: book.bookFileURL)
+            texts.append(try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true)))
+        }
+        return (book, try XCTUnwrap(texts.first), try XCTUnwrap(texts.last))
+    }
+
+    /// The bytes of a book in `format` whose chapters hold this markup.
+    private func logFile(_ chapters: [String], format: BookFormat) throws -> Data {
+        func page(_ body: String) -> String { "<html><body>\(body)</body></html>" }
+        /// What `line` makes of each chapter's number.
+        func each(_ line: (Int) -> String) -> String { chapters.indices.map(line).joined() }
+        var files: [String: String] = [:]
+        switch format {
+        case .html: return Data(page(chapters.joined()).utf8)
+        case .mobi: return Data(KF8Fixture(body: chapters.joined()).data())
+        case .daisy:
+            files["ncc.html"] = page(each { "<h1><a href=\"log.smil#p\($0)\">Part \($0)</a></h1>" })
+            files["log.smil"] = "<smil><body>" + each { "<par id=\"p\($0)\"><text src=\"t\($0).html#d\"/></par>" } + "</body></smil>"
+            for (number, chapter) in chapters.enumerated() { files["t\(number).html"] = page("<div id=\"d\">\(chapter)</div>") }
+        default:
+            files["META-INF/container.xml"] = "<container><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"
+            files["book.opf"] = "<package version=\"3.0\"><metadata/><manifest>"
+                + each { "<item id=\"t\($0)\" href=\"t\($0).xhtml\" media-type=\"application/xhtml+xml\"/>" } + "</manifest><spine>"
+                + each { "<itemref idref=\"t\($0)\"/>" } + "</spine></package>"
+            for (number, chapter) in chapters.enumerated() { files["t\(number).xhtml"] = page(chapter) }
+        }
+        let file = try makeTemporaryZip(prefix: "LogBook", entries: files.mapValues { Data($0.utf8) })
+        defer { try? FileManager.default.removeItem(at: file) }
+        return try Data(contentsOf: file)
+    }
+
     // MARK: - Markdown Footnotes
 
     /// Only the former reading of a note needs a new index. An example
@@ -923,8 +1177,9 @@ final class TableCellPictureRereadTests: XCTestCase {
         return (book, text)
     }
 
-    /// Asserts that the saved places of `row` are at these words of its text.
-    private func assertPlaces(of row: Book, position: String, bookmark: String, skipped: String, line: UInt = #line) throws {
+    /// Asserts that the saved places of `row` are at these words of its
+    /// text, a nil `position` at its end.
+    private func assertPlaces(of row: Book, position: String?, bookmark: String, skipped: String, line: UInt = #line) throws {
         let content = try MarkdownCacheService.loadFromCache(for: row)
         XCTAssertEqual(
             row.readingPosition.map { TextPlace(chapter: $0.chapterIndex, offset: $0.characterOffset) }, try place(of: position, in: content), line: line
@@ -952,10 +1207,11 @@ final class TableCellPictureRereadTests: XCTestCase {
 
     /// `book` as a TextMouth whose page reader was at `version` left it, with
     /// `text` as the text of its file: its position is saved in that text at
-    /// the words `position` and a bookmark at `bookmark`, the heading `skipped`
-    /// is skipped, and its record says that the text is the file's.
+    /// the words `position` (nil: at its end) and a bookmark at `bookmark`, the
+    /// heading `skipped` is skipped, and its record says that the text is the
+    /// file's.
     private func reading(
-        _ book: Book, as text: String, byReader version: String?, position: String, bookmark: String,
+        _ book: Book, as text: String, byReader version: String?, position: String?, bookmark: String,
         skipping skipped: String? = nil, note: String = "", recordingEdit: Bool = false, fingerprinted: Bool = true
     ) throws -> Book {
         var book = book
@@ -1005,9 +1261,10 @@ final class TableCellPictureRereadTests: XCTestCase {
         return book
     }
 
-    /// Where `phrase` first begins in the text of `content`.
-    private func place(of phrase: String, in content: DocumentContent) throws -> TextPlace {
+    /// Where `phrase` first begins in the text of `content`; nil is its end.
+    private func place(of phrase: String?, in content: DocumentContent) throws -> TextPlace {
         let texts = content.chapters.map(\.text)
+        guard let phrase else { return TextPlace(chapter: texts.count - 1, offset: try XCTUnwrap(texts.last).utf16.count) }
         let chapter = try XCTUnwrap(texts.firstIndex { $0.contains(phrase) }, "no chapter holds \"\(phrase)\"")
         return try Phrase.place(of: phrase, inChapter: chapter, of: texts)
     }
@@ -1029,14 +1286,20 @@ final class TableCellPictureRereadTests: XCTestCase {
         return try XCTUnwrap(books.first)
     }
 
-    /// The rows of `books` after a launch that found them in the library.
+    /// The rows of `books` after a launch that found them in the library. With
+    /// `everyPass` it runs all of a launch's passes over texts and places, the
+    /// first of which finishes what a stop left, and else only the new readings.
     @MainActor
-    private func launched(_ books: [Book]) async throws -> [Book] {
+    private func launched(_ books: [Book], everyPass: Bool = false) async throws -> [Book] {
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library(books: books)
         let finished = expectation(description: "The launch has read what it reads again")
         finished.assertForOverFulfill = false
-        model.extractMissingContentCaches { finished.fulfill() }
+        if everyPass {
+            model.updateContentCachesAndStatistics { finished.fulfill() }
+        } else {
+            model.extractMissingContentCaches { finished.fulfill() }
+        }
         await fulfillment(of: [finished], timeout: 120)
         LibraryPersistenceService.flushPendingSave()
         return try books.map { try XCTUnwrap(model.bookByID($0.id)) }

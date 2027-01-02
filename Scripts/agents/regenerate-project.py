@@ -7,10 +7,10 @@ from one run to the next: the same phase IDs trade their destinations and
 their files, and the app's target lists them in another order, so even a
 regeneration that changes nothing shows hunks. This script runs
 `xcodegen generate`, then compares the copy-files phases of the project as
-it was (the index's copy) and as xcodegen wrote it, by meaning: each phase's
-destination and the names of the files it copies.
+it was (the index's copy) and as xcodegen wrote it: all that each phase says,
+but for its own identifier and the order of its files.
 
-- When they mean the same, the copy-files section and the targets' lists of
+- When they say the same, the copy-files section and the targets' lists of
   their copy phases are put back as they were, so only the real changes stay
   (files added, moved, or removed).
 - When they differ, as when project.yml gains a bundled resource, xcodegen's
@@ -52,8 +52,8 @@ XCODEGEN = "/opt/homebrew/bin/xcodegen"
 SECTION = re.compile(
     r"/\* Begin PBXCopyFilesBuildPhase section \*/\n.*?/\* End PBXCopyFilesBuildPhase section \*/\n", re.S
 )
-# One copy-files phase's body, from its isa line to its closing brace.
-PHASE = re.compile(r"isa = PBXCopyFilesBuildPhase;(.*?)\n\t\t\};", re.S)
+# One copy-files phase: its name, and its lines from its isa line to its closing brace.
+PHASE = re.compile(r"/\* ([^\n]*) \*/ = \{\n\t\t\tisa = PBXCopyFilesBuildPhase;(.*?)\n\t\t\};", re.S)
 # A target's reference to one of its copy phases, a line of its buildPhases
 # list. (A phase's own definition, in the section, ends "= {" instead.)
 PHASE_REFERENCE = re.compile(r"^\t\t\t\t[0-9A-F]{24} /\* CopyFiles \*/,$", re.M)
@@ -90,17 +90,12 @@ def index_copy(root):
 
 
 def copy_phases(project):
-    """The copy-files phases of `project`, a pbxproj's text, by meaning: each
-    phase as its destination and the sorted names of its files, the phases
-    sorted too, so that two projects compare equal whatever order xcodegen
-    dealt their phases out in."""
-    phases = []
-    for match in PHASE.finditer(project):
-        body = match.group(1)
-        destination = re.search(r"dstPath = (.*?);", body)
-        files = sorted(re.findall(r"/\* (.*?) in CopyFiles \*/", body))
-        phases.append((destination.group(1) if destination else "", files))
-    return sorted(phases)
+    """The copy-files phases of `project`, a pbxproj's text: each phase as its
+    name and its sorted lines, the phases sorted too, so that two projects
+    compare equal whatever order xcodegen dealt their phases out in. Only the
+    phase's own identifier is left out. xcodegen gives a file's entry the same
+    one in every run, so a line that differs is a real change (TL134)."""
+    return sorted((name, sorted(body.split("\n"))) for name, body in PHASE.findall(project))
 
 
 def with_old_copy_order(fresh, old):

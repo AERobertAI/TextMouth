@@ -56,6 +56,10 @@ package struct BrailleFilePages: Equatable, Sendable {
     /// The number of each volume in its book, as its place in the package's
     /// spine says (1 for the first), parallel to `volumeStarts`.
     package private(set) var volumeNumbers: [Int] = []
+    /// The pages at which a PEF's sections begin, each on the front of a sheet
+    /// ("A section always starts on a blank sheet of paper", PEF 1.0); empty
+    /// for every other file, whose first page alone surely is a front.
+    package private(set) var sectionStarts: [Int] = []
 
     /// Every cell of the file, a byte each, page after page and row after
     /// row: the cell's dots (dot 1 is 1, dot 8 is 128), so the byte is the
@@ -229,6 +233,9 @@ package struct BrailleFilePages: Equatable, Sendable {
 
     /// Adds a cell, given by its dots, to the row being read.
     package mutating func append(cell: UInt8) { cells.append(cell) }
+
+    /// Begins a section at the next page.
+    package mutating func startSection() { if sectionStarts.last != pageCount { sectionStarts.append(pageCount) } }
 
     /// Ends the row being read.
     /// - Throws: `BrailleFileError.tooManyRows` for a row past `maxRows`.
@@ -816,20 +823,20 @@ package enum BrailleFileReader {
 
     /// Read the same bounded prefix once for the Library, which also
     /// needs every author beyond the first (B390).
-    package static func pefCredits(of url: URL) -> (title: String?, authors: [String], language: String?) {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return (nil, [], nil) }
+    package static func pefCredits(of url: URL) -> (title: String?, authors: [String], language: String?, publication: DublinCoreDetails) {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return (nil, [], nil, .init()) }
         defer { try? handle.close() }
         guard let prefix = try? handle.read(upToCount: metadataByteCount), !prefix.isEmpty else {
-            return (nil, [], nil)
+            return (nil, [], nil, .init())
         }
-        guard XMLInputGuard.problem(with: prefix) == nil else { return (nil, [], nil) }
+        guard XMLInputGuard.problem(with: prefix) == nil else { return (nil, [], nil, .init()) }
         let collector = PEFCollector(stopsAfterHead: true)
         let parser = XMLParser.untrusted(prefix, delegate: collector, namespaces: true)
         // The parse ends in an error, either the abort at the end of the
         // head or the cut that ends the prefix: once the head is read, the
         // error is moot.
         _ = parser.parse()
-        return (collector.title, collector.creators.names, collector.language)
+        return (collector.title, collector.creators.names, collector.language, collector.publication)
     }
 
     /// The namespace of PEF 2008-1 elements.
@@ -850,6 +857,7 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
     private(set) var pages = BrailleFilePages(kind: .pef)
     private(set) var title: String?
     private(set) var creators = DublinCoreAuthors()
+    private(set) var publication = DublinCoreDetails()
     private(set) var language: String?
     /// The first valid `cols` of a volume (see `BrailleFilePages.lineWidth`).
     private(set) var lineWidth: Int?
@@ -899,6 +907,8 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
         let isPEF = namespaceURI == BrailleFileReader.pefNamespace
         if isPEF && elementName == "page" {
             inPage = true
+        } else if isPEF && elementName == "section" {
+            pages.startSection()
         } else if isPEF && elementName == "volume", lineWidth == nil {
             lineWidth = Self.declaredWidth(attributeDict["cols"])
         } else if isPEF && elementName == "row" {
@@ -906,7 +916,7 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
             guard inPage else { return refuse(.damagedPEF, parser) }
             inRow = true
         } else if namespaceURI == BrailleFileReader.dublinCoreNamespace, path == ["pef", "head", "meta"],
-                  ["title", "creator", "language"].contains(elementName) {
+                  stopsAfterHead || ["title", "creator", "language"].contains(elementName) {
             metadataText = ""
         }
         path.append(entry(elementName, namespaceURI))
@@ -938,6 +948,7 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             metadataText = nil
             if !trimmed.isEmpty {
+                if stopsAfterHead { publication.record("dc:" + elementName, trimmed) }
                 switch elementName {
                 case "title": title = title ?? trimmed
                 case "creator": creators.append(trimmed)

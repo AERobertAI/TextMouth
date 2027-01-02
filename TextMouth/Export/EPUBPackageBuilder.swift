@@ -56,11 +56,11 @@ package struct EPUBPackageBuilder {
     package static var untitled: String { BookExportWording.untitled }
     /// The language of the words this file writes itself (the contents'
     /// headings, the accessibility summary), whatever the book's: the
-    /// interface language those words are written in at the time of the
-    /// export, the one `String(localized:)` resolves to, as a language code.
-    /// English when the app has no better match.
+    /// interface language `InterfaceText.line` writes them in at the time of
+    /// the export, as a language code. The bundle's would be the one at
+    /// launch, though Settings can have changed it since (B429).
     package static var ownLanguage: String {
-        Bundle.main.preferredLocalizations.first ?? "en"
+        InterfaceLanguage.current.language
     }
     /// The attribute that lets each block take its direction from its words:
     /// written on a book whose language is unknown.
@@ -495,6 +495,7 @@ package struct EPUBPackageBuilder {
             lines.append("<dc:creator>\(XMLEscaping.text(creator))</dc:creator>")
         }
         lines.append("<dc:language>\(languageTag)</dc:language>")
+        lines += book.publicationLines
         lines += Self.seriesLines(of: book)
         lines.append("<meta property=\"dcterms:modified\">\(EPUBExportWriter.timestamp(file.date))</meta>") // l10n: no (EPUB file syntax)
         lines += accessModes.map { "<meta property=\"schema:accessMode\">\($0)</meta>" } // l10n: no (EPUB file syntax)

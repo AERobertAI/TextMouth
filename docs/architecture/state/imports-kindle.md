@@ -220,9 +220,12 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
 - The Mac looks beside a book chosen alone, which may make macOS ask once for Downloads, Documents, or Desktop; an import TextMouth makes itself reads from its own folders.
   A local Book.sdr/Book.apnx also counts if Book.apnx is absent beside the book.
   Both apps apply the same preference to a selection, and the package always holds the page file beside the book.
-- The iPhone's copier puts the first page file picked with a book in the book's scratch folder (`PhoneImportCopyPlan.copyPlaces`); a book picked alone can't reach its page file, since the picker grants only the files picked.
+- Beside a book in an archive on a disk that tells case apart, `CompanionFiles.file(beside:withExtension:ownerExtensions:)` takes the book's exact stem, with the extension in any case (B449).
+  Without one it takes the only file of that case-folded name, unless a second book there could own it.
+- The iPhone's copier puts a page file picked with a book in the book's scratch folder (`PhoneImportCopyPlan.copyPlaces`); a book picked alone can't reach its page file, since the picker grants only the files picked.
   - It pairs the two within one source folder by their case-folded names (`KindlePageFile.chosenPageFiles`), so ΟΔΟΣ and Οδος match, as do STRASSE and straße.
-  - It copies that page file as the book's name with .apnx (FU53), since the book's import looks only for that spelling or .APNX and the iPhone's disk tells case apart.
+  - Of several, the first of the exact stem wins, else the first picked.
+  - It copies that page file as the book's name with .apnx (FU53).
   - A further page file for the book has a folder of its own and keeps its name, as one picked alone does, so it meets no other copy and is refused as on the Mac.
 - Pairing changes only new imports, so it needs no page reader increase.
 

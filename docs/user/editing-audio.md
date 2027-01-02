@@ -91,8 +91,10 @@ Editing:
   With the cursor at the very end, a preview of the whole file begins at its start.
   Apply's hint says what a press does now: that it plays the filtered audio first, until that preset has been previewed on that target, through Apply or Preview, since the sheet opened; or that it applies the filter.
   With every preset deleted in Settings, Apply Filter starts VoiceOver on Cancel, since there is no preset to start on.
-- R punches in: it says what it will record and from which microphone, beeps, and records over the selection, or, with nothing selected, inserts at the cursor.
+- R punches in: it pauses any book that plays, says what it will record and from which microphone, beeps, and records over the selection, or, with nothing selected, inserts at the cursor.
   R, S, or Space ends the recording and selects it, and Escape discards it.
+  If the microphone disconnects just as a punch-in starts, the editor keeps what it recorded.
+  If the editor can't add it to the book, open New Recording and look under [Recovered recordings](recording.md#recovered-recordings).
   Microphone for Punch In chooses the microphone, the one the New Recording window remembers too, apart from the input macOS uses for everything else.
 - Command-Z and Shift-Command-Z undo and redo; their buttons are named for the edit, as in "Undo Cut 2.5 Seconds".
 - The main Edit menu's Undo, Redo, Cut, Copy, Paste, and Select All are the editor's own while its window is in front, Undo and Redo named as their buttons are, and each available when its button is; in a sheet over the editor, and in every other window, they keep their usual meaning.
@@ -116,7 +118,10 @@ Saving and exporting:
 - A save or an export writes the chapter markers into every format the editor writes: an MPEG-4 file's chapter track, an MP3's chapter frames, a FLAC file's tags, and a WAVE, AIFF, or CAF file's marker list.
   - A WAVE, AIFF, or CAF file's markers are read back as the book's chapters.
   - If the markers can't be written into the file, the file keeps its audio without them, and the save says "Its 3 chapter markers couldn't be written into the file, so it has none."; the debug log records AUDIO_MARKERS_NOT_WRITTEN.
+  - An MP3 holds at most 255 chapters, and a FLAC file 999.
+    With more, the save or export first says how many it left out: "1 chapter marker was left out because the file reached its chapter limit."
 - Option-Command-Z, after asking, reverts to the original audio, when the original is kept; Redo brings the edits back.
+  If that fails, your edits and markers stay as they were.
 - A save or an export into an MPEG-4 file, a FLAC file, or an MP3 keeps the narrator, series, and number in the series that the book's audio file names.
   In an .m4a or .m4b file, TextMouth writes the number only with a series name and only for whole numbers from 1 to 32,767.
 - Command-I shows Audio Info: the length, the file, the format a save writes, the edits, whether the original is kept, and Original audio for this book, which gives the book a policy of its own (below).
@@ -217,6 +222,8 @@ Should that encoder ever fail to start, an installed ffmpeg the switch allows wr
 
 Export writes the edits as they stand, saved or not, to a new file in any of those formats, with its chapter markers where the format holds them, leaving the book's file alone.
 On the Mac, when you export over an existing file, that file stays until the new one is finished, so a failed or interrupted export leaves it as it was.
+Only the file you chose to replace is replaced.
+If another file takes the name during the export, it stays, and the export says "The audio couldn't be exported." and why.
 
 - The Export sheet has a checkbox, "Also write the markers as Audacity labels", off when the editor opens, and kept as set until its window closes.
   Its hint is "Writes chapter markers and markers beside the audio, in an Audacity label file of the same name."
@@ -327,6 +334,7 @@ Selecting, cutting, pasting, inserting silence, undoing, and the sheets for a ti
 Punch In first pauses any book that has begun playing, then says what it will record and from which microphone, the one New Recording remembers or else iOS's own choice, waits for VoiceOver to finish speaking, and sounds a tone of the app's own, so neither the voice nor the tone is in the take.
 Play/Pause or the magic tap ends the take, keeping it.
 A call, Siri, or the microphone going away ends it too, keeping what was recorded in the audio, since the editor has no Resume.
+If the editor can't add the take to the book, you can save it from [Recovered recordings](recording.md#saving-free-space-and-recovery).
 Capture that iOS stopped, as plugging in headphones does, is started again.
 
 ### Saving, exporting, and closing
@@ -335,6 +343,7 @@ Capture that iOS stopped, as plugging in headphones does, is started again.
 Save works as the Mac's, and a save or an export goes on with the phone locked or TextMouth in the background, showing its progress on the Lock Screen as a book's export does.
 If you cancel on the Lock Screen or iOS ends the task while TextMouth is preparing a copy of a book of sections, the save stops.
 Export… asks for a folder in iOS's folder picker and writes a new file named for the book there, never over one that is there: "Harbour Survey 2.m4a" when "Harbour Survey.m4a" exists.
+If a file with that name arrives during the export, it stays, and you hear "The audio couldn't be exported." and why.
 Close, or VoiceOver's escape, the two-finger scrub, closes the editor.
 With edits not saved it asks Save, Discard, or Cancel, as the Mac's window does; while a change is under way or a punch-in records, it says so and stays.
 Edits are in the book's history as they are made, so leaving the app loses none.

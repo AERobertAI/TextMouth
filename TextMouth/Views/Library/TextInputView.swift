@@ -577,16 +577,14 @@ struct TextDraftDestination: View {
     var body: some View {
         let name = RecordingWording.folderLabel
         let folder = RecordingWording.folderName(model.folderPath)
-        Group {
-            #if os(iOS)
-            // In place of `LabeledContent`, whose value iOS draws in gray.
-            PhoneValueRow(name: name, value: folder)
-            #else
-            LabeledContent(name, value: folder)
-            #endif
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(SentenceWording.commaJoined([name, folder]))
+        #if os(iOS)
+        // In place of `LabeledContent`, whose value iOS draws in gray.
+        PhoneValueRow(name: name, value: folder).readAsOneElement()
+        #else
+        // A text of its own for VoiceOver, as the Location row of Settings has (B502), and no label on the row.
+        LabeledContent(name, value: folder)
+            .accessibilityRepresentation { Text(verbatim: SentenceWording.commaJoined([name, folder])) }
+        #endif
         OperationFailureNotice(message: model.draftFailure)
     }
 }
@@ -608,9 +606,7 @@ struct TextDraftPresentation: ViewModifier {
                 #if os(macOS)
                 // Follow a closed window's draft to the first Library window,
                 // exactly as for duplicate questions.
-                let windows = LibraryWindowRouter.shared.registeredLibraryWindows.compactMap { ImportOrigin(window: $0) }
-                guard let here = ImportOrigin(window: window), window?.attachedSheet == nil,
-                      ImportDecisionQueue.askingWindow(for: origin, among: windows) == here else { return }
+                guard window?.attachedSheet == nil, LibraryWindowRouter.shared.asks(window, for: origin) else { return }
                 #endif
                 library.textDrafts.present(in: hub, of: library)
             }

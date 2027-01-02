@@ -327,6 +327,24 @@ final class BardBrailleTests: XCTestCase {
         XCTAssertEqual((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [], [])
     }
 
+    /// A spine that misspells a volume fails the reading too, naming the
+    /// package, since the book would lack that volume (B436). A name too
+    /// many loses nothing, nor does a spine of unknown names alone, for which
+    /// the manifest's order stands.
+    func testAMisspelledVolumeFailsTheReading() throws {
+        for spine in [[1, 9, 3], [9, 1]] {
+            let (_, file) = try packageFolder(packageText(spine: spine))
+            let sentence = damagedSentence("salt.bopf", "its reading order names “vol9”, which its list of files does not have")
+            XCTAssertThrowsError(try markdown(of: file)) { XCTAssertEqual($0.localizedDescription, sentence) }
+            // The book keeps the checksum and the names it had.
+            XCTAssertNoThrow(try BardBraillePackage.open(at: file).contentHash())
+        }
+        let whole = try markdown(of: packageFolder().file)
+        for spine in [[1, 2, 3, 9], [8, 9]] {
+            XCTAssertEqual(try markdown(of: packageFolder(packageText(spine: spine)).file), whole)
+        }
+    }
+
     /// A damaged package, one that lists no braille volume, and one of
     /// several package files at the same level are each refused by name with
     /// the damaged-file sentence; a damaged package in a folder is refused as
@@ -683,6 +701,8 @@ final class BardBrailleTests: XCTestCase {
         XCTAssertEqual(book.package.date, "2026")
         XCTAssertEqual(book.package.language, "en")
         XCTAssertEqual(book.package.subjects, ["Fiction", "Tests"])
+        XCTAssertEqual(book.metadata.epub.details.subjects, book.package.subjects)
+        XCTAssertEqual(book.metadata.epub.details.bookDescription, book.package.description)
         XCTAssertEqual(book.package.identifier, "example-salt-ledger-1")
         XCTAssertEqual(book.brailleCode, "EBAE")
         XCTAssertEqual(book.contractionLevel, 2)

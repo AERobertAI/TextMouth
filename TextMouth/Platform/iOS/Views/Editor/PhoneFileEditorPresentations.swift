@@ -69,6 +69,11 @@ enum PhoneFileEditorWiring {
             let text = String(repeating: "a", count: PhoneFileEditorLimits.largestTextBytes + 1)
             hub.drafts?.keep(text, openedDigest: "original", for: .interfaceText)
         }
+        // The private test library has no package or receipt for this ID.
+        if PhoneLaunchRequest.runsInSandbox(environment), environment["TEXTMOUTH_UI_ERASED_BOOK_DRAFT"] == "1" {
+            hub.drafts?.keep("Meet at the pier.", openedDigest: "original", for: .bookText(UUID())) // l10n: no (test fixture)
+            model.library.recentlyDeleted?.refresh()
+        }
         #endif
         model.lifeCycle.onDidEnterBackground { PhoneFileEditorHub.shared.keepDraftNow() }
         NewFromTextModel.install(on: model.lifeCycle)
@@ -115,27 +120,6 @@ enum PhoneFileEditorWiring {
     }
 }
 
-// MARK: - The Reader's Book Actions
-
-extension PhoneBookEditCommand {
-    /// The items the reader's Book Actions menu shows for `reader`'s book
-    /// (FR84): Edit Text… and Edit Manifest…, each only for a book the Mac
-    /// offers its command for, and each opening the editor over the reader.
-    @MainActor
-    static func menuItems(for reader: ReaderViewModel) -> [UIMenuElement] {
-        commands(for: reader).map { command in
-            UIAction(title: command.title) { _ in
-                // On the next turn, once the menu has begun to close.
-                Task { @MainActor in
-                    let library = reader.libraryViewModel
-                    let book = library.bookByID(reader.book.id) ?? reader.book
-                    await PhoneFileEditorHub.shared.perform(command, on: book, in: library, from: .reader)
-                }
-            }
-        }
-    }
-}
-
 // MARK: - Settings
 
 /// The Edit Interface Text… button of the iPhone's Settings (FR84), beside
@@ -153,7 +137,7 @@ struct PhoneEditInterfaceTextButton: View {
         .accessibilityHint(PhoneFileEditorWording.editInterfaceTextHint)
         .accessibilityFocused($isFocused)
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
-            guard closing.kind == .interfaceText else { return }
+            guard closing.origin == .settings else { return }
             PhoneListFocus.focus($isFocused)
         }
     }

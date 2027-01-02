@@ -346,6 +346,13 @@ package enum EPUBParser {
         return (archive, opfPath, opfData)
     }
 
+    /// The document that the EPUB at `url` is read from in place of each
+    /// picture or other file with a text alternative, by archive paths.
+    /// - Throws: what `openPackage(at:)` throws.
+    package static func textAlternatives(ofBookAt url: URL) throws -> [String: String] {
+        try openPackage(at: url).opfData.fallbackPaths
+    }
+
     /// Resolve EPUB alternatives once, so the text, pictures, equations and
     /// narration all use the same documents. Other users of the package
     /// format, such as eBraille, still read the spine exactly as written.
@@ -418,10 +425,9 @@ package enum EPUBParser {
             // or without a scheme or prefix (B179), and kept as the publisher
             // wrote it without the prefix.
             var isbn = ""
-            var mainIdentifier = ""
-            for elem in index.elements(named: "identifier") {
+            let identifiers = index.elements(named: "identifier")
+            for elem in identifiers {
                 let val = elem.stringValue ?? ""
-                mainIdentifier = val
                 if let display = ISBN.displayValue(of: val) {
                     isbn = display
                     continue
@@ -437,8 +443,12 @@ package enum EPUBParser {
                 }
             }
 
-            // EPUB version from package element
-            let version = index.elements(named: "package").first?.attribute(forName: "version")?.stringValue ?? ""
+            // EPUB version from package element, which also says by its ID
+            // which identifier is the book's own (B441). The last one stands
+            // for a package that names none, or an empty one.
+            let package = index.elements(named: "package").first
+            let version = package?.attribute(forName: "version")?.stringValue ?? ""
+            let mainIdentifier = packageIdentifier(in: index)?.stringValue?.nonBlank ?? identifiers.last?.stringValue ?? ""
 
             return EPUBMetadata(
                 title: title,
@@ -755,7 +765,8 @@ package enum EPUBParser {
     /// Not private, so the tests can compare it with the writer that keeps
     /// the package's bytes on every shape of package.
     static func updateOPFMetadata(opfXML: String, file: String, metadata: EPUBMetadata) throws -> String {
-        try readingXML(opfXML, file: file) { doc in
+        let revised = try EPUBPackageEditor.editingDetails(Data(opfXML.utf8), file: file, taking: metadata, decoded: true)
+        return try readingXML(String(decoding: revised, as: UTF8.self), file: file) { doc in
             // Update title
             if let titleNode = (try? doc.nodes(forXPath: "//*[local-name()='title']"))?.first {
                 titleNode.stringValue = metadata.title
@@ -907,7 +918,7 @@ package enum EPUBParser {
 
     /// The elements the reader and both writers use. The first source
     /// naming anyone wins, unless every source is needed for a clear.
-    private static func authorCredits(
+    static func authorCredits(
         in index: XMLElementIndex, refinedRoles roles: [String: [String]], includingFallbacks: Bool = false
     ) -> [XMLElement] {
         let creators = authorCreators(in: index, refinedRoles: roles, allowOtherRoles: false)
@@ -994,8 +1005,8 @@ package enum EPUBParser {
     /// Read the direct role in preference to refinements, as before. For
     /// write safety also check roles that the direct one would hide, such
     /// as an EPUB 3 narrator refinement beside an EPUB 2 author attribute.
-    private static func roles(
-        of element: XMLElement, refinedRoles: [String: [String]], includingAllRoles: Bool = false
+    static func roles(
+        of element: XMLElement, refinedRoles: [String: [String]], includingAllRoles: Bool = false, preservingCase: Bool = false
     ) -> [String] {
         let prefixed = element.attribute(forName: "opf:role")?.stringValue
         let plain = element.attribute(forName: "role")?.stringValue
@@ -1006,7 +1017,8 @@ package enum EPUBParser {
             let refined = element.attribute(forName: "id")?.stringValue.flatMap { refinedRoles[$0] } ?? []
             roles = [prefixed, plain].compactMap { $0 } + refined
         }
-        return roles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
+        let trimmed = roles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return preservingCase ? trimmed : trimmed.map { $0.lowercased() }
     }
 
     /// What the EPUB 3 meta elements of a package say of other elements
@@ -1135,6 +1147,9 @@ package enum EPUBParser {
         /// The overlay IDs of replaced spine entries. Two entries may
         /// share a text alternative but have different recordings (B492).
         var originalOverlays: [Int: String] = [:]
+        /// Positions of entries whose alternative is read elsewhere: at
+        /// its own place in the spine, or for an earlier entry (B442).
+        var repeatedAlternatives = IndexSet()
         /// Positions marked linear="no". The same document may occur more
         /// than once, with a different place in the reading order each time.
         package var supplementaryItems = IndexSet()
@@ -1176,11 +1191,13 @@ package enum EPUBParser {
                       let mediaType = element.attribute(forName: "media-type")?.stringValue else {
                     continue
                 }
+                // An empty attribute names no alternative to look for.
+                let fallback = element.attribute(forName: "fallback")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
                 manifest[id] = ManifestItem(
                     href: href, mediaType: mediaType,
                     properties: element.attribute(forName: "properties")?.stringValue ?? "",
                     mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? "",
-                    fallback: element.attribute(forName: "fallback")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    fallback: fallback?.isEmpty == true ? nil : fallback
                 )
             }
 

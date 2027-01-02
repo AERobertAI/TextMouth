@@ -256,7 +256,7 @@ A first copy needs an empty content register.
 A replacement needs its old manifest in both the winning register and the baseline.
 
 Except for the joining copy, the entry takes the scan stamp even if the upload finishes days later.
-A [removal](library-sync.md#book-removal-receipts) with a later stamp wins even when its change file arrives last.
+A [removal](library-sync-removals.md#book-removal-receipts) with a later stamp wins even when its change file arrives last.
 
 ## SyncFolderIO and each platform's folder access
 <!-- id: library-sync-folder-access; keys: SyncFolderAccess, PlainSyncFolderAccess, PhoneSyncFolderAccess, NSFileCoordinator, bookmark, security scope, staged write; src: TextMouth/Services/Sync/SyncFolderIO.swift, TextMouth/Services/OffMainWork.swift, TextMouth/Services/Sync/PlainSyncFolderAccess.swift, TextMouth/Platform/iOS/Services/PhoneSyncFolderAccess.swift, TextMouth/Services/Sync/SyncSeams.swift -->
@@ -327,8 +327,8 @@ Each rule has a test in the branch that first needed it.
   Both judge with `SyncCenterEnvironment.liveLocate` (a folder under `Library/Mobile Documents/` is iCloud Drive by its path, else the file system's word), on the Mac and the iPhone, never through `CloudServices.itemStatus`, which stays the placeholder on an iPhone (B40).
 - R7, a removal crosses only when a person made it in a running TextMouth:
   `SyncLaunchHold` holds absences at launch or an index reread, checking feeds separately once available.
-  After the first apply, the baseline forgets rows still missing except for [books awaiting confirmation](library-sync.md#holding-a-large-removal).
+  After the first apply, the baseline forgets rows still missing except for [books awaiting confirmation](library-sync-removals.md#holding-a-large-removal).
   A missing book alone never authorizes removal, even after launch.
-  Both apps require a [local receipt](library-sync.md#book-removal-receipts).
+  Both apps require a [local receipt](library-sync-removals.md#book-removal-receipts).
 - R8, iCloud decides: TextMouth never forces an upload, and asks for a download only of the file it is about to read; it reads upload states at moments and during a fetch.
 - R9, everything spoken: every state, refusal, and result is a `SyncWording` line, pinned by `SyncWordingTests`, and translated into every interface language before its branch merges.

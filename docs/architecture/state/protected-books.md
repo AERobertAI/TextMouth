@@ -6,7 +6,7 @@ A document can arrive with its own password, or TextMouth can protect the files 
 Both kinds use the same reader, password questions and encrypted notes (see [Book passwords](../../user/book-passwords.md)).
 
 ## What opens, and what does not
-<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, 7z, RAR, Argon2id, AES-GCM; status: incomplete; issues: FR41; src: TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Parsers/OpenDocumentDecryptor.swift, TextMouth/Parsers/Argon2id.swift, TextMouth/Parsers/UnlockedSources.swift -->
+<!-- id: protected-books-formats; keys: ZipCrypto, WinZip AES, PDF, Word, 7z, RAR, Argon2id, AES-GCM; src: TextMouth/Archives/ZipDecryptor.swift, TextMouth/Parsers/OfficeCryptoDecryptor.swift, TextMouth/Parsers/OpenDocumentDecryptor.swift, TextMouth/Parsers/Argon2id.swift, TextMouth/Parsers/UnlockedSources.swift -->
 
 - Opens:
   - a ZIP-based book (EPUB, DAISY, comic archive, KFX, DOCX, ODT) with ZipCrypto or WinZip AES encryption on its entries;

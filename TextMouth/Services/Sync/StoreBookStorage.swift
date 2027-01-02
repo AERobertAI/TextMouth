@@ -236,6 +236,7 @@ final class StoreBookStorage: BookCloudStorage {
         case .notDownloaded: return BookCloudError.provider(stalledSentence(onCostlyPath: SyncActivity.pathIsCostly))
         case .some(.folderBusy): return BookCloudError.provider(SyncWording.folderBusy)
         case .some(.damaged): return BookCloudError.provider(SyncWording.fetchDamaged)
+        case .some(.deviceFull): return BookCloudError.provider(ImportFailure.outOfSpaceDescription)
         case .some(.laterVersion): return BookCloudError.provider(SyncWording.statusLaterVersion)
         case .some(.anotherStore): return BookCloudError.provider(SyncWording.anotherStore)
         case .some(.notASyncFolder): return BookCloudError.provider(SyncWording.notASyncFolder)

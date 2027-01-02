@@ -279,7 +279,7 @@ final class NewerLibraryRowsTests: XCTestCase {
         encoder.outputFormatting = .sortedKeys
         encoder.dateEncodingStrategy = .iso8601
 
-        XCTAssertEqual(try LibraryPersistenceService.encodedIndex(library), try encoder.encode(before))
+        XCTAssertEqual(try LibraryIndexSandbox.booksFirst(in: LibraryPersistenceService.encodedIndex(library)), try encoder.encode(before))
     }
 
     /// A sort field chosen after one a newer TextMouth saved replaces it:

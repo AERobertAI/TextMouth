@@ -2,6 +2,16 @@ import AVFoundation
 import TextMouthBase
 import TextMouthParsers
 
+extension AudioEditList {
+    /// Compare the applied edits and their base. Storage rounds dates,
+    /// and the editor keeps its own markers independently of the audio.
+    func matchesPreview(_ preview: AudioEditList) -> Bool {
+        file.checksum == preview.file.checksum && original?.file == preview.original?.file
+            && original?.sections == preview.original?.sections && baseCursor == preview.baseCursor
+            && appliedEntries.elementsEqual(preview.appliedEntries, by: { $0.id == $1.id && $0.edit == $1.edit })
+    }
+}
+
 /// Renders the edits of one audio file of a book into that file, replacing
 /// it (FR04): what saving in the editor does. The library model runs it off
 /// the main thread, as storage work, while it holds a use of the book
@@ -105,10 +115,8 @@ enum AudioEditBookRender {
         let appliedEditCount: Int
         /// Names this render of one track even when the folder's checksum stays the same.
         var checksum: String?
-        /// Whether the file was written without the chapter markers the
-        /// render had for it (`AudioEditRenderer.Outcome`), which the save
-        /// then says.
-        var chapterMarkersLeftOut = false
+        /// The marker loss to report once the new audio is in place.
+        var chapterLoss: AudioEditRenderer.ChapterLoss?
         /// The clock that actually rendered the file, before publishing.
         var sectionClock: AudioSectionClock?
         /// The exact route, also kept with the unfinished-save note.
@@ -155,13 +163,7 @@ enum AudioEditBookRender {
         let list = try AudioEditHistoryStore.update(package: package, bookFile: request.bookFile) { history in
             var list = history.listOrNew(for: request.audioFile)
             if request.stagingSections, let preview = request.expectedEdits {
-                // User markers are saved independently. Compare the
-                // edits and their base, ignoring rounded storage dates.
-                guard request.expectedClock != nil, list.file.checksum == preview.file.checksum,
-                      list.original?.file == preview.original?.file, list.original?.sections == preview.original?.sections,
-                      list.baseCursor == preview.baseCursor,
-                      list.appliedEntries.elementsEqual(preview.appliedEntries, by: { $0.id == $1.id && $0.edit == $1.edit })
-                else { throw AudioEditError.fileChanged }
+                guard request.expectedClock != nil, list.matchesPreview(preview) else { throw AudioEditError.fileChanged }
             }
             guard !isSaved(list) else { return list }
             if request.stagingSections {
@@ -297,7 +299,7 @@ enum AudioEditBookRender {
             rendered: true,
             appliedEditCount: renderedIDs.count,
             checksum: rendered.checksum,
-            chapterMarkersLeftOut: outcome.chapterMarkersLeftOut, sectionClock: timeline.sectionClock
+            chapterLoss: outcome.chapterLoss, sectionClock: timeline.sectionClock
         )
     }
 

@@ -14,6 +14,7 @@ package struct DAISY202NCCResult {
     package var language: String = ""
     /// Every `ncc:narrator`, in document order (FR114).
     package var narrators: [String] = []
+    var publication = DublinCoreDetails()
     package var headings: [NCCHeading] = []
     /// The book's printed pages, in document order (PG08).
     package var pages: [NCCPage] = []
@@ -114,8 +115,9 @@ package struct DAISY202NCCParser {
         while let element = stack.popLast() {
             let tag = element.tagName().lowercased()
             // A heading or page entry inside a media fallback or template
-            // is not a destination in the talking book (B404).
-            guard !PublicationSemantics.unreadTags.contains(tag) else { continue }
+            // is not a destination in the talking book (B404), nor is one
+            // that is hidden or inside something hidden (B490).
+            guard !PublicationSemantics.unreadTags.contains(tag), !PublicationSemantics.isHidden(element) else { continue }
             if tag == "meta" {
                 recordMetadata(from: element, into: &result)
             } else if let level = headingLevels[tag] {
@@ -188,6 +190,7 @@ package struct DAISY202NCCParser {
     private static func recordMetadata(from meta: Element, into result: inout DAISY202NCCResult) {
         let name = ((try? meta.attr("name")) ?? "").lowercased()
         let content = normalizedWhitespace((try? meta.attr("content")) ?? "")
+        result.publication.record(name, content, role: (try? meta.attr("role")) ?? "")
         switch name {
         case "dc:title" where result.title.isEmpty:
             result.title = content

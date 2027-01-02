@@ -71,6 +71,48 @@ private func reason(
 // MARK: - The base rule
 
 final class InterfaceTextOverridesFileTests: XCTestCase {
+    /// Compare a sequence of one-language saves, clears, rejected pastes
+    /// and reopens against the last successful edit of each language.
+    /// Region aliases must travel with the language shown in the editor.
+    func testOneLanguageEditsPreserveEveryOtherLanguage() throws {
+        var saved = Data(#"{"languages":{},"comment":"keep me"}"#.utf8)
+        var expected: [String: [String: InterfaceTextEntry]] = [:]
+        var random = SeededGenerator(state: 451)
+        for step in 0..<90 {
+            let language = try XCTUnwrap(["en", "es", "fr"].randomElement(using: &random))
+            let reference = try makeReference(language: language)
+            let before = saved
+            let text = "Edit \(step)"
+            let key = language == "es" && Bool.random(using: &random) ? "es-MX" : language
+            let edit = try fileData(["common.sleepTimer": ["text": text]], language: key)
+            let choice = random.next() % 6
+            switch choice {
+            case 0, 1:
+                // A paste of an unrelated language or a file that cannot
+                // reopen in the editor is refused without a replacement.
+                let wrong = try fileData([:], language: "de")
+                let refused = InterfaceTextOverridesWriter.replacingLanguage(
+                    language, in: saved, with: choice == 0 ? wrong : edit, limit: choice == 0 ? 8192 : 1
+                )
+                XCTAssertNil(refused)
+                saved = refused ?? before
+            case 2:
+                saved = try XCTUnwrap(InterfaceTextOverridesWriter.replacingLanguage(language, in: saved, with: Data(), limit: 8192))
+                expected[language] = nil
+            case 3:
+                break // Reopen without saving.
+            default:
+                saved = try XCTUnwrap(InterfaceTextOverridesWriter.replacingLanguage(language, in: saved, with: edit, limit: 8192))
+                expected[language] = ["common.sleepTimer": .plain(text)]
+            }
+            let page = try XCTUnwrap(InterfaceTextOverridesWriter.languageOnly(in: saved, reference: reference))
+            XCTAssertEqual(InterfaceTextOverridesFile.read(page, reference: reference).lines, expected.filter { $0.key == language })
+            XCTAssertEqual(InterfaceTextOverridesFile.read(saved, reference: reference).lines, expected)
+            let stored = try XCTUnwrap(try JSONSerialization.jsonObject(with: saved) as? [String: Any])
+            XCTAssertEqual(stored["comment"] as? String, "keep me")
+        }
+    }
+
     /// A line whose text differs from its base is the person's own: it applies, in the language it is under.
     func testALineChangedFromItsBaseApplies() throws {
         let result = try readOutcome(of: ["common.sleepTimer": ["text": "Temporizador", "base": "Temporizador de apagado"]])

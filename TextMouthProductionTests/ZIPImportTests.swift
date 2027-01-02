@@ -112,6 +112,15 @@ final class ZIPImportTests: XCTestCase {
         )
     }
 
+    /// A correction is no book of its own. If the archive's audio
+    /// couldn't use it, it still has to keep the ZIP and be named.
+    @MainActor
+    func testAnUnusedWavPackCorrectionKeepsTheOriginal() throws {
+        let result = try importingATrack(beside: ["Reef Survey/Other.wVc": Data([1])])
+        XCTAssertTrue(result.isKept)
+        XCTAssertTrue(try XCTUnwrap(result.message).contains("Other.wVc"))
+    }
+
     /// What belongs to the audiobook is no reason to keep its archive: its
     /// transcript, also in a second format, its cover, the pictures of a
     /// booklet, a manifest, and what macOS adds.
@@ -127,6 +136,20 @@ final class ZIPImportTests: XCTestCase {
 
         XCTAssertFalse(result.isKept, "the archive of a complete audiobook was kept")
         XCTAssertNil(result.message)
+    }
+
+    /// One track can carry just one of these languages. Keep the ZIP
+    /// for the other even with Delete after Import on.
+    @MainActor
+    func testASecondLanguageKeepsTheOriginalArchive() throws {
+        let result = try importingATrack(beside: [
+            "Reef Survey/01.vtt": Data("WEBVTT\n\n00:00.000 --> 00:00.800\nLow water at six.\n".utf8),
+            "Reef Survey/01.srt": Data("1\n00:00:00,000 --> 00:00:00,800\nMarée basse à six heures.\n".utf8)
+        ])
+        XCTAssertTrue(result.isKept)
+        let message = try XCTUnwrap(result.message)
+        XCTAssertTrue(message.contains("01.srt"), message)
+        XCTAssertFalse(message.contains("01.vtt"), message)
     }
 
     /// A transcript that wasn't attached is in no book: the listener is told

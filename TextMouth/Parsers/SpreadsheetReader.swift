@@ -49,9 +49,14 @@ package enum SpreadsheetReader {
     ///   spreadsheet or is damaged, the file system's error for a file that
     ///   cannot be read, and `ImportCancelled` when the import was cancelled.
     package static func extractMarkdown(from url: URL) throws -> String {
+        try extract(from: url).markdown
+    }
+
+    /// Return the rows that could be read and any loss in the same pass.
+    package static func extract(from url: URL) throws -> (markdown: String, report: ExtractionReport) {
         let writer = SheetBookWriter()
         try write(url, into: writer)
-        return try writer.finish()
+        return (try writer.finish(), writer.report)
     }
 
     /// Send the visible rows of any supported workbook to a book or a
@@ -93,6 +98,23 @@ package enum SpreadsheetReader {
             return (named.title.isEmpty ? nil : named.title, named.author.isEmpty ? nil : named.author)
         case nil: return (nil, nil)
         }
+    }
+
+    /// Only OpenDocument sheets with a hidden group need another reading
+    /// for B456. Use the same test of the bytes as import, since a sheet
+    /// saved with another kind's extension is still read by its own reader.
+    package static func hasHiddenGroups(in url: URL) -> Bool {
+        let content: Data
+        switch try? source(of: url) {
+        case .openDocument(let package):
+            guard let data = try? package.part(ODTDocumentReader.Package.contentPath) else { return false }
+            content = data
+        case .flatOpenDocument(let data):
+            content = data
+        default:
+            return false
+        }
+        return HiddenTableParts.occur(in: content, countingEach: false)
     }
 
     // MARK: Telling the Kinds Apart

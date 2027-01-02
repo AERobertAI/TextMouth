@@ -570,6 +570,28 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         )
     }
 
+    /// A page that begins inside a merged cell (`^`), and the body under a header's cell that takes its first row too, begin
+    /// with an empty cell in its place: the words beside it stood in its column, under another's name (FU146).
+    func testAMergedCellThatBeganBeforeThePageKeepsItsColumn() throws {
+        let table = "| Day | Hour | Room |\n| --- | --- | --- |\n| Monday | 9 | 1 |\n| ^ | 10 | 2 |\n| ^ | 11 | 3 |\n| Friday | 12 | 4 |"
+        let whole = try written(table)
+        XCTAssertTrue(body(whole.page).contains("<tr>" + block(3, "Monday", "td", extra: " rowspan=\"3\"")), body(whole.page))
+        XCTAssertTrue(body(whole.page).contains("<tr>" + block(6, "10", "td") + block(7, "2", "td") + "</tr>"), body(whole.page))
+        let text = whole.chapter.text
+        let start = try XCTUnwrap(text.range(of: "10")).lowerBound.utf16Offset(in: text)
+        let part = try written(table, range: start..<text.utf16Length)
+        XCTAssertEqual(texts(part), ["10", "2", "11", "3", "Friday", "12", "4"])
+        XCTAssertTrue(
+            body(part.page).contains(
+                "<tbody><tr><td></td>" + block(0, "10", "td") + block(1, "2", "td") + "</tr><tr><td></td>" + block(2, "11", "td")
+                    + block(3, "3", "td") + "</tr><tr>" + block(4, "Friday", "td")
+            ),
+            body(part.page)
+        )
+        let named = try written("| Day | Hour |\n| --- | --- |\n| ^ | 9 |\n| Wide ||\n| ^ ||\n| A | B |")
+        XCTAssertTrue(body(named.page).contains("<tbody><tr><td></td>" + block(2, "9", "td") + "</tr>"), body(named.page))
+    }
+
     /// Emphasis, strong emphasis, struck-through text, and code inside a
     /// line are elements inside their block, and so is a web link, with
     /// its address (FR78's phase 4; `FormattedTextLinkTests` has the rest).

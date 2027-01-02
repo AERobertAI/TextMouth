@@ -65,8 +65,12 @@ final class DOCXExportWriterTests: XCTestCase {
     /// The title, the author, and the language are in the document's properties, and the language is the text's as well,
     /// which a screen reader takes its voice from. A book that names neither author nor language says nothing of them.
     func testPropertiesHoldTitleAuthorAndLanguage() throws {
-        let full = try Support.document("Text.", title: "Tea & \"Toast\"", author: "O. Brennick", language: "fr-CA")
+        var full = try Support.document("Text.", title: "Tea & \"Toast\"", author: "O. Brennick", language: "fr-CA")
+        full.book.named.subjects = ["Food, history", "Trade"]
+        full.book.named.bookDescription = "Food & drink."
         let properties = try Support.part("docProps/core.xml", of: full, by: writer)
+        XCTAssertTrue(properties.contains("<dc:subject>Food, history; Trade</dc:subject>"), properties)
+        XCTAssertTrue(properties.contains("<dc:description>Food &amp; drink.</dc:description>"), properties)
         XCTAssertTrue(properties.contains("<dc:title>Tea &amp; \"Toast\"</dc:title>"), properties)
         XCTAssertTrue(properties.contains("<dc:creator>O. Brennick</dc:creator>"), properties)
         XCTAssertTrue(properties.contains("<dc:language>fr-CA</dc:language>"), properties)

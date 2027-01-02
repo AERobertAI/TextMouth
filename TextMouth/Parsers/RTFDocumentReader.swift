@@ -44,13 +44,16 @@ package enum RTFDocumentReader {
     /// - Parameters:
     ///   - format: the format the file's bytes showed (`.rtf` or `.rtfd`).
     ///   - includesPages: whether page-break elements are written.
+    ///   - onBreakOff: called when the file ends in the middle of its text.
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
     ///   `DocumentTooLargeError` for a file, or text, past
     ///   `DocumentByteLimit`, the file system's error for a file that cannot
     ///   be read, and `DocumentReadFailure.unreadable` for a file that
     ///   is not rich text by its first bytes (as textutil would fail on it)
     ///   or a package with no `TXT.rtf`.
-    package static func html(of url: URL, as format: ReaderDocumentFormat, includesPages: Bool) throws -> String {
+    package static func html(
+        of url: URL, as format: ReaderDocumentFormat, includesPages: Bool, onBreakOff: () -> Void = {}
+    ) throws -> String {
         let file = try documentFile(at: url, as: format)
         // The bytes are read first: an empty file is "no text to read", as
         // it is when textutil reads it, and one past the limit is too large.
@@ -59,16 +62,19 @@ package enum RTFDocumentReader {
             throw DocumentReadFailure.unreadable(format)
         }
         // The text of a package is not the file asked for.
-        return try html(from: bytes, includesPages: includesPages, readsAttachments: file != url)
+        return try html(from: bytes, includesPages: includesPages, readsAttachments: file != url, onBreakOff: onBreakOff)
     }
 
     /// The HTML document of the rich text in `data`, which the caller has
     /// held to the byte limit; with `readsAttachments`, the text of an .rtfd
-    /// package, whose attachments are read.
+    /// package, whose attachments are read. `onBreakOff` is called when the
+    /// data ends in the middle of the document.
     /// - Throws: `DocumentReadFailure.unreadable` for groups nested
     ///   too deeply, `DocumentTooLargeError` for text past the limit, and
     ///   `ImportCancelled` when the import running the read was cancelled.
-    package static func html(from data: Data, includesPages: Bool, readsAttachments: Bool = false) throws -> String {
+    package static func html(
+        from data: Data, includesPages: Bool, readsAttachments: Bool = false, onBreakOff: () -> Void = {}
+    ) throws -> String {
         var interpreter = RTFInterpreter(
             bytes: Array(data),
             includesPages: includesPages,
@@ -78,6 +84,7 @@ package enum RTFDocumentReader {
         let document = try interpreter.read()
         // Cancel is heard between the steps as well as inside the parse
         try ImportCancellation.throwIfCancelled()
+        if document.breaksOff { onBreakOff() }
         return RTFHTMLWriter.html(of: document, includesPages: includesPages)
     }
 

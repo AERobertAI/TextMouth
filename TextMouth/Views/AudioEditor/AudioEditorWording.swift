@@ -1078,6 +1078,24 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.chapterMarkersNotWritten", "Its \(number: count) chapter markers couldn't be written into the file, so it has none.")
     }
 
+    /// Put truncation first, before the file name, duration or label result.
+    /// For a refused marker list keep the original message and count only
+    /// the listener's markers, excluding any automatic opening chapter.
+    static func reporting(_ loss: AudioEditRenderer.ChapterLoss?, markers: Int, result: String) -> String {
+        guard let loss else { return result }
+        if loss.kept == 0 {
+            return SentenceWording.joined([result, chapterMarkersNotWritten(markers)])
+        }
+        return SentenceWording.joined([chaptersLeftOut(loss.total - loss.kept), result])
+    }
+
+    /// Says that `count` chapters found no room in a file saved, exported, or
+    /// imported.
+    static func chaptersLeftOut(_ count: Int) -> String {
+        // Translators: First sentence after saving or exporting audio. %lld: chapter markers beyond the format's limit.
+        InterfaceText.line("audioEditor.chapterLimit", "\(number: count) chapter markers were left out because the file reached its chapter limit.")
+    }
+
     /// Said as a save ends: the new length, and a new file name when the
     /// format's extension changed it.
     static func saved(_ duration: TimeInterval, renamedTo file: String?) -> String {

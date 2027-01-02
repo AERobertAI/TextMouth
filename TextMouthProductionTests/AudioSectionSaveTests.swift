@@ -64,6 +64,333 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(samples.count, 20_000)
     }
 
+    /// Compare a shuffled sequence with a model of equal-sized trims.
+    /// Only Save changes the recording. Only a committed revert drops
+    /// markers, and even across a reload Redo brings back just the sound.
+    func testRevertAndRefusalsFollowTheEditsAcrossSaves() async throws {
+        enum Action: CaseIterable { case trim, mark, undo, redo, refuse, revert, save, reopen }
+        let (library, book, package) = try sectionBook()
+        let file = "audio/a.wav", track = package.appendingPathComponent(file)
+        let initial = try await measured(track)
+        let step = 0.03125, frames = 250
+        var session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: library)
+        defer { session.close() }
+        try await session.setPolicyOverride(.keep)
+        var cursor = 0, total = 0, saved = 0
+        var random = SeededGenerator(state: 463)
+        var markers: [AudioEditMarker] = []
+
+        /// A trim discards any redo branch. The marker at zero stays put.
+        func trim() async throws {
+            try await session.perform(.trimStart(to: step))
+            cursor += 1
+            total = cursor
+        }
+
+        let first: [Action] = [.trim, .mark, .save, .reopen, .trim, .refuse, .revert, .save, .reopen, .redo]
+        let shuffled = (0..<3).flatMap { _ in Action.allCases.shuffled(using: &random) }
+        for action in first + shuffled {
+            switch action {
+            case .trim:
+                try await trim()
+            case .mark:
+                markers.append(AudioEditMarker(id: UUID(), time: 0, name: "Start"))
+                session.keepMarkers(markers)
+            case .undo:
+                try await session.undo()
+                cursor = max(0, cursor - 1)
+            case .redo:
+                try await session.redo()
+                cursor = min(total, cursor + 1)
+            case .refuse:
+                if cursor == 0 { try await trim() }
+                let lock = try await lockAsAnotherProgram(package, of: book)
+                defer { close(lock) }
+                do {
+                    _ = try await session.revertToOriginal(deleting: markers)
+                    XCTFail("Reverted while another writer held the package")
+                } catch {
+                    XCTAssertEqual((error as NSError).code, Int(EWOULDBLOCK))
+                }
+            case .revert:
+                if cursor == 0 { try await trim() }
+                let preview = try await session.revertToOriginal(deleting: markers)
+                XCTAssertEqual(preview.frames, Int64(initial.count))
+                cursor = 0
+                markers = []
+                if let route = session.savedFileRoute {
+                    XCTAssertEqual(route.map(2 - Double(saved) * step), 2, accuracy: 0.0001)
+                }
+            case .save:
+                if session.hasUnsavedEdits { try await session.save() }
+                saved = cursor
+            case .reopen:
+                session.close()
+                session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: library)
+                XCTAssertEqual(session.list.markers, markers)
+            }
+            await session.markersKept()
+            guard case .found(let history, _) = AudioEditHistoryStore.read(fromPackage: package, bookFile: book.fileInPackage)
+            else { return XCTFail("Unreadable history after \(action)") }
+            let stored = try XCTUnwrap(history.list(for: file))
+            XCTAssertEqual(stored.cursor, cursor, "\(action)")
+            XCTAssertEqual(stored.markers, markers, "\(action)")
+            XCTAssertEqual(stored.entries.count, total, "\(action)")
+            XCTAssertEqual(session.canRedo, cursor < total, "\(action)")
+            XCTAssertEqual(session.duration, 3 - Double(cursor) * step, accuracy: 0.0001)
+            let sound = try await measured(track)
+            XCTAssertTrue(sound.elementsEqual(initial.dropFirst(frames * saved)), "\(action)")
+        }
+    }
+
+    /// Keep a separate small model of the chapter names at each step.
+    /// Revisit both sides of a save and branch after an undo. A refused
+    /// edit must never turn up later as a cached chapter (FU163).
+    func testChapterUndoFollowsTheSavedAndReloadedHistory() async throws {
+        enum Step: CaseIterable { case set, remove, undo, redo, refuse, save, reopen }
+        let (library, book, package) = try sectionBook()
+        let file = "audio/a.wav"
+        var session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: library)
+        defer { session.close() }
+        try await session.setPolicyOverride(.keep)
+        var random = SeededGenerator(state: 163)
+        var states: [[Int: String]] = [[:]]
+        var cursor = 0
+
+        // The first pass leaves enough edits for the cache to have gaps.
+        // Naming each marker by the step also distinguishes replacements.
+        let acrossSave: [Step] = [.undo, .save, .reopen, .redo, .undo, .undo, .set, .redo, .save, .undo, .redo]
+        let shuffled = (0..<3).flatMap { _ in Step.allCases.shuffled(using: &random) }
+        let steps = Array(repeating: Step.set, count: 40) + acrossSave + shuffled
+        for (number, step) in steps.enumerated() {
+            switch step {
+            case .set, .remove:
+                var next = try XCTUnwrap(states[checked: cursor])
+                if step == .remove, let tick = next.keys.min() {
+                    try await session.perform(.removeChapter(at: Double(tick) / 16))
+                    next[tick] = nil
+                } else {
+                    let tick = Int.random(in: 0..<40, using: &random)
+                    let title = "Entry \(number)"
+                    try await session.perform(.setChapter(at: Double(tick) / 16, title: title))
+                    next[tick] = title
+                }
+                states = Array(states.prefix(cursor + 1)) + [next]
+                cursor += 1
+            case .undo:
+                try await session.undo()
+                cursor = max(0, cursor - 1)
+            case .redo:
+                try await session.redo()
+                cursor = min(states.count - 1, cursor + 1)
+            case .refuse:
+                let lock = try await lockAsAnotherProgram(package, of: book)
+                defer { close(lock) }
+                do {
+                    try await session.perform(.setChapter(at: 0, title: "Refused"))
+                    XCTFail("An edit succeeded through a held lock")
+                } catch {
+                    XCTAssertEqual((error as NSError).code, Int(EWOULDBLOCK))
+                }
+            case .save:
+                if session.hasUnsavedEdits { try await session.save() }
+            case .reopen:
+                session.close()
+                session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: library)
+            }
+            let expected = try XCTUnwrap(states[checked: cursor])
+            let ordered = expected.sortedStably { $0.key < $1.key }
+            let message = "Step \(number), \(step)"
+            XCTAssertEqual(session.chapters.map(\.title), ordered.map(\.value), message)
+            XCTAssertEqual(session.chapters.map(\.start), ordered.map { Double($0.key) / 16 }, message)
+            XCTAssertEqual(session.canUndo, cursor > 0, message)
+            XCTAssertEqual(session.canRedo, cursor + 1 < states.count, message)
+        }
+    }
+
+    /// Each save starts a sweep of the originals in the background. An Undo
+    /// pressed while the sweep holds the package waits for it. Only a lock
+    /// taken past the store, as another program takes it, is refused.
+    func testUndoWaitsForTheSweepAfterASave() async throws {
+        let (library, book, package) = try sectionBook()
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: library)
+        defer { session.close() }
+        try await session.setPolicyOverride(.keep)
+        try await session.perform(.setChapter(at: 0.5, title: "Entry"))
+        try await session.save()
+
+        /// Starts `work` while such a sweep holds the package, and has the
+        /// sweep let go a moment later.
+        func duringASweep(_ work: () async throws -> Void) async throws {
+            let holding = expectation(description: "The sweep holds the package"), letGo = DispatchSemaphore(value: 0)
+            holding.assertForOverFulfill = false
+            let swept = AudioBookPlace(book: book).sweepPackage
+            DispatchQueue.global(qos: .utility).async {
+                _ = AudioOriginalSweep.sweep(packages: [swept], global: .keep, now: Date(), isInUse: { _ in
+                    holding.fulfill()
+                    return letGo.wait(timeout: .now() + 30) == .success
+                })
+            }
+            await fulfillment(of: [holding], timeout: 30)
+            XCTAssertThrowsError(try AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage)) {
+                XCTAssertEqual(($0 as NSError).code, Int(EWOULDBLOCK))
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { letGo.signal() }
+            try await work()
+        }
+
+        try await duringASweep { try await session.undo() }
+        XCTAssertTrue(session.canRedo)
+        try await duringASweep { close(try await lockAsAnotherProgram(package, of: book)) }
+    }
+
+    /// Undo and Redo bring a filter back as it was, with the sections it
+    /// moved, and without running it again: the file it made is gone here,
+    /// and stays gone (FU163).
+    func testUndoAndRedoNeverRunAFilterAgain() async throws {
+        let (library, book, _) = try sectionBook()
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: library)
+        defer { session.close() }
+        try await session.perform(.insertSilence(at: 1, duration: 1))
+        let gapped = session.timeline
+        try await session.perform(.filter(chain: "silenceremove=stop_periods=-1:stop_duration=0.1:stop_threshold=-50dB", range: nil))
+        let filtered = session.timeline
+        XCTAssertLessThan(filtered.length, gapped.length)
+        XCTAssertNotEqual(filtered.sectionClock, gapped.sectionClock)
+        try await session.perform(.setChapter(at: 0, title: "Start"))
+        let named = session.timeline
+        let scratch = try AudioEditScratch.folder(for: book.id, home: book.home)
+        for file in try FileManager.default.contentsOfDirectory(at: scratch, includingPropertiesForKeys: nil) {
+            try FileManager.default.removeItem(at: file)
+        }
+
+        for expected in [filtered, gapped] {
+            try await session.undo()
+            XCTAssertEqual(session.timeline, expected)
+        }
+        for expected in [filtered, named] {
+            try await session.redo()
+            XCTAssertEqual(session.timeline, expected)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: scratch.path), [])
+    }
+
+    /// A filter is made over an edit that another editor made first, and is
+    /// still that one after Undo and Redo.
+    func testAFilterHearsAnEditMadeElsewhere() async throws {
+        let (library, book, package) = try sectionBook()
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: library)
+        defer { session.close() }
+        try await session.perform(.setChapter(at: 0, title: "Start"))
+        try AudioEditHistoryStore.update(package: package, bookFile: book.fileInPackage) { history in
+            var list = try XCTUnwrap(history.list(for: "audio/a.wav"))
+            list.record(.cut(AudioTimeRange(start: 0, end: 1)), at: Date())
+            history.setList(list)
+        }
+
+        try await session.perform(.filter(chain: "volume=-6dB", range: nil))
+        let made = session.timeline
+        XCTAssertEqual(made.duration, 2, accuracy: 0.001)
+        try await session.undo()
+        try await session.redo()
+
+        XCTAssertEqual(session.timeline, made)
+    }
+
+    /// Use the list the encoder actually receives, including a chapter
+    /// added for sound before the first marker. Count only real losses.
+    func testLimitedChapterTagsReportExactlyWhatWasLeftOut() async throws {
+        let (_, book, package) = try sectionBook()
+        let original = book.bookFileURL.appendingPathComponent("a.wav")
+        let base = try await AudioEditBase.load(original, name: "a.wav")
+        let sources = AudioEditComposition.Sources(base: base, package: package, scratch: package)
+        for format in [AudioExportFormat.mp3, .flac] {
+            let limit = try XCTUnwrap(format.mostChapters)
+            for (count, offset) in [(limit, 0), (limit + 1, 0), (limit, 1), (limit + 2, 1)] {
+                let chapters = (0..<count).map { index in
+                    AudioEditTimeline.Chapter(frame: Int64((index + offset) * 16), title: "Entry \(index)")
+                }
+                let timeline = AudioEditTimeline(sampleRate: base.sampleRate, baseFrames: base.frames, chapters: chapters)
+                let output = package.appendingPathComponent("Copy-\(count)-\(offset).\(format.fileExtension)")
+                let outcome = try await AudioEditRenderer.render(
+                    timeline, sources: sources, to: output, format: format.renderFormat,
+                    metadata: AudioRenderMetadata(title: "Opening", author: nil)
+                )
+                let total = count + offset
+                let written = try await AudioEditBase.load(output, name: output.lastPathComponent)
+                XCTAssertEqual(written.chapters.count, limit, output.lastPathComponent)
+                XCTAssertEqual(written.chapters.first?.title, offset == 0 ? "Entry 0" : "Opening")
+                XCTAssertEqual(written.chapters.last?.title, "Entry \(limit - 1 - offset)")
+                if total == limit {
+                    XCTAssertNil(outcome.chapterLoss)
+                } else {
+                    XCTAssertEqual(outcome.chapterLoss?.kept, limit)
+                    XCTAssertEqual(outcome.chapterLoss?.total, total)
+                    let result = AudioEditorWording.reporting(outcome.chapterLoss, markers: count, result: "Done.")
+                    let omitted = total - limit
+                    let phrase = omitted == 1 ? "1 chapter marker was" : "\(omitted) chapter markers were"
+                    XCTAssertEqual(result, "\(phrase) left out because the file reached its chapter limit. Done.")
+                }
+            }
+        }
+    }
+
+    /// Simulate a provider taking the name at every boundary, including
+    /// inside the final delivery. Nothing in the source book is a receipt
+    /// for an export. Even after a refusal it must still be editable (B469).
+    func testOnlyAFreeNameReceivesAnEditedRecording() async throws {
+        enum Step: CaseIterable { case picked, noScratch, rendering, delivery, refused, done }
+        let (library, book, package) = try sectionBook()
+        let folder = package.deletingLastPathComponent()
+        let file = "audio/a.wav", recording = package.appendingPathComponent(file)
+        let history = AudioEditPackage.historyURL(in: package)
+        let rival = Data("Another recording".utf8)
+        var random = SeededGenerator(state: 469)
+        try await withSession(of: book, audioFile: file, in: library) { session in
+            try await session.perform(.trimStart(to: 0.25))
+            try await session.perform(.setChapter(at: 0, title: "Test"))
+            session.keepMarkers([.init(id: UUID(), time: 0, name: "Start")])
+            await session.markersKept()
+            let before = try [recording, history].map { try Data(contentsOf: $0) }
+            for step in Step.allCases.shuffled(using: &random) {
+                let target = folder.appendingPathComponent("\(step).wav")
+                let scratch = folder.appendingPathComponent("private-\(step)")
+                if step == .picked { try rival.write(to: target, options: .withoutOverwriting) }
+                let delivery = BookExportDelivery(makeScratchFolder: { _ in
+                    if step == .noScratch { throw CocoaError(.fileWriteOutOfSpace) }
+                    if step == .rendering { try rival.write(to: target, options: .withoutOverwriting) }
+                    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
+                    return scratch
+                }, deliver: { source, destination, stop in
+                    if step == .refused { throw CocoaError(.fileWriteNoPermission) }
+                    if step == .delivery { try rival.write(to: target, options: .withoutOverwriting) }
+                    try BookExportDelivery.standard.deliver(source, destination, stop)
+                })
+                do {
+                    try await session.export(to: target, as: .wav, delivery: delivery)
+                    XCTAssertEqual(step, .done)
+                } catch {
+                    switch step {
+                    case .noScratch: XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace)
+                    case .refused: XCTAssertEqual((error as? CocoaError)?.code, .fileWriteNoPermission)
+                    case .picked, .rendering, .delivery: XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+                    case .done: throw error
+                    }
+                }
+                switch step {
+                case .picked, .rendering, .delivery:
+                    XCTAssertEqual(try Data(contentsOf: target), rival)
+                case .noScratch, .refused:
+                    XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+                case .done:
+                    try await checkRecording(target, frames: 22_000, opening: "Test")
+                }
+                XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.path))
+                XCTAssertEqual(try [recording, history].map { try Data(contentsOf: $0) }, before)
+            }
+        }
+    }
+
     /// A stop on the other side of the exchange leaves a complete
     /// edited package. Only the library's earlier row needs to catch up.
     func testReopeningAfterTheExchangeFinishesOnceEvenWithoutAnOriginal() async throws {
@@ -557,6 +884,78 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(ToneMeasurement.toneFrequency(samples.suffix(8_000), sampleRate: Self.rate), 440, accuracy: 2)
     }
 
+    /// Five-frame windows at 48 kHz. Sound passes the six-frame start
+    /// threshold at frame 65,536, in a quiet window split across reads.
+    /// Its loud predecessor must still count in the second scan (FU167).
+    func testShortestSilenceWindowKeepsItsGridAndFinalPartialLevel() async throws {
+        let (_, book, package) = try sectionBook(singleRecording: true)
+        let input = book.bookFileURL, rate = 48_000.0
+        let gap = ToneWriting.Tone.silence(15 / rate)
+        try ToneWriting.writeWAVE([
+            .silence(65_530 / rate), .init(seconds: 5 / rate, frequency: 0, amplitude: 0.5), gap,
+            .init(seconds: 4_800 / rate, frequency: 0, amplitude: 0.5), gap,
+            .init(seconds: 3 / rate, frequency: 12_000, amplitude: 0.5)
+        ], to: input, sampleRate: rate, channels: 2)
+        // The last three samples are 0, 0.5, 0. Their RMS is 0.289.
+        // Padding the window with zeros would reduce it to 0.224.
+        let chain = "silenceremove=window=0.0001:start_periods=1:start_duration=0.000125:start_threshold=0.25:"
+        let cases: [(String, [Range<Int64>])] = [
+            ("stop_periods=-1:stop_threshold=0.25", [0..<65_536, 65_540..<65_550, 70_355..<70_365]),
+            ("stop_periods=-1:stop_threshold=0.3", [0..<65_536, 65_540..<65_550, 70_355..<70_368]),
+            ("start_silence=0.00025:stop_periods=-1:stop_threshold=0.3:detection=peak",
+             [0..<65_524, 65_540..<65_550, 70_355..<70_365]),
+            ("stop_periods=1:stop_threshold=0.25:stop_silence=0.1", [0..<65_536, 65_540..<65_541, 70_341..<70_368])
+        ]
+        for (number, example) in cases.enumerated() {
+            let (options, expected) = example
+            let output = package.appendingPathComponent("short-\(number).caf")
+            let filters = try AudioFilterChain.parse(chain + options).builtInFilters()
+            let removed = try await OffMainWork.runThrowing {
+                var ranges: [Range<Int64>] = []
+                try AudioFilterRunner.run(filters, input: input, output: output, scratch: package) { ranges = $0 }
+                return ranges
+            }
+            XCTAssertEqual(removed, expected, options)
+            let rendered = try await AudioEditBase.load(output, name: output.lastPathComponent, readingChapters: false)
+            XCTAssertEqual(rendered.frames, 70_368 - Int64(expected.reduce(0) { $0 + $1.count }), options)
+        }
+    }
+
+    /// Trim Silence at Both Ends uses reversal, so give the editor a
+    /// single recording without a section clock. Undo must read the
+    /// recording, redo the finished trim, never a discarded pass (FU166).
+    func testTrimmingBothEndsLeavesOnlyTheReusableAudioForRedo() async throws {
+        let (library, book, _) = try sectionBook(singleRecording: true)
+        let track = book.bookFileURL
+        try ToneWriting.writeWAVE([
+            .silence(0.5), .init(seconds: 1, frequency: 440, amplitude: 0.5), .silence(0.5)
+        ], to: track, sampleRate: Self.rate)
+        let original = try Data(contentsOf: track)
+        library.audioFilterEngine = { .builtIn }
+        let session = try await AudioEditSession.open(bookID: book.id, in: library)
+        defer { session.close() }
+        let chain = PremadeFilterPreset.trimSilenceAtBothEnds.chain
+        try await session.perform(.filter(chain: chain, range: nil))
+        let scratch = try AudioEditScratch.folder(for: book.id, home: book.home)
+        let rendered = try FileManager.default.contentsOfDirectory(at: scratch, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "caf" }
+        XCTAssertEqual(rendered.count, 1)
+        let processed = try XCTUnwrap(rendered.first)
+        XCTAssertTrue(processed.lastPathComponent.hasPrefix("processed-"))
+        let trimmed = try Data(contentsOf: processed)
+        try await session.undo()
+        XCTAssertEqual(session.timeline.length, 16_000)
+        try await session.redo()
+        XCTAssertEqual(session.timeline.length, 8_000)
+        XCTAssertEqual(try Data(contentsOf: track), original)
+        XCTAssertEqual(try Data(contentsOf: processed), trimmed)
+        try await session.perform(.setChapter(at: 0, title: "Start"))
+        try await session.save()
+        try await checkRecording(track, frames: 8_000, opening: "Start")
+        let samples = try await measured(track)
+        XCTAssertEqual(ToneMeasurement.toneFrequency(samples, sampleRate: Self.rate), 440, accuracy: 2)
+    }
+
     /// A wrapped manifest plays a second file and repeats a portion of
     /// the first. Only the selected file changes. Save must preserve
     /// speech-derived titles, a page, a passage and a producer's own key.
@@ -888,6 +1287,16 @@ final class AudioSectionSaveTests: XCTestCase {
         return words
     }
 
+    /// Read the marker itself. A single opening marker is part of the
+    /// saved WAVE even though the reader gives it no chapter list.
+    private func checkRecording(_ url: URL, frames: Int, opening: String) async throws {
+        let samples = try await measured(url)
+        let markers = try XCTUnwrap(AudioMarkerList.read(at: url)?.markers)
+        XCTAssertEqual(samples.count, frames)
+        XCTAssertEqual(markers.map(\.name), [opening])
+        XCTAssertEqual(markers.map(\.frame), [0])
+    }
+
     /// Read the single channel without pitch adjustment.
     private func measured(_ url: URL) async throws -> [Float] {
         let reader = try XCTUnwrap(AudioPitchTap(pitch: 1))
@@ -905,14 +1314,17 @@ final class AudioSectionSaveTests: XCTestCase {
         return held
     }
 
-    /// Three distinct tones make a section's identity testable without playback.
-    private func sectionBook() throws -> (LibraryViewModel, Book, URL) {
+    /// Three distinct tones make a section's identity testable without
+    /// playback. A test of a filter unavailable on sections supplies its
+    /// own single recording in the same sandbox instead.
+    private func sectionBook(singleRecording: Bool = false) throws -> (LibraryViewModel, Book, URL) {
         let savedIndex = try LibraryIndexSandbox.capture()
         let root = "Section edits \(UUID().uuidString)"
         let parent = TextMouthPaths.libraryDir.appendingPathComponent(root)
         let package = parent.appendingPathComponent("Sections.tmb")
         let folder = package.appendingPathComponent("audio")
-        let book = Book(title: "Stops", format: .audio, filePath: folder.path,
+        let file = singleRecording ? package.appendingPathComponent("signal.wav") : folder
+        let book = Book(title: "Stops", format: .audio, filePath: file.path,
                         md5Hash: "before-\(UUID().uuidString)", folderPath: root, tmbDirectoryName: package.lastPathComponent)
         addTeardownBlock { @MainActor in
             savedIndex.restore()
@@ -923,6 +1335,7 @@ final class AudioSectionSaveTests: XCTestCase {
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library()
         model.library.addBook(book)
+        if singleRecording { return (model, book, package) }
         let tones = [220.0, 330, 440].map { ToneWriting.Tone(seconds: 1, frequency: $0, amplitude: 0.5) }
         try ToneWriting.writeWAVE(tones, to: folder.appendingPathComponent("a.wav"), sampleRate: Self.rate)
         let sections = [0.0, 1, 2].map {
@@ -930,6 +1343,17 @@ final class AudioSectionSaveTests: XCTestCase {
         }
         try BookManifestFile.encoded(AudioManifest(segments: sections)).write(to: folder.appendingPathComponent(AudioManifest.fileName))
         return (model, book, package)
+    }
+
+    /// Takes the lock of `book`'s package as another program would. The
+    /// sweep that a save or a change of the policy started may hold it for
+    /// a moment, so this asks again until it is free, for five seconds.
+    private func lockAsAnotherProgram(_ package: URL, of book: Book) async throws -> Int32 {
+        for _ in 0..<500 {
+            if let lock = try? AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage) { return lock }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return try AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage)
     }
 
     /// Opens an editing session of the file `audioFile` of `book`, the

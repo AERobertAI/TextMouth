@@ -1523,7 +1523,8 @@ final class PhoneSessionTests: XCTestCase {
             let model = PhoneReaderModel(session: pair.session)
 
             XCTAssertEqual(model.restartSleepTimerAfterShake(), "Timer restarted: 30 minutes.", context)
-            model.playBookAfterShake()
+            let play = try XCTUnwrap(model.playAfterTimerWords())
+            play()
 
             XCTAssertTrue(pair.first.isPlaybackUnderWay, "\(context): the book the timer paused does not play")
             XCTAssertTrue(timer.isActive, context)
@@ -1753,6 +1754,53 @@ final class PhoneSessionTests: XCTestCase {
         waitForReaderToLoad(loading)
         XCTAssertTrue(eventually(within: 30) { loading.isPlaybackActivelyAdvancing }, "The book never played")
         assertTimer(timer, isOf: loading, "once it plays")
+    }
+
+    /// A late announcement must not become a fresh press of Play while the
+    /// book loads. Nor may the next timer revive a Play already waiting for
+    /// the first one (B414).
+    func testOnlyTheCurrentTimersAnnouncementCanAskToPlayAfterLoading() throws {
+        preserveSleepTimers()
+        let world = try makeIntegrationWorld("PhoneTimerFarewell")
+        let loads = holdLoads()
+        loadQueue = loads.queue
+        let session = makeSession(in: world)
+        let book = try world.makeSilentAudioBook(title: "Train times", trackDurations: [5])
+        let loading = try XCTUnwrap(session.open(book))
+        let model = PhoneReaderModel(session: session)
+
+        // Keep the sheet's action until its own announcement finishes.
+        func setTimer() -> @MainActor () -> Void {
+            _ = startTimer(in: loading)
+            return PhoneReaderModel.actionForCurrentTimer(in: loading) {
+                model.playScreenBookUnlessUnderWay(ifItIs: loading)
+            }
+        }
+
+        let cancelled = setTimer()
+        loading.cancelSleepTimer()
+        cancelled()
+        XCTAssertFalse(session.playWhenLoaded, "Cancellation turned the timer's Play into the listener's")
+        let replaced = setTimer()
+        let current = setTimer()
+        replaced()
+        XCTAssertFalse(session.playWhenLoaded, "The earlier timer started its replacement too soon")
+        current()
+        XCTAssertTrue(session.playWhenLoaded)
+        loading.cancelSleepTimer()
+        XCTAssertFalse(session.playWhenLoaded)
+        let next = setTimer()
+        XCTAssertFalse(session.playWhenLoaded, "A new timer revived the previous timer's Play")
+
+        session.togglePlayPause()
+        loading.cancelSleepTimer()
+        next()
+        XCTAssertTrue(session.playWhenLoaded, "The listener's own press was lost")
+        session.togglePlayPause()
+        XCTAssertFalse(session.playWhenLoaded)
+        loads.letRead()
+        waitForReaderToLoad(loading)
+        XCTAssertFalse(loading.isPlaybackUnderWay)
     }
 
     /// A timer cancelled while the book it is to play still loads takes that

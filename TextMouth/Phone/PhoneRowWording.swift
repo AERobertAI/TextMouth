@@ -105,6 +105,12 @@ enum PhoneRowWording {
         books == 0 && folders == 0 ? noMatches : CountWording.books(books)
     }
 
+    /// A search hides the order that Move Up and Move Down would change.
+    static var clearSearchToMove: String {
+        // Translators: iPhone Library, Move Up or Move Down in search results.
+        InterfaceText.line("phoneRow.clearSearchToMove", "Clear the search before moving books up or down.")
+    }
+
     // MARK: Empty States
 
     /// The one row of a library with no books and no folders.

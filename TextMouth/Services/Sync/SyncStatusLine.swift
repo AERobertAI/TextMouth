@@ -36,6 +36,10 @@ enum SyncStatusLine {
             return SyncWording.notInICloudDrive
         case .libraryNotLocal:
             return SyncWording.libraryNotLocal(isPhone: isPhone)
+        case .cannotOpen:
+            return SyncWording.cannotOpen(device: device)
+        case .deviceFull:
+            return ImportFailure.outOfSpaceDescription
         case .notDownloaded, .exists, .damaged, .folderBusy, nil:
             break
         }

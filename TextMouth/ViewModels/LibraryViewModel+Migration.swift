@@ -197,7 +197,8 @@ extension LibraryViewModel {
     /// Only bookInfo.json is read, with dataless files left in the cloud. A
     /// row whose package or record is in the cloud stays as it is and is
     /// counted in `skips`; a record that is missing, cannot be read, or
-    /// names another book changes nothing.
+    /// names another book changes nothing, and neither does one whose place
+    /// a sync refused (B433).
     private static func adoptNewerRecordedPositions(
         in rows: inout [Book],
         journaled: Set<UUID>,
@@ -225,7 +226,8 @@ extension LibraryViewModel {
             }
             guard record.metadata.bookID == book.id,
                   let recorded = record.state.readingPosition,
-                  recorded.lastUpdated > (book.readingPosition?.lastUpdated ?? .distantPast) else { continue }
+                  recorded.lastUpdated > (book.readingPosition?.lastUpdated ?? .distantPast),
+                  !LibraryPersistenceService.standsOverItsRecord(book) else { continue }
             rows[index].readingPosition = recorded
             if let opened = record.metadata.lastOpened, opened > (book.lastOpened ?? .distantPast) {
                 rows[index].lastOpened = opened
@@ -485,6 +487,7 @@ extension LibraryViewModel {
             includingFoldersOnDisk: includingFoldersOnDisk
         )
         guard added > 0 else { return false }
+        adoptedFolderIDs.formUnion(repaired.folders.suffix(added).map(\.id))
         library = repaired
         let rows = CountWording.phrase(added, singular: "folder row", plural: "folder rows") // l10n: no (debug log text)
         let source = includingFoldersOnDisk
@@ -1766,7 +1769,8 @@ extension LibraryViewModel {
     ///   it would differ (`PageReaderVersions.changeToldByText(of:)`), it is
     ///   read again only then, and only stamped otherwise. A Word or DAISY book's text
     ///   only tells that it may, so it is compared with its file first: one
-    ///   that stays is not written again.
+    ///   that stays is not written again. Nor is one that would lose more
+    ///   than the words no longer read (`PageReaderVersions.lettersToLose(of:from:)`).
     /// - A content.md that is exactly the file's text with its pages is
     ///   TextMouth's own too (`writtenWithPages`): a batch wrote it, then
     ///   stopped before it committed the book's record, since a quit does
@@ -1840,10 +1844,23 @@ extension LibraryViewModel {
         // give it other words, or, in a Word or DAISY book, whether its file must say.
         if contentAsRecorded, let isChanged = PageReaderVersions.changeToldByText(of: book) {
             let kept = try access.read(cacheURL) { try Data(contentsOf: cacheURL) }
-            guard isChanged(String(decoding: kept, as: UTF8.self)) else { return .writtenWithPages }
-            let needsComparison = book.format == .docx || book.format == .daisy
-            let isSame = try needsComparison && MarkdownCacheService.extractedText(for: book, includesPages: true)?.bytes == kept
-            return isSame ? .writtenWithPages : .readAgain
+            let text = String(decoding: kept, as: UTF8.self)
+            guard isChanged(text) else { return .writtenWithPages }
+            let lettersToLose = PageReaderVersions.lettersToLose(of: book, from: text)
+            guard book.format == .docx || book.format == .daisy || lettersToLose != nil,
+                  let new = try MarkdownCacheService.extractedText(for: book, includesPages: true) else { return .readAgain }
+            // A text that loses more than the words no longer read stays (FU148).
+            if let lettersToLose {
+                let lost = EquationSource.letters(ofStoredText: text) - EquationSource.letters(ofStoredText: new.markdown)
+                if lost > lettersToLose {
+                    DiagnosticLog.event(.storage, "PAGES_LONGER_TEXT_KEPT: \(book.title); \(lost) letters fewer, expected \(lettersToLose)")
+                    return .writtenWithPages
+                }
+            }
+            // A link that the earlier reader didn't follow can lead to a
+            // damaged part. That is no reason to take words away (B459).
+            let losesWords = !new.isComplete && new.bytes.count < kept.count
+            return new.bytes == kept || losesWords ? .writtenWithPages : .readAgain
         }
         // Text an earlier page reader wrote, which read its pages, as its
         // record describes it, is read again without the compare (V05): a

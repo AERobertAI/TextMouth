@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Editable and read-only EPUB metadata
 package struct EPUBMetadata {
@@ -13,10 +14,17 @@ package struct EPUBMetadata {
     /// The series a save writes into the file (FU100); nil leaves the file's
     /// as it is, as when nothing has said which series the book is in.
     package var seriesToWrite: EPUBSeries? = nil
+    /// Only write an extended field once the row has an edit for it. In
+    /// particular, an absent list on a legacy row means nothing was read.
+    package enum Field: String, Sendable {
+        case author, narrator, language, isbn, translators, bookDescription, subjects, editors, contributors
+    }
+    package var fieldsToWrite: Set<Field> = []
+
+    package var language: String
+    package var isbn: String
 
     // Read-only fields
-    package var isbn: String
-    package var language: String
     package var identifier: String
     package var epubVersion: String
     /// Whether the package names a Media Overlay for any of its documents,
@@ -48,6 +56,13 @@ package struct EPUBMetadata {
         self.hasMediaOverlays = hasMediaOverlays
         self.details = details
     }
+}
+
+/// The editor can still save to the library when the file cannot express
+/// the edit without changing another field.
+package enum EPUBDetailConflict: String, Error, Equatable, NamedCase {
+    case identifier
+    case otherDetails
 }
 
 /// Recognizes and normalizes an ISBN-10 or ISBN-13 (B179): strips surrounding

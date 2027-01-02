@@ -19,6 +19,7 @@ Type "timetable" to find the word even across a [soft hyphen](what-textmouth-rea
 In a text book, choosing the match takes you to that word.
 A regular expression sees the soft hyphen.
 The matches are listed as you type, and VoiceOver says how many there are, as in "12 matches".
+Of a match longer than 200 characters, the row holds the beginning.
 It lists the first 500, saying so when it finds more, in a list that keeps every row, so VoiceOver's cursor stays put in a long list.
 For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the picker VoiceOver calls "Position display mode" chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".
 For an audiobook that has a transcript, Search in Book searches the transcript's text, and every result is timed exactly: the field's hint is "Type to search the book's transcript", the sheet has no such picker, and a result's row shows when it is heard, as 1:03:45 or, under an hour, 3:45.

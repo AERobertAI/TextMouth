@@ -98,6 +98,7 @@ package struct ODTExportWriter: TextExportFileWriter {
             ("meta:generator", "TextMouth"), // l10n: no (the app's name)
             ("dc:title", book.title),
             ("meta:initial-creator", book.author), ("dc:creator", book.author),
+            ("dc:subject", book.subjectLine), ("dc:description", book.bookDescription),
             ("dc:language", book.knownLanguage),
             ("meta:creation-date", time), ("dc:date", time),
         ]

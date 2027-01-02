@@ -204,6 +204,21 @@ struct FeedRecord: Codable, Equatable, Sendable {
     var feed: Feed
     /// The items kept, newest first.
     var items: [FeedItem]
+    /// The last merge that changed the record, including metadata only.
+    /// This travels with the record. Validators stay in the local cache.
+    /// Older readers ignore the key and an older file needs one full read.
+    var mergeID: UUID?
+
+    /// Where Add Feed made a folder whose first library save may fail (B381).
+    /// Keep the relative path here only. The title can change and more than
+    /// one group can have a feed of that name. ISO dates lose the fraction
+    /// of a second between saving the index and making the folder.
+    struct CreatedFolder: Codable, Equatable, Sendable {
+        let id: UUID
+        let path: String
+        let time: TimeInterval
+    }
+    var createdFolder: CreatedFolder?
 
     /// A record of `feed` holding `items`.
     init(feed: Feed, items: [FeedItem] = []) {
@@ -221,6 +236,8 @@ struct FeedRecord: Codable, Equatable, Sendable {
         case formatVersion
         case feed
         case items
+        case mergeID
+        case createdFolder
     }
 
     /// Reads a record, whatever format version it names.
@@ -230,6 +247,9 @@ struct FeedRecord: Codable, Equatable, Sendable {
             feed: container.decode(Feed.self, forKey: .feed),
             items: container.decodeIfPresent([FeedItem].self, forKey: .items) ?? []
         )
+        // A missing or unreadable cache hint must never cost a subscription.
+        mergeID = try? container.decode(UUID.self, forKey: .mergeID)
+        createdFolder = try? container.decode(CreatedFolder.self, forKey: .createdFolder)
     }
 
     /// Writes the record with the format version this version of TextMouth
@@ -239,6 +259,8 @@ struct FeedRecord: Codable, Equatable, Sendable {
         try container.encode(Self.currentFormatVersion, forKey: .formatVersion)
         try container.encode(feed, forKey: .feed)
         try container.encode(items, forKey: .items)
+        try container.encodeIfPresent(mergeID, forKey: .mergeID)
+        try container.encodeIfPresent(createdFolder, forKey: .createdFolder)
     }
 
     /// The item whose identity is `itemID`, if the record keeps it.

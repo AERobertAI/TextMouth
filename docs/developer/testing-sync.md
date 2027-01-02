@@ -74,7 +74,7 @@ It varies the delivery order, the presence of a third device and a stop just aft
 `SyncHistory.Device` reopens the engine from disk and exchanges the winning entries a snapshot would carry.
 
 1. The phone starts a backup scan.
-2. The Mac removes one book and restarts before recording its [receipt](../architecture/state/library-sync.md#book-removal-receipts).
+2. The Mac removes one book and restarts before recording its [receipt](../architecture/state/library-sync-removals.md#book-removal-receipts).
    A stop at `outboxWrite` forces another restart and replay.
 3. The phone restarts, deletes the folder containing both books and moves the survivor to a different folder.
    It records the removed book's replacement content with the earlier scan stamp.

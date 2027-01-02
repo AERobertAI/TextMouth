@@ -85,6 +85,34 @@ final class AudioFilterTests: XCTestCase {
         XCTAssertEqual(Double(slower.count) / Self.rate, 2, accuracy: 0.001)
     }
 
+    /// A render that gives nothing for a moment goes on to its end, and one
+    /// that stands still for good fails, whatever status it gives meanwhile
+    /// (B478). Scripted: no engine runs.
+    func testATempoRenderThatStandsStillFails() throws {
+        /// Renders 300 frames, a hundred at a time, standing still `still`
+        /// times with `status` before each hundred; gives how often it was asked.
+        func asks(still: Int, status: AVAudioEngineManualRenderingStatus) throws -> Int {
+            var (position, asked) = (AVAudioFramePosition(0), 0)
+            try AudioFilterRunner.renderTempo(to: 300, tries: 5, position: { position }) { left in
+                XCTAssertEqual(left, 300 - position)
+                asked += 1
+                XCTAssertLessThan(asked, 100, "asked without end")
+                guard asked % (still + 1) == 0 else { return asked < 100 ? status : .error }
+                position += 100
+                return .success
+            }
+            return asked
+        }
+        for status in [AVAudioEngineManualRenderingStatus.insufficientDataFromInputNode, .cannotDoInCurrentContext, .success] {
+            XCTAssertEqual(try asks(still: 0, status: status), 3)
+            XCTAssertEqual(try asks(still: 4, status: status), 15)
+            XCTAssertThrowsError(try asks(still: 5, status: status)) { error in
+                guard case AudioEditError.renderFailed = error else { return XCTFail("\(error)") }
+            }
+        }
+        XCTAssertThrowsError(try asks(still: 1, status: .error))
+    }
+
     /// Loudness normalization brings the integrated loudness to its target,
     /// and keeps the peak below the true-peak limit when that comes first.
     func testLoudnessIsNormalizedToItsTarget() throws {
@@ -140,6 +168,60 @@ final class AudioFilterTests: XCTestCase {
         // Trimmed at both ends, the result starts with the first tone.
         let trimmed = try run(bothEnds, on: speech)
         XCTAssertGreaterThan(abs(try XCTUnwrap(trimmed[checked: 10])), 0.3, "the start's silence stayed")
+    }
+
+    /// Trim Silence at Both Ends makes four passes. At either trim only
+    /// that pass's source and destination should still take space (FU166).
+    func testTrimmingReleasesFinishedPassesAndPreservesBorrowedAudio() throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let input = folder.appendingPathComponent("signal.caf")
+        let output = folder.appendingPathComponent("trimmed.caf")
+        let filters = try AudioFilterChain.parse(PremadeFilterPreset.trimSilenceAtBothEnds.chain).builtInFilters()
+        let tones: [AudioTestFixtures.Tone] = [
+            .silence(0.5), .init(seconds: 1, frequency: 440, amplitude: 0.5), .silence(0.5)
+        ]
+        try AudioTestFixtures.writeTones(tones, to: input, sampleRate: Self.rate)
+        let original = try Data(contentsOf: input)
+        var counts: [Int] = []
+        try AudioFilterRunner.run(filters, input: input, output: output, scratch: folder, consumingInput: true) { _ in
+            let contents = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
+            counts.append(contents?.filter { $0.hasSuffix(".caf") }.count ?? -1)
+        }
+        XCTAssertEqual(counts, [2, 2])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["trimmed.caf"])
+        let trimmed = try AudioTestFixtures.floatSamples(of: output)
+        XCTAssertEqual(trimmed.count, 8_000)
+
+        // A caller lending its own audio keeps it, even on a later failure.
+        try original.write(to: input, options: .withoutOverwriting)
+        let failed = folder.appendingPathComponent("failed.caf")
+        let invalid = try AudioFilterChain.parse("volume=0.5,highpass=f=5000,areverse").builtInFilters()
+        XCTAssertThrowsError(try AudioFilterRunner.run(invalid, input: input, output: failed, scratch: folder)) { error in
+            guard case AudioFilterError.badValue = error else { return XCTFail("Unexpected error \(error)") }
+        }
+        XCTAssertEqual(try Data(contentsOf: input), original)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["signal.caf", "trimmed.caf"])
+    }
+
+    /// Stop just as the first pass has written its file. The next pass
+    /// must never run and neither disposable file should remain (FU166).
+    func testCancellingBetweenTrimPassesDiscardsThePrivateFiles() async throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let input = folder.appendingPathComponent("signal.caf")
+        let output = folder.appendingPathComponent("trimmed.caf")
+        try AudioTestFixtures.writeIdentityRamp(to: input, frames: 8_000)
+        let filters = try AudioFilterChain.parse(PremadeFilterPreset.trimSilenceAtBothEnds.chain).builtInFilters()
+        do {
+            try await Task {
+                try AudioFilterRunner.run(filters, input: input, output: output, scratch: folder, consumingInput: true) { _ in
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            }.value
+            XCTFail("Trim finished after Stop")
+        } catch is CancellationError {}
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
     }
 
     /// The compressor lowers a level above its threshold by its ratio, and

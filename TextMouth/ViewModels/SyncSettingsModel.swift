@@ -169,11 +169,11 @@ final class SyncSettingsModel: ObservableObject {
         }
     }
 
-    /// The sentence for any error a setting up or joining ended in: a `SyncProblem`'s own, and for another error the
-    /// sentence that says the folder is not a usable sync folder, never the system's text.
+    /// The sentence for any error a setting up or joining ended in: a `SyncProblem`'s own, a full disk's (B504), and for
+    /// another error the sentence that says the folder is not a usable sync folder, never the system's text.
     static func sentence(for error: Error, isPhone: Bool) -> String {
-        guard let problem = error as? SyncProblem else { return SyncWording.notASyncFolder }
-        return sentence(for: problem, isPhone: isPhone)
+        let unnamed = ErrorLogDescription.isOutOfSpace(error) ? SyncProblem.deviceFull : .notASyncFolder
+        return sentence(for: error as? SyncProblem ?? unnamed, isPhone: isPhone)
     }
 
     /// The sentence that tells why a setting up or joining failed, on a Mac or an iPhone.
@@ -188,6 +188,8 @@ final class SyncSettingsModel: ObservableObject {
         case .notInICloudDrive: return SyncWording.notInICloudDrive
         case .libraryNotLocal: return SyncWording.libraryNotLocal(isPhone: isPhone)
         case .outOfSpace: return SyncWording.iCloudDriveFull
+        case .cannotOpen: return SyncWording.cannotOpen(device: SyncWording.thisDevice(isPhone: isPhone))
+        case .deviceFull: return ImportFailure.outOfSpaceDescription
         case .notASyncFolder, .damaged: return SyncWording.notASyncFolder
         }
     }

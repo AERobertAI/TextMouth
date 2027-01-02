@@ -708,7 +708,8 @@ final class FeedCenter: ObservableObject {
 
     /// How this Mac last checked the feed `feedID`.
     func fetchState(of feedID: UUID) -> FeedFetchState {
-        fetchStates.state(of: feedID)
+        guard let address = store.record(of: feedID)?.feed.feedURL else { return FeedFetchState() }
+        return fetchStates.state(of: feedID, at: address)
     }
 
     // MARK: Searching
@@ -797,9 +798,13 @@ final class FeedCenter: ObservableObject {
                 throw Self.alreadyInTheLibrary(existing)
             }
             record.feed.folderID = try folderID(for: record.feed, choice: choice)
+            // The folder may reach disk ahead of its row in library.json.
+            if case .newFolder = choice, let path = library?.feedFolderPath(forFolderID: record.feed.folderID) {
+                record.createdFolder = .init(id: record.feed.folderID, path: path, time: environment.now().timeIntervalSince1970)
+            }
             store.add(record)
-            fetchStates.update(record.feed.id) { state in
-                // The body with the record's date, as a refresh notes them,
+            fetchStates.update(record.feed.id, at: address) { state in
+                // The body with the record's merge ID, as a refresh notes them,
                 // so the next refresh skips this body as unchanged only
                 // while the record it loads holds this merge.
                 state.noteBodyMerged(body, keptEntries: keepEntries, into: record)

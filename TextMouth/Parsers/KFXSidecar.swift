@@ -94,7 +94,7 @@ package enum KFXSidecar {
     }
 
     /// Check the link itself before asking about its destination.
-    private static func isPlainDirectory(_ url: URL) -> Bool {
+    static func isPlainDirectory(_ url: URL) -> Bool {
         !isSymbolicLink(url) && url.isFolder
     }
 }

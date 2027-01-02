@@ -233,9 +233,9 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     private var progressing: AnyCancellable?
     /// The system's task of the save or export under way, if it took one.
     private var task: (any PhoneExportTaskHandle)?
-    /// Whether the save or export under way has asked for its task: once
-    /// for each, so a task the system ended is not asked for again.
-    private var askedForTask = false
+    /// The save or export that asked for a task. Keep its identity even
+    /// after expiry so another progress update cannot request a second one.
+    private var taskID: UUID?
     /// Keeps the task's bar from going back.
     private var taskBar = PhoneExportTaskMirror.NeverBackwards()
 
@@ -374,41 +374,43 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
 
     // MARK: - A Save or an Export in the Background
 
-    /// The open editor's save or export began, moved on, or ended (nil). As
+    /// The open editor's save or export began, moved on, or ended. As
     /// it begins, the system is asked for a continued processing task,
     /// titled as the progress sheet is ("Saving") and subtitled with
     /// `book`'s title; each step moves its bar; its end ends the task. With
     /// no task, the work goes on under the plain hold (`workingChanged`).
-    private func progressChanged(to progress: AudioEditorProgress?, book: String) {
-        guard let progress else {
-            // Ended as done: what a save could not do, the editor has said.
-            task?.finish(success: true)
+    func progressChanged(to progress: AudioEditorProgress?, book: String) {
+        guard let progress, progress.succeeded == nil else {
+            // Dismissal alone never means the file reached its destination.
+            task?.finish(success: progress?.succeeded == true)
             task = nil
-            askedForTask = false
+            taskID = nil
             return
         }
-        let isBeginning = !askedForTask
+        let isBeginning = taskID == nil
         if isBeginning {
             taskBar = PhoneExportTaskMirror.NeverBackwards()
         }
         let update = taskBar.next(PhoneExportTaskMirror.update(title: progress.title, progressText: book, fraction: progress.fraction))
         if isBeginning {
-            askedForTask = true
+            let id = progress.id
+            taskID = id
             // A staged section edit can stop right up to its exchange.
             // Other saves still finish as long as the app is running.
             task = tasking.begin(update.title, update.subtitle) { [weak self] in
-                Task { @MainActor in self?.taskExpired() }
+                Task { @MainActor in self?.taskExpired(id) }
             }
         }
         task?.update(update)
     }
 
-    /// The system ended the task before the work was done: the task is let
-    /// go, and none is asked for again for this save or export.
-    private func taskExpired() {
+    /// An expiry may arrive on the main actor after the editor has closed
+    /// or the next save has started. It can only end its own live task.
+    private func taskExpired(_ id: UUID) {
+        guard taskID == id, let task else { return }
+        self.task = nil
         screen?.model.cancelSectionSave()
-        task?.finish(success: false)
-        task = nil
+        task.finish(success: false)
     }
 
     // MARK: - Commands
@@ -666,7 +668,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         progressing = nil
         task?.finish(success: false)
         task = nil
-        askedForTask = false
+        taskID = nil
         endHold?()
         endHold = nil
         isAskingAboutUnsavedEdits = false

@@ -14,23 +14,35 @@ enum AudioFilterRunner {
 
     /// Runs `filters` in order on `input`, writing the result to `output`,
     /// both CAF files of 32-bit float samples, the passes between them in
-    /// `scratch`.
+    /// `scratch`. Only the processor hands over a disposable render of
+    /// the stretch. A caller lending its own audio keeps it.
     /// - Throws: `AudioFilterError.badValue` for a value that doesn't fit the
     ///   audio (a frequency above half its sample rate, or a biquad's width
     ///   too wide to make a filter at its frequency), `CancellationError`
     ///   when the task running it is cancelled, or AVFoundation's errors.
     static func run(
         _ filters: [AudioBuiltInFilter], input: URL, output: URL, scratch: URL,
-        removedSilence: ([Range<Int64>]) -> Void = { _ in }
+        consumingInput: Bool = false, removedSilence: ([Range<Int64>]) -> Void = { _ in }
     ) throws {
-        var current = input
-        var made: [URL] = []
-        defer { made.forEach { try? FileManager.default.removeItem(at: $0) } }
+        /// Remove only a file this chain owns. The caller owns the final
+        /// destination, including a partial write on failure.
+        func discard(_ url: URL?) {
+            if let url { try? FileManager.default.removeItem(at: url) }
+        }
+        var temporary = consumingInput ? input : nil
+        defer { discard(temporary) }
+        try Task.checkCancellation()
         for (index, filter) in filters.enumerated() {
+            let previous = temporary
+            defer { discard(previous) }
             let next = index == filters.count - 1 ? output : scratch.appendingPathComponent(".pass-\(UUID().uuidString).caf")
-            if next != output { made.append(next) }
-            try apply(filter, from: current, to: next, removedSilence: removedSilence)
-            current = next
+            temporary = next == output ? nil : next
+            // Close the pass's files before unlinking its input. Even a
+            // four-pass trim then needs space for only two renders (FU166).
+            try autoreleasepool {
+                try apply(filter, from: previous ?? input, to: next, removedSilence: removedSilence)
+            }
+            try Task.checkCancellation()
         }
         if filters.isEmpty {
             try FileManager.default.copyItem(at: input, to: output)
@@ -304,19 +316,36 @@ enum AudioFilterRunner {
         let destination = try makeOutput(output, format: engine.manualRenderingFormat)
         let piece = try buffer(engine.manualRenderingFormat, frames: engine.manualRenderingMaximumFrameCount)
         let target = AVAudioFramePosition((Double(source.length) / factor).rounded())
-        while engine.manualRenderingSampleTime < target {
+        try renderTempo(to: target, position: { engine.manualRenderingSampleTime }) { left in
+            let status = try engine.renderOffline(min(piece.frameCapacity, AVAudioFrameCount(clamping: left)), to: piece)
+            if status == .success { try destination.write(from: piece) }
+            return status
+        }
+    }
+
+    /// Calls `render`, with the frames still to come, until `position` is at
+    /// `target`. A render that stands still is asked again after a moment;
+    /// after `tries` in a row it has stopped for good, and the edit fails
+    /// rather than hold up every other one (B478). The limit, about ten
+    /// seconds, is a guess: no render is known to stand still and go on.
+    static func renderTempo(
+        to target: AVAudioFramePosition,
+        tries: Int = 1_000,
+        position: () -> AVAudioFramePosition,
+        render: (AVAudioFramePosition) throws -> AVAudioEngineManualRenderingStatus
+    ) throws {
+        var still = 0
+        var reached = position()
+        while reached < target {
             try Task.checkCancellation()
-            let frames = AVAudioFrameCount(min(Int64(piece.frameCapacity), target - engine.manualRenderingSampleTime))
-            switch try engine.renderOffline(frames, to: piece) {
-            case .success:
-                try destination.write(from: piece)
-            case .insufficientDataFromInputNode, .cannotDoInCurrentContext:
-                continue
-            case .error:
-                throw AudioEditError.renderFailed("the tempo change stopped") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed))
-            @unknown default:
+            let status = try render(target - reached)
+            let now = position()
+            still = now > reached ? 0 : still + 1
+            reached = now
+            guard status != .error, still < tries else {
                 throw AudioEditError.renderFailed("the tempo change stopped") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed))
             }
+            if still > 0 { Thread.sleep(forTimeInterval: 0.01) }
         }
     }
 
@@ -433,51 +462,59 @@ enum AudioFilterRunner {
 
     // MARK: Silence
 
-    /// Removes silence as `removal` says: a pass measures the level of every
-    /// window, then a pass copies all but the silences removed.
+    /// Find the gaps while measuring, then copy everything between them.
     private static func removeSilence(
         _ removal: AudioBuiltInFilter.SilenceRemoval, from input: URL, to output: URL
     ) throws -> [Range<Int64>] {
         let source = try openInput(input)
-        let rate = source.processingFormat.sampleRate
-        let window = max(1, Int64((removal.window * rate).rounded()))
-        let levels = try windowLevels(source, window: window, detection: removal.detection)
-        let total = source.length
-        let removed = silencesToRemove(levels: levels, window: window, total: total, removal: removal, rate: rate)
+        let removed = try silencesToRemove(in: source, removal: removal)
 
-        source.framePosition = 0
         let destination = try makeOutput(output, format: source.processingFormat)
         let piece = try buffer(source.processingFormat)
         var position: Int64 = 0
-        for range in removed + [total..<total] {
-            // Copies the sound up to the next removed silence, then skips it.
-            while position < range.lowerBound {
+        /// Copy up to a gap or the end without duplicating the gap list.
+        func copy(until end: Int64) throws {
+            while position < end {
                 try Task.checkCancellation()
                 source.framePosition = position
-                let frames = AVAudioFrameCount(min(Int64(chunk), range.lowerBound - position))
+                let frames = AVAudioFrameCount(min(Int64(chunk), end - position))
                 try source.read(into: piece, frameCount: frames)
                 guard piece.frameLength > 0 else { break }
                 try destination.write(from: piece)
                 position += Int64(piece.frameLength)
             }
-            position = max(position, range.upperBound)
         }
+        for range in removed {
+            try copy(until: range.lowerBound)
+            position = range.upperBound
+        }
+        try copy(until: source.length)
         // The editor needs exactly the spans omitted from this render.
         return removed
     }
 
-    /// The level of each `window`-frame window of `source`: its loudest
-    /// channel's peak or RMS.
-    private static func windowLevels(_ source: AVAudioFile, window: Int64, detection: AudioBuiltInFilter.SilenceRemoval.Detection) throws -> [Double] {
-        var levels: [Double] = []
+    /// Hand off each peak or RMS as soon as its window ends (FU167).
+    /// A false reply ends the scan, even in the middle of a read buffer.
+    private static func scanWindows(
+        _ source: AVAudioFile, window: Int64, detection: AudioBuiltInFilter.SilenceRemoval.Detection,
+        from start: Int64, visit: (Range<Int64>, Double) -> Bool
+    ) throws {
+        source.framePosition = start
+        var position = start
         var accumulated = [Double](repeating: 0, count: Int(source.processingFormat.channelCount))
         var filled: Int64 = 0
         let piece = try buffer(source.processingFormat)
-        func finishWindow() {
-            let level = accumulated.map { detection == .rms ? sqrt($0 / Double(filled)) : $0 }.max() ?? 0
-            levels.append(level)
-            accumulated = accumulated.map { _ in 0 }
+        /// Every channel has the same frame count, even for the short
+        /// final window. Only the loudest needs a square root.
+        func finishWindow() -> Bool {
+            let maximum = accumulated.max() ?? 0
+            let level = detection == .rms ? sqrt(maximum / Double(filled)) : maximum
+            let end = position + filled
+            let more = visit(position..<end, level)
+            for channel in accumulated.indices { accumulated[channel] = 0 }
+            position = end
             filled = 0
+            return more
         }
         while source.framePosition < source.length {
             try Task.checkCancellation()
@@ -492,11 +529,10 @@ enum AudioFilterRunner {
                         : max(accumulated[channel], abs(sample))
                 }
                 filled += 1
-                if filled == window { finishWindow() }
+                if filled == window && !finishWindow() { return }
             }
         }
-        if filled > 0 { finishWindow() }
-        return levels
+        if filled > 0 { _ = finishWindow() }
     }
 
     /// The frame ranges to remove, in order, given each window's level, as
@@ -518,20 +554,27 @@ enum AudioFilterRunner {
     ///   after; a negative one starts it again with the next sound, counting
     ///   afresh, so every long silence is shortened to `stopDuration` plus
     ///   `stopSilence`. Silence before the first sound never counts.
-    static func silencesToRemove(
-        levels: [Double],
-        window: Int64,
-        total: Int64,
-        removal: AudioBuiltInFilter.SilenceRemoval,
-        rate: Double
-    ) -> [Range<Int64>] {
+    private static func silencesToRemove(
+        in source: AVAudioFile, removal: AudioBuiltInFilter.SilenceRemoval
+    ) throws -> [Range<Int64>] {
+        let rate = source.processingFormat.sampleRate
+        let total = source.length
+        /// Express each duration in whole frames at this file's rate.
         func frames(_ seconds: TimeInterval) -> Int64 { Int64((seconds * rate).rounded()) }
-        /// The frames of window `index`.
-        func span(_ index: Int) -> Range<Int64> { (Int64(index) * window)..<min(total, Int64(index + 1) * window) }
-        /// Whether window `index` is quiet as `threshold` hears it: at or
-        /// below it, as is the window before it, if any.
-        func isQuiet(_ index: Int, threshold: Double) -> Bool {
-            levels[index] <= threshold && (index == 0 || levels[index - 1] <= threshold)
+        let window = max(1, frames(removal.window))
+        /// A retained opening can reach back arbitrarily far. Seek there
+        /// on the original window grid, including the preceding window for
+        /// the new threshold. Count only the frames after the requested cut.
+        func windows(from start: Int64, threshold: Double, visit: (Range<Int64>, Bool) -> Bool) throws {
+            let aligned = (start / window) * window
+            let first = max(0, aligned - window)
+            var previousQuiet = true
+            try scanWindows(source, window: window, detection: removal.detection, from: first) { span, level in
+                let quiet = level <= threshold
+                defer { previousQuiet = quiet }
+                guard span.upperBound > start else { return true }
+                return visit(max(start, span.lowerBound)..<span.upperBound, quiet && previousQuiet)
+            }
         }
         var ranges: [Range<Int64>] = []
         /// Adds `range` to those removed, joined to the last when they meet.
@@ -552,8 +595,8 @@ enum AudioFilterRunner {
             var counted: Int64 = 0
             var found = 0
             var begin: Int64?
-            search: for index in levels.indices where !isQuiet(index, threshold: removal.startThreshold) {
-                let windowFrames = span(index)
+            try windows(from: 0, threshold: removal.startThreshold) { windowFrames, quiet in
+                guard !quiet else { return true }
                 var position = windowFrames.lowerBound
                 while position < windowFrames.upperBound {
                     // The frame that makes the count pass `needed`.
@@ -566,10 +609,11 @@ enum AudioFilterRunner {
                     counted = 0
                     if found >= removal.startPeriods {
                         begin = passing
-                        break search
+                        return false
                     }
                     position = passing + 1
                 }
+                return true
             }
             // Without enough sound, nothing is left.
             guard let begin else {
@@ -598,10 +642,9 @@ enum AudioFilterRunner {
             keepLeft -= kept
             remove((position + kept)..<end)
         }
-        for index in Int(copyFrom / window)..<levels.count {
-            let windowFrames = span(index)
-            var position = max(windowFrames.lowerBound, copyFrom)
-            guard isQuiet(index, threshold: removal.stopThreshold) else {
+        try windows(from: copyFrom, threshold: removal.stopThreshold) { windowFrames, quiet in
+            var position = windowFrames.lowerBound
+            guard quiet else {
                 // Sound: a negative count copies again from here.
                 heardSound = true
                 silentRun = 0
@@ -609,8 +652,7 @@ enum AudioFilterRunner {
                     isCopying = true
                     periods = 0
                 }
-                if !isCopying { keepWhatIsLeft(from: position, to: windowFrames.upperBound) }
-                continue
+                return true
             }
             while position < windowFrames.upperBound {
                 guard isCopying else {
@@ -631,9 +673,16 @@ enum AudioFilterRunner {
                     isCopying = false
                     keepLeft = keptAfterStopping
                     remove(passing..<(passing + 1))
+                    // A positive stop never resumes. Nothing farther
+                    // along can change the answer.
+                    if !restarts {
+                        keepWhatIsLeft(from: passing + 1, to: total)
+                        return false
+                    }
                 }
                 position = passing + 1
             }
+            return true
         }
         return ranges
     }

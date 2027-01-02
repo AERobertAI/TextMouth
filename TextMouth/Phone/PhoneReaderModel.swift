@@ -422,10 +422,7 @@ final class PhoneReaderModel {
             guard let words = self.restartEndedSleepTimer(in: reader) else {
                 return reader.restartOrStartLastSleepTimer()
             }
-            PhoneSheetFarewell.say([words], thenRun: { [weak self, weak reader] in
-                guard let self, let reader else { return }
-                self.playAfterItsWords(reader)
-            })
+            PhoneSheetFarewell.say([words], thenRun: self.playAfterTimerWords(in: reader))
         }
         #endif
     }
@@ -576,7 +573,7 @@ final class PhoneReaderModel {
     /// starts again, as Restart Sleep Timer starts it, in the book it paused,
     /// though another may be on the screen, or loading there. That one once
     /// played in its place. The book is left for the caller to start once the
-    /// words have been said (`playBookAfterShake()`), as the Sleep Timer sheet
+    /// words have been said (`playAfterTimerWords(in:)`), as the Sleep Timer sheet
     /// does, so speech doesn't cover them.
     ///
     /// - Returns: What to say, "Timer restarted: 30 minutes.", or nil when
@@ -593,17 +590,9 @@ final class PhoneReaderModel {
         return PhoneAnnouncer.joined(startAgain(last, in: reader).map(\.message))
     }
 
-    /// Plays the book a shake has restarted the timer of, once the words have
-    /// been said (`restartSleepTimerAfterShake(at:)`), unless it plays already
-    /// or waits to.
-    func playBookAfterShake() {
-        guard let heard = heardReader() else { return }
-        playAfterItsWords(heard)
-    }
-
     /// The AirPods' restart gesture (FR98) in `reader`'s book: a sleep timer
     /// that has ended starts again, and the book is left for the caller to
-    /// start once the words have been said (`playAfterItsWords(_:)`). The two
+    /// start once the words have been said (`playAfterTimerWords(in:)`). The two
     /// once began together, which made the words hard to hear (B131).
     ///
     /// - Returns: What to say, "Timer restarted: 30 minutes.", or nil, with
@@ -637,15 +626,39 @@ final class PhoneReaderModel {
                 + collect { reader.restartSleepTimer(startPlaybackIfNeeded: false) }.map(\.message)
         invalidate()
         guard let words = PhoneAnnouncer.joined(said) else { return }
-        reader.sayInTheBooksVoiceThenPlay(words)
+        reader.sayInTheBooksVoiceThenPlay(words, forSleepTimer: true)
         // Refused by the system, as during a call, neither is heard.
         reader.haltSleepTimerOverSilence()
     }
 
-    /// Plays `heard`'s book, on the screen or behind it, once the words of its
-    /// timer have been said, unless it plays already or waits to.
-    private func playAfterItsWords(_ heard: ReaderViewModel) {
-        if heard === reader { playUnlessUnderWay(heard) } else { heard.playUnlessUnderWay() }
+    /// A sheet or gesture may wait several seconds for VoiceOver. Only the
+    /// timer just announced may start its book, even when a replacement
+    /// has the same owner and duration (B414), and none once the headphones
+    /// have gone, as the book would play on the speaker (B508).
+    static func actionForCurrentTimer(
+        in reader: ReaderViewModel, perform: @escaping @MainActor () -> Void
+    ) -> @MainActor () -> Void {
+        let generation = reader.sleepTimerService.generation
+        let outputsLost = reader.outputsLost
+        return { [weak reader] in
+            guard let reader, reader.outputsLost == outputsLost,
+                  reader.canPlayForSleepTimer(generation: generation) else { return }
+            perform()
+        }
+    }
+
+    /// The AirPods name a reader. A shake restarts the one heard, which may
+    /// be behind the screen's book. Remember it before saying the words.
+    func playAfterTimerWords(in book: ReaderViewModel? = nil) -> (@MainActor () -> Void)? {
+        guard let heard = book ?? heardReader() else { return nil }
+        return Self.actionForCurrentTimer(in: heard) { [weak self, weak heard] in
+            guard let self, let heard else { return }
+            if heard === self.reader {
+                self.playUnlessUnderWay(heard)
+            } else if heard === self.heardReader() {
+                heard.playUnlessUnderWay(forSleepTimer: true)
+            }
+        }
     }
 
     /// Plays the screen's book, once it has loaded, unless it plays already or
@@ -702,11 +715,13 @@ final class PhoneReaderModel {
     /// - Parameter afterMenu: Whether the Book Actions menu's item was
     ///   pressed, which closes the menu: with VoiceOver on, the words wait
     ///   out the return of its focus to the button (`PhoneSpeakInfo`).
+    /// - Parameter chosen: The reader whose book supplied an open menu.
+    ///   Its summary is still that book's after automatic advance.
     /// - Returns: The words said, or nil when nothing was (no book is open,
     ///   or the press stopped the app's voice).
     @discardableResult
-    func speakInfo(_ detail: SummaryDetail, now: Date = Date(), afterMenu: Bool = false) -> String? {
-        guard let reader else { return nil }
+    func speakInfo(_ detail: SummaryDetail, now: Date = Date(), afterMenu: Bool = false, for chosen: ReaderViewModel? = nil) -> String? {
+        guard let reader = chosen ?? reader else { return nil }
         let settings = reader.settingsViewModel
         return infoSpeaker.press(
             detail,

@@ -498,6 +498,33 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         }
     }
 
+    /// The place of library.json's books (FU132): after everything else but the file's number. A file that was cut off then
+    /// still has what no book's record holds: the folders with the IDs that feeds and the sync know them by, the sort
+    /// settings, the Reading List, and a later TextMouth's sections.
+    enum BooksLast {
+        /// The books' member up to its first row. Inside a string its quotes would be escaped.
+        private static let opening = Data("\"\(CodingKeys.books.rawValue)\":[".utf8)
+
+        /// `index`, a library encoded with its keys sorted, with the books moved behind the rest. `arrangement` is the same
+        /// library encoded without books: the two differ in what its brackets hold and in nothing else. Without books, or
+        /// should they differ elsewhere, `index` stays as it is, which every version reads just as well.
+        static func moved(in index: Data, arrangement: Data) -> Data {
+            let rows = zip(index, arrangement).prefix { $0 == $1 }.count
+            let books = rows - opening.count, rest = arrangement.dropFirst(rows + 1)
+            guard books > 0, index[books..<rows] == opening, rest.first == UInt8(ascii: ","), index.suffix(rest.count) == rest else {
+                return index
+            }
+            return index[..<books] + rest.dropFirst().dropLast() + Data(",".utf8)
+                + index[books..<(index.count - rest.count)] + Data("}".utf8)
+        }
+
+        /// What `file`, a library.json that can't be read as a whole, holds before its books, as JSON of its own. Nil for one
+        /// that was cut off before them, and for one from before 0.6.22, whose books came first.
+        static func arrangement(before file: Data) -> Data? {
+            StoredKeyScan.comma(beforeMemberStartingWith: opening, in: file).map { file[..<$0] + Data("}".utf8) }
+        }
+    }
+
     /// The names of library.json's sections that this version knows. Not
     /// private: the salvage of an index that cannot be read as a whole
     /// keeps every other section too (`SalvagedLibraryArrangement`).
@@ -1014,6 +1041,45 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         equivalence: FolderPathEquivalence = .library
     ) -> Bool {
         (try? renameFolderThrowing(id: id, to: newName, equivalence: equivalence)) != nil
+    }
+
+    /// Gives a folder the place where its books were found, when it has none left and that place has no row: it was renamed
+    /// or moved, by TextMouth shortly before a quit that library.json missed, or in the Finder (B381). Taken for a new
+    /// folder, it would be in the library twice, and a sync would send each of its books as moved.
+    /// - Parameter moves: by the folder that such books were listed in, the folders that their rows name now.
+    mutating func followBooks(_ moves: [String: Set<String>]) {
+        // Children first. A child renamed as well as its parent can
+        // already be in its new place when we come to the parent's books.
+        var followed = Set<String>()
+        for from in moves.keys.sorted(by: >) {
+            for to in moves[from, default: []].sorted() {
+                let old = FolderSubtree.components(of: from), new = FolderSubtree.components(of: to)
+                let alike = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
+                // The highest folder that fits took those in it along.
+                for below in stride(from: min(alike, old.count - 1, new.count - 1), through: 0, by: -1) {
+                    let gone = FolderSubtree(rootPath: FolderSubtree.path(from: old.dropLast(below)), equivalence: .library)
+                    let found = FolderSubtree(rootPath: FolderSubtree.path(from: new.dropLast(below)), equivalence: .library)
+                    guard let row = folders.firstIndex(where: { $0.fullPath == gone.rootPath }),
+                          !hasBooks(inFolderTree: gone.rootPath) else { continue }
+                    // A split or a merge of books isn't a folder rename.
+                    // Every path inside either tree must match on both
+                    // sides, except a child we already followed within it.
+                    let cameAlong = moves.allSatisfy { source, places in
+                        let before = gone.relativeComponents(of: source)
+                        return places.allSatisfy { destination in
+                            let after = found.relativeComponents(of: destination)
+                            return before == after || (followed.contains(source) && before?.isEmpty == false && after?.isEmpty == false)
+                        }
+                    }
+                    guard cameAlong, (try? validateRelocation(of: gone, to: found.rootPath, vacating: nil)) != nil else { continue }
+                    relocate(gone, to: found.rootPath)
+                    folders[row].name = new[new.count - 1 - below]
+                    folders[row].parentPath = FolderSubtree.path(from: new.dropLast(below + 1))
+                    followed.insert(from)
+                    break
+                }
+            }
+        }
     }
 
     // MARK: - Folder Path Resolution

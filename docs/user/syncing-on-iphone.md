@@ -39,6 +39,7 @@ If you move or rename the folder, the bookmark is renewed.
 If you delete it, so that it is in Recently Deleted, it counts as gone: the status line says "TextMouth can't find the TextMouth Sync folder in iCloud Drive.
 It may have been moved or deleted, or iCloud Drive signed out.
 Your library on this iPhone is as it was."
+"There isn't enough free space on the disk." means that the iPhone is full, not iCloud Drive.
 
 What sync refuses is the Mac's list, with two sentences of the iPhone's own:
 - "Sync needs a library kept on this iPhone, and this one isn't."
@@ -140,7 +141,7 @@ With sync on, removing a book removes it from your other libraries too, and Reco
 For a book only in the cloud, you still need access to its files in the original sync folder.
 
 ## What isn't synced yet on the iPhone
-<!-- id: iphone-not-yet; keys: settings, feeds, text edits, Remove Download; src: TextMouth/Models/Sync/SyncProjection.swift; status: incomplete; issues: FR43 -->
+<!-- id: iphone-not-yet; keys: settings, feeds, text edits, Remove Download; src: TextMouth/Models/Sync/SyncProjection.swift; status: incomplete; issues: FR134 -->
 
 What the Mac's page lists as not synced is not synced here either.
 The iPhone's own settings are separate from the Mac's.

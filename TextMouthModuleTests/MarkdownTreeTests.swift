@@ -156,6 +156,14 @@ final class MarkdownTreeTests: XCTestCase {
     /// characters pass through byte for byte.
     func testEntitiesAndOddCharacters() {
         XCTAssertEqual(first(.text, in: "&amp;&#65;&copy;") { $0.literal }, "&A©")
+        // Named entities are found by halving a table in the order of their names (TL148): its first and its last, one name
+        // that begins two others, a text of two characters, and the longest name.
+        XCTAssertEqual(first(.text, in: "&AElig;&zwnj;|&not;&notin;&notinE;|&CounterClockwiseContourIntegral;") { $0.literal },
+                       "Æ\u{200C}|¬∉⋹\u{338}|∳")
+        // A name cut short, one letter longer, in other capitals, or before the first and after the last stays as written.
+        for name in ["no", "nota", "NOT", "AAA", "zzz"] {
+            XCTAssertEqual(first(.text, in: "&\(name);") { $0.literal }, "&\(name);")
+        }
         XCTAssertEqual(first(.paragraph, in: "a\u{0}b") { $0.children.map(\.literal).joined() }, "a\u{FFFD}b")
         let odd = "Cafe\u{301} 👩‍👧 שלום \u{200B}\u{A0}"
         XCTAssertEqual(first(.text, in: odd) { $0.literal }, odd)

@@ -139,6 +139,8 @@
 #define APP_CELLS "_' xdpqmrw"
 #define RAISES CELL(D1 | D2 | D3 | D5 | OWN_DOTS)
 #define LOWERS CELL(D2 | D4 | D5 | D6 | OWN_DOTS)
+/* ⣐ between two blanks parts two words for liblouis alone: `place_own_cells` takes all three out of the print (`part_signs`). */
+#define PARTS_WORDS CELL(D5 | OWN_DOTS)
 
 /* Print's superscripts and subscripts, from ⁰ to ₜ (`LEVELS`). */
 #define FIRST_RAISED 0x2070
@@ -1813,6 +1815,7 @@ static const struct {
 		{0, 0},
 		{D4 | D5 | D6, 0},
 		{D3, 0},
+		{D5, PARTS_WORDS},
 };
 
 /* Whether `cells[i]`, when it is before `end`, is a digit. */
@@ -2844,6 +2847,11 @@ place_own_cells(translation *t) {
 	for (int k = 0; k < t->length;) {
 		widechar print = t->chars[k];
 		int length = own_cell_at(t, k, &print);
+		if (length > 0 && print == PARTS_WORDS) {
+			if (count > 0 && t->chars[count - 1] == ' ') count--;
+			k += length + (k + length < t->length && t->chars[k + length] == ' ');
+			continue;
+		}
 		if (length > 0 && (print == FIRST_RAISED || print == FIRST_LOWERED)) {
 			level = print;
 			print = 0;
@@ -3522,6 +3530,12 @@ part_letters(const widechar *cells, int i, int end, int begins, cell_list *out) 
 	};
 	/* "Littleover", a town. */
 	if (begins_with(cells, i, end, "llov]")) return i;
+	/* The full stop of "Omaha." ⠠⠕⠍⠁⠓⠁⠲, which the table reads as in "haddock": "dd" never ends a word (EBAE XIII §42). */
+	if (begins_with(cells, i, end, "ha4") && only_trailing_marks(cells, i + 2, end)) {
+		put_cells(out, cells, i, i + 2);
+		put_cell(out, OWN_DOTS);
+		return i + 2;
+	}
 	for (size_t k = 0; k < sizeof lookalikes / sizeof lookalikes[0]; k++) {
 		int after = i + (int)strlen(lookalikes[k].letters);
 		if (after >= end || (lookalikes[k].is_first == !begins && lookalikes[k].is_first >= 0) || !begins_with(cells, i, end, lookalikes[k].letters)) continue;
@@ -4366,7 +4380,107 @@ sign_ellipsis(const widechar *cells, int start, int end, int n, int flag, cell_l
 	}
 }
 
-/* What `rewrite_words` writes a word with: `sign_dotted_letters`, `sign_ellipsis`, and `repeat_capitals`, which have
+/* Whether the sign at `cells[i]`, before `end`, is an asterisk ⠔⠔, EBAE's for every reference mark (Rule IV §21), or "[" ⠠⠶. */
+static int
+is_note_sign(const widechar *cells, int i, int end) {
+	return i + 1 < end && ((cells[i] == CELL_35 && cells[i + 1] == CELL_35) ||
+			(cells[i] == CELL_6 && cells[i + 1] == CELL_2356 && (i == 0 || cells[i - 1] != CELL_6)));
+}
+
+/* Whether nothing but closing marks stands from `cells[i]` to the end of its word at `end`, or to a dash, a slash, or a hyphen. One
+   with a number after it may be the minus of "(-5)", and tells nothing. */
+static int
+closes_word(const widechar *cells, int i, int end) {
+	for (; i < end; i++) {
+		if (dash_or_slash(cells, i, end) || (cells[i] == CELL_36 && !is_number_at(cells, i + 1, end))) return 1;
+		if (!is_closing_mark(cells[i])) return 0;
+	}
+	return 1;
+}
+
+/*
+ * Whether a sign that no letter begins is at `cells[i]`, after the marks at the end of a word in `cells[start..end)`, a part of
+ * the text that begins at `cells[0]`: an asterisk, "[", "(" ⠶, a number ⠼, or its dollar sign ⠲. "ea", "bb", "cc", "dd", "ff",
+ * and "gg" stand only "between letters and/or contractions within a word" (EBAE XIII §42), so a lower sign before such a sign
+ * is a mark: "home,*" ⠓⠕⠍⠑⠂⠔⠔, "end."[29]" ⠢⠙⠲⠴⠠⠶⠼⠃⠊⠶⠄. A note's sign may stand right after the letters too: "home**",
+ * "home*1", and "that[29]", where ⠞ alone is the word.
+ */
+static int
+is_sign_after_word(const widechar *cells, int start, int i, int end) {
+	widechar before = cells[i - 1];
+	int is_note = is_note_sign(cells, i, end);
+	/* One before a dash or a hyphen closes, as the last of "(old 47(1)) -- old" and "((x))-old" (B147). */
+	int is_bracket = cells[i] == CELL_2356 && !closes_word(cells, i + 1, end) && !is_note_sign(cells, i + 1, end);
+	int is_number = is_number_at(cells, i, end);
+	int is_dollar = cells[i] == CELL_256 && is_number_at(cells, i + 1, end);
+	int after = i + 1;
+	if (!(is_note || is_bracket || is_number || is_dollar) || opens_word(cells, start, i)) return 0;
+	/* With no word before it ⠆ is "be" ("bebled" ⠆⠼⠙), and ⠄ and ⠲ belong to the number: "'5", "$5". */
+	if (is_one_of(before, "12346'") && opens_word(cells, start, i - 1)) return 0;
+	if (!is_trailing_mark(before)) {
+		if (!is_note || cells[i] != CELL_35) return is_note && is_number_at(cells, i + 2, end);
+		/* ⠔⠔ alone may be "inin", "feminine", and the first of the five cells of "within**" is the word's. */
+		while (after < end && cells[after] == CELL_35) after++;
+		return (after - i) % 2 == 0 && (before != CELL_35 || (i - 2 >= start && cells[i - 2] != CELL_35)) &&
+				(after - i > 2 || is_number_at(cells, after, end));
+	}
+	/* ⠲ after "]" and the like is a full stop before a note's number. */
+	if (is_dollar) return is_one_of(before, "12368");
+	while (is_number && (is_digit_at(cells, after, end) || is_number_mark(cells, after, end))) after++;
+	/* ⠼ is "ble" in "malleableize" ⠍⠁⠇⠇⠂⠼⠊⠵⠑. */
+	if (is_number && after < end && is_letter_cell(cells[after])) return 0;
+	/* A bracket before the sign has to close one, and opens one in "(that(53))". */
+	if (before == CELL_2356)
+		return is_pair_open(cells, i - 2, -1, i - 1, CELL_2356) && !(is_number && after < end && cells[after] == CELL_2356);
+	if (is_bracket) return !is_pair_open(cells, i - 1, -1, i, CELL_2356);
+	/* "§5" is ⠎⠄⠼⠑, and "p.5" and "ch.5" are a page and a chapter. */
+	if (is_number && (before == CELL_3 || before == CELL_256)) {
+		/* The ⠲ in "old[$5]" and "old($5)" belongs to the price. After
+		   a closing bracket, as in "(old).5", it still ends the sentence. */
+		if (before == CELL_256 && cells[i - 2] == CELL_2356 &&
+				((i - 3 >= start && cells[i - 3] == CELL_6) || !is_pair_open(cells, i - 3, -1, i - 2, CELL_2356)))
+			return 0;
+		return is_trailing_mark(cells[i - 2]) || (before == CELL_256 && i - 3 >= start && is_upper_sign(cells[i - 3]));
+	}
+	return before != CELL_36;
+}
+
+/* Whether the ellipsis ⠄⠄⠄ begins at `cells[i]`, inside the word `cells[start..end)`, and parts two words, as British print has
+   it, "said...that" ⠎⠙⠄⠄⠄⠞. One letter before it is a letter in "d...n", where others are left out, and in "E...eleven". */
+static int
+is_ellipsis_between(const widechar *cells, int start, int i, int end) {
+	static const widechar ellipsis[] = {CELL_3, CELL_3, CELL_3};
+	int after = i + 3;
+	if (i <= start || !has_cells(cells, i, end, ellipsis, 3) || cells[i - 1] == CELL_3 || opens_word(cells, start, i) ||
+			only_trailing_marks(cells, after, end) || cells[after] == CELL_3)
+		return 0;
+	if (!is_letter_cell(cells[i - 1]) || !opens_word(cells, start, i - 1)) return 1;
+	if (cells[after] == CELL_6 && after + 1 < end) after++;
+	return cells[after] != cells[i - 1] && !(is_letter_cell(cells[after]) && only_trailing_marks(cells, after + 1, end));
+}
+
+/* Writes the word `cells[start..end)` of contracted EBAE with each sign that ends a word (`is_sign_after_word`), and an
+   ellipsis between two, as a word of its own, so that liblouis reads the marks and the word sign before it as at a blank. */
+static void
+part_signs(const widechar *cells, int start, int end, int n, int flag, cell_list *out) {
+	(void)n;
+	(void)flag;
+	int after_ellipsis = -1;
+	for (int i = start; i < end; i++) {
+		int is_ellipsis = is_ellipsis_between(cells, start, i, end);
+		/* A mark after the ellipsis is its own, and a bracket or ⠦ may open what follows. */
+		if (is_ellipsis && (!is_trailing_mark(cells[i + 3]) || cells[i + 3] == CELL_236 || cells[i + 3] == CELL_2356)) after_ellipsis = i + 3;
+		if (is_ellipsis || i == after_ellipsis || (i > start && is_sign_after_word(cells, start, i, end))) {
+			put_cell(out, CELL_BLANK);
+			put_cell(out, PARTS_WORDS);
+			put_cell(out, CELL_BLANK);
+			start = i;
+		}
+		put_cell(out, cells[i]);
+	}
+}
+
+/* What `rewrite_words` writes a word with: `sign_dotted_letters`, `sign_ellipsis`, `repeat_capitals`, and `part_signs`, which have
    no use for its `flag`; `sign_numbers`, whose `flag` says whether the table is contracted; or
    `fix_ebae_word`, whose says whether it reads ⠰ (`has_letter_sign`). */
 typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int flag, cell_list *out);
@@ -4425,7 +4539,8 @@ rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *co
 
 /*
  * Rewrites what liblouis misreads in EBAE's cells `cells[0..n)`: the ellipses
- * (`sign_ellipsis`), the capitals (`repeat_capitals`), and the numbers
+ * (`sign_ellipsis`), the capitals (`repeat_capitals`), in contracted EBAE the
+ * words before a note's sign (`part_signs`), and the numbers
  * (`sign_numbers`), when `signs` is set, and then, in contracted EBAE, the
  * stammered words (`spell_stammers`), `signs` again, all others (`fix_ebae_word`),
  * and how far a letter sign reaches (`end_letter_signs`). Returns the new cells, which the caller frees, and
@@ -4442,6 +4557,7 @@ fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int
 	} passes[] = {
 			{signs, 0, sign_ellipsis},
 			{signs, 0, repeat_capitals},
+			{signs && emphasis->contracted, 0, part_signs},
 			{signs, emphasis->contracted, sign_numbers},
 			{signs && emphasis->contracted, emphasis->has_letter_sign, spell_stammers},
 			{emphasis->contracted, emphasis->has_letter_sign, fix_ebae_word},
@@ -4624,6 +4740,13 @@ ueb_opening_at(const widechar *cells, int i, int stop, widechar *before) {
 	return 0;
 }
 
+/* Whether "%" ⠨⠴, "+" ⠐⠖, or "×" ⠐⠦ is at `cells[i]`, before `end`, whose last cell is a mark for liblouis: "B+" read "But+". */
+static int
+is_sign_like_mark(const widechar *cells, int i, int end) {
+	return i >= 0 && i + 1 < end && ((cells[i] == CELL_46 && cells[i + 1] == CELL_356) ||
+			(cells[i] == CELL_5 && (cells[i + 1] == CELL_235 || cells[i + 1] == CELL_236)));
+}
+
 /*
  * The length of the sign that ends right before `cells[i]`, and begins at
  * `cells[first]` or later, that may stand between a word standing alone and a
@@ -4641,7 +4764,7 @@ ueb_closing_before(const widechar *cells, int first, int i) {
 		return 0;
 	if (i - 2 >= first && ueb_bracket_at(cells, i - 2, i, 1) == 2) return 2;
 	if (mark == CELL_2356) return prefix == CELL_6 ? 2 : 0;
-	if (mark == CELL_36 || !is_trailing_mark(mark)) return 0;
+	if (mark == CELL_36 || !is_trailing_mark(mark) || is_sign_like_mark(cells, i - 2, i)) return 0;
 	if (mark == CELL_356 && (prefix == CELL_45 || prefix == CELL_456)) return 2;
 	return (mark == CELL_356 || mark == CELL_3) && prefix == CELL_6 ? 2 : 1;
 }
@@ -4662,19 +4785,67 @@ skip_ueb_number(const widechar *cells, int i, int end) {
 	return i;
 }
 
-/* Whether ⠂ ⠆ ⠒ or ⠖ at `cells[i]`, or ⠲ after a closing bracket, has a sign after it that no
-   letter begins, and so is a mark: "ea", "bb", "cc", and "ff" stand between letters alone
-   (10.6.5). Such a sign is a slash ⠸⠌ or ⠸⠡, "http://" ⠓⠞⠞⠏⠒⠸⠌⠸⠌, an opening bracket, a
-   number ⠼, or a note's sign, which follows a mark, "home,*" ⠓⠕⠍⠑⠂⠐⠔: an asterisk ⠐⠔, a
-   dagger ⠈⠠⠹ or ⠈⠠⠻ (3.3), "§" ⠘⠎, or "¶" ⠘⠏ (3.20). The word begins at `cells[start]`. */
+/* The length of the quotation mark at `cells[i]`, before `cells[end]`: ⠦ or ⠴, alone or after ⠠, ⠘ or ⠸, or ⠠⠶; 0 for none. */
+static int
+ueb_quote_at(const widechar *cells, int i, int end) {
+	int has_prefix = i < end && is_one_of(cells[i], ",^_");
+	widechar mark = i + has_prefix < end ? cells[i + has_prefix] : CELL_BLANK;
+	return mark == CELL_236 || mark == CELL_356 || (mark == CELL_2356 && has_prefix && cells[i] == CELL_6) ? has_prefix + 1 : 0;
+}
+
+/* Where the quotation marks at `cells[i]` end that belong to the mark before them, and the question marks: those that close,
+   and ⠦ with no letter after it. */
+static int
+skip_closing_quotes(const widechar *cells, int i, int end) {
+	int length;
+	while ((length = ueb_quote_at(cells, i, end)) > 0) {
+		int after = i + length;
+		if (cells[after - 1] == CELL_236 && after < end && ueb_quote_at(cells, after, end) == 0 &&
+				(is_letter_cell(cells[after]) || is_upper_sign(cells[after]) || cells[after] == CELL_6))
+			break;
+		i = after;
+	}
+	return i;
+}
+
+/* Whether a sign that is part of no word is at `cells[i]`, before `end`, where a contraction can't be either: a number ⠼, a
+   mark but those that are "ea", "bb", "cc", "ff", and "gg" too, a bracket, or a sign of two cells (sections 3 and 7). */
+static int
+is_ueb_sign_at(const widechar *cells, int i, int end) {
+	static const struct {
+		widechar prefix;
+		const char *next;
+	} signs[] = {
+			{CELL_5, "96-8/7"}, /* * + − × ÷ = */
+			{CELL_4, "a&<>59slecyfn,"}, /* @ & < > ^ ~ $ £ € ¢ ¥ ₣ ₦ † ‡ */
+			{CELL_45, "spcrtj"}, /* § ¶ © ® ™ ° */
+			{CELL_46, "0-"}, /* % _ */
+			{CELL_456, "/*?\\"}, /* / \ # | */
+	};
+	if (i >= end) return 0;
+	if (is_one_of(cells[i], "#4-'") || ueb_quote_at(cells, i, end) > 0 || ueb_bracket_at(cells, i, end, 0) > 0 || ueb_bracket_at(cells, i, end, 1) > 0)
+		return 1;
+	for (size_t k = 0; k < sizeof signs / sizeof signs[0]; k++)
+		if (cells[i] == signs[k].prefix && i + 1 < end && is_one_of(cells[i + 1], signs[k].next)) return 1;
+	return 0;
+}
+
+/* Whether a closing bracket ⠜ or quotation mark ⠴ ends right before `cells[i]`, in the word from `cells[start]` on. liblouis
+   reads ⠆ and ⠲ after one as "be" and "dis". */
+static int
+is_after_closing_sign(const widechar *cells, int start, int i) {
+	return i > start && (cells[i - 1] == CELL_345 || cells[i - 1] == CELL_356);
+}
+
+/* Whether ⠂ ⠆ ⠒ or ⠖ at `cells[i]`, or ⠲ after a closing bracket or quotation mark, has a sign after it that no letter
+   begins, and so is a mark: "ea", "bb", "cc", and "ff" stand between letters and contractions alone (10.6.5). "home,*" is
+   ⠓⠕⠍⠑⠂⠐⠔, and "http://" ⠓⠞⠞⠏⠒⠸⠌⠸⠌. The word begins at `cells[start]`. */
 static int
 is_mark_before_sign(const widechar *cells, int start, int i, int end) {
-	const widechar *next = cells + i + 1;
-	if (!is_one_of(cells[i], "1236") && !(cells[i] == CELL_256 && i > start && cells[i - 1] == CELL_345)) return 0;
-	if (i + 1 < end && next[0] == CELL_3456) return 1;
-	return i + 2 < end && (ueb_bracket_at(cells, i + 1, end, 0) > 0 || (next[0] == CELL_456 && is_one_of(next[1], "/*")) ||
-			(next[0] == CELL_5 && next[1] == CELL_35) || (next[0] == CELL_4 && next[1] == CELL_6) ||
-			(next[0] == CELL_45 && is_one_of(next[1], "sp")));
+	/* A run of letters can occupy the whole word, leaving no cell for a
+	   mark or for the sign that would have to follow it. */
+	if (i + 1 >= end) return 0;
+	return (is_one_of(cells[i], "1236") || (cells[i] == CELL_256 && is_after_closing_sign(cells, start, i))) && is_ueb_sign_at(cells, i + 1, end);
 }
 
 /* The end of the letters at `cells[i]`, capital signs before them aside; 0 when there are
@@ -4791,10 +4962,10 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 	int has_number = 0;
 	int may_have_gap = cells[core] != CELL_3456;
 	int is_capitals = core - 2 >= part && cells[core - 1] == CELL_6 && cells[core - 2] == CELL_6;
-	/* The letters before "−", "_", a macron, and a gap stand alone for liblouis: "y−x". */
+	/* The letters before "−", "_", "+", "%", a macron, and a gap stand alone for liblouis: "y−x". */
 	int first_end = ueb_letters_end(cells, core, closing);
 	int is_beside_sign = first_end > 0 && ((first_end + 1 < closing && cells[first_end + 1] == CELL_36) ||
-			is_mark_before_sign(cells, core, first_end, closing));
+			is_sign_like_mark(cells, first_end, closing) || is_mark_before_sign(cells, core, first_end, closing));
 	int i = is_capitals ? put_capitals_before_apostrophe(table, cells, core, closing, out) : core;
 	const char *word;
 	while (i < closing) {
@@ -4833,9 +5004,10 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 			i = stop;
 			continue;
 		} else if (is_mark_before_sign(cells, core, i, closing)) {
-			/* ⠆ after a bracket is "be" (10.5.1). */
 			out->at = i;
-			if (cells[i] == CELL_23 && i > core && cells[i - 1] == CELL_345) put_cell(out, CELL_56);
+			if (cells[i] == CELL_23 && is_after_closing_sign(cells, core, i)) put_cell(out, CELL_56);
+			/* A quotation mark that closes after it would be "was" after a gap. */
+			stop = skip_closing_quotes(cells, stop, closing);
 			put_cells(out, cells, i, stop);
 			put_gap(out);
 			after_mark = 1;
@@ -4927,7 +5099,7 @@ fix_ueb_part(const char *table, const widechar *cells, int part, int stop, int i
 		widechar mark = i > core ? cells[i - 1] : CELL_BLANK;
 		/* "ea", "bb", "cc", "ff", and between two brackets "dis" (10.5 to 10.6). */
 		int is_misread = mark == CELL_2 || mark == CELL_23 || mark == CELL_25 || mark == CELL_235 ||
-				(mark == CELL_256 && i - 2 >= core && cells[i - 2] == CELL_345);
+				(mark == CELL_256 && is_after_closing_sign(cells, core, i - 1));
 		/* Transcribers write no ⠰ before a letter between a hyphen and the end of
 		   their note, "ge-r" (BANA's Braille Formats): it stays a letter. */
 		int is_part_of_word = bracket == 3 && !is_first;
@@ -4957,14 +5129,6 @@ typedef struct {
 	int closes;
 	int around;
 } quoted_bracket;
-
-/* The length of the quotation mark at `cells[i]`, before `cells[end]`, ⠦ or ⠴, or ⠠ and ⠦, ⠴, or ⠶; 0 for none. */
-static int
-ueb_quote_at(const widechar *cells, int i, int end) {
-	int has_prefix = i < end && cells[i] == CELL_6;
-	widechar mark = i + has_prefix < end ? cells[i + has_prefix] : CELL_BLANK;
-	return mark == CELL_236 || mark == CELL_356 || (has_prefix && mark == CELL_2356) ? has_prefix + 1 : 0;
-}
 
 /*
  * Whether the word `cells[start..end)` may be a bracket alone in quotation marks, with or
@@ -7036,13 +7200,41 @@ directed_quote(const widechar *print, int i, int count, int *open) {
 	return opens ? 0x201C : CLOSING_DOUBLE_QUOTE;
 }
 
-/* Whether the typed " at `print[i]` closes a quotation after another mark, "(...)"", or before a dash after a number or a
-   sign, ""5" -- a", where liblouis wrote ⠦, the opening one. */
+/* The place of the first of the dots right before `print[i]`, two or more or an ellipsis; `i` for none. */
+static int
+dots_before(const widechar *print, int i) {
+	int first = i;
+	while (first > 0 && (print[first - 1] == '.' || print[first - 1] == ELLIPSIS)) first--;
+	return first + 1 == i && print[first] == '.' ? i : first;
+}
+
+/* Whether the typed " at `print[i]`, after dots and right before a word, opens a quotation: the dots begin a word, "..."Well," he
+   said", or no mark before them has opened one, "He said..."Well"". liblouis's British tables closed one there. */
+static int
+opens_after_dots(const widechar *print, int i, int count) {
+	int first = dots_before(print, i);
+	int marks = 0;
+	if (print[i] != '"' || first == i || !is_word_at(print, i, count)) return 0;
+	if (first == 0 || begins_word(print[first - 1])) return 1;
+	for (int k = 0; k < first; k++) marks += print[k] == '"';
+	return marks % 2 == 0;
+}
+
+/* Whether the number or the sign of a note is at `print[i]`, in brackets or not: "9", "(9)", "[9]", or "*". */
+static int
+is_note_at(const widechar *print, int i, int count) {
+	if (i < count && (print[i] == '(' || print[i] == '[')) i++;
+	return i < count && (is_print_digit(print[i]) || print[i] == '*');
+}
+
+/* Whether the typed " at `print[i]` closes a quotation after another mark, "(...)"" and "the end."9", or before a dash after a
+   number or a sign, ""5" -- a", where liblouis wrote ⠦, the opening one. */
 static int
 closes_after_mark(const widechar *print, int i, int count) {
 	int next = i + 1;
-	if (print[i] != '"' || i == 0 || is_word_at(print, i, count)) return 0;
-	if (is_mark_after_word(print[i - 1])) return 1;
+	int is_after_mark = i > 0 && is_mark_after_word(print[i - 1]);
+	if (print[i] != '"' || i == 0 || (is_word_at(print, i, count) && !(is_after_mark && is_note_at(print, next, count)))) return 0;
+	if (is_after_mark) return 1;
 	while (next < count && (print[next] == ')' || print[next] == ']')) next++;
 	if (next < count && is_blank_beside_dash(print, next, count)) next++;
 	return dash_length(print, next, count) > 0 && !is_print_blank(print[i - 1]) && !is_opening_mark(print[i - 1]) && !is_typed_quote(print[i - 1]) &&
@@ -7367,6 +7559,8 @@ settle_print(int rules, const widechar *print, int count, settled_print *out) {
 		} else if (fraction != NULL) {
 			if (i > 0 && is_print_digit(print[i - 1])) put_print(out, '-', i);
 			for (; *fraction != '\0'; fraction++) put_print(out, (widechar)*fraction, i);
+		} else if (opens_after_dots(print, i, count)) {
+			put_print(out, 0x201C, i);
 		} else if (closes_after_mark(print, i, count)) {
 			put_print(out, CLOSING_DOUBLE_QUOTE, i);
 		} else {
@@ -8805,15 +8999,19 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 }
 
 /* Whether `table` writes `mark` in cells of its own, all of six dots. A code such as '\x2010' takes eight cells or more,
-   and a table's one sign for all characters that it doesn't know has dot 7 or 8. */
+   and a table's one sign for all characters that it doesn't know has dot 7 or 8, or is a blank in Italian, French and a few more. */
 static int
 has_cells_for(const char *table, widechar mark) {
 	enum { SHORTEST_CODE = 8 };
 	translation t;
-	int has;
+	int has = 0;
+	int is_sign = 1;
 	if (!translate(table, 1, &mark, NULL, 1, 0, &t)) return 0;
-	has = t.length > 0 && t.length < SHORTEST_CODE;
-	for (int i = 0; i < t.length; i++) has = has && (t.chars[i] & OWN_DOTS) == 0;
+	for (int i = 0; i < t.length; i++) {
+		has |= t.chars[i] != CELL_BLANK;
+		is_sign &= (t.chars[i] & OWN_DOTS) == 0;
+	}
+	has &= is_sign && t.length < SHORTEST_CODE;
 	free_translation(&t);
 	return has;
 }
@@ -9248,6 +9446,49 @@ mend_hungarian_endings(const widechar *cells, int n, translation *t) {
 	t->length = kept;
 }
 
+/* In Italian six-dot braille ⠌ ends both "così" and "example.it/".
+   Keep a trailing slash in a path or a domain name. A single word
+   with no such clue keeps the letter chosen by ITALIAN_WORDS_READ. */
+static void
+mend_italian_slashes(translation *t) {
+	int path = 0, pending = -1;
+	for (int i = 0; i < t->length; i++) {
+		widechar c = t->chars[i];
+		if (is_print_blank(c)) {
+			path = 0;
+			pending = -1;
+			continue;
+		}
+		/* A slash ending a liblouis escape such as \56/ belongs to the escape. */
+		if (c == '\\') {
+			while (i + 1 < t->length && is_print_digit(t->chars[i + 1])) i++;
+			if (i + 1 < t->length && t->chars[i + 1] == '/') i++;
+			continue;
+		}
+		if (c == '.' && i > 0 && i + 2 < t->length && is_print_letter(t->chars[i - 1]) &&
+				is_print_letter(t->chars[i + 1]) && is_print_letter(t->chars[i + 2])) path = 1;
+		if (c != '/' && c != 0xEC) continue;
+		widechar next = i + 1 < t->length ? t->chars[i + 1] : 0;
+		/* In "sì/no" the two ⠌ are a letter and a slash. In "https://" both are slashes. */
+		if (!path && i > 0 && is_print_letter(t->chars[i - 1]) && (next == '/' || next == 0xEC)) {
+			t->chars[i] = 0xEC;
+			t->chars[++i] = '/';
+			pending = -1;
+			continue;
+		}
+		/* The older table can read both slashes in "/tmp/" as ì.
+		   Wait for the second before deciding about the first. */
+		if (pending >= 0) {
+			t->chars[pending] = '/';
+			path = 1;
+			pending = -1;
+		}
+		if (c == '/' || is_print_digit(next)) path = 1;
+		if (path) t->chars[i] = '/';
+		else pending = i;
+	}
+}
+
 /*
  * Translates one record, the text `line[0..bytes)` and its codes
  * `codes[0..code_bytes)`, each as `getline` read it, and writes its record
@@ -9314,6 +9555,8 @@ translate_record(const char *table, tmb_mode mode, const table_emphasis *emphasi
 						 : read_braille(table, emphasis, chars, (int)count, &out);
 	if (translated && mode == TMB_MODE_BACK && strcmp(table_name(table), "hu-hu-g2.ctb") == 0)
 		mend_hungarian_endings(chars, (int)count, &out);
+	if (translated && mode == TMB_MODE_BACK && strcmp(table_name(table), "it-it-comp6.utb") == 0)
+		mend_italian_slashes(&out);
 	free(chars);
 	free(typeform);
 	if (!translated) return TMB_EXIT_TRANSLATION;
@@ -9596,6 +9839,50 @@ static const char *const SWEDISH_MARKS[] = {
 	"noback always \\x203A 5",
 };
 
+/*
+ * Italian's accented capitals, each the capital sign and the cell of the small letter (Codice Braille Italiano, Biblioteca
+ * Italiana per i Ciechi "Regina Margherita", 2022, signs 1, 3 and 6). The pack's table knows "È" alone, and macOS's none:
+ * "CITTÀ" was written " CITT " and read "CITTà".
+ */
+static const char *const ITALIAN_CAPITALS[] = {
+	"base uppercase \\x00C0 \\x00E0",
+	"base uppercase \\x00C8 \\x00E8",
+	"base uppercase \\x00C9 \\x00E9",
+	"base uppercase \\x00CC \\x00EC",
+	"base uppercase \\x00D2 \\x00F2",
+	"base uppercase \\x00D9 \\x00F9",
+};
+
+/* Italian's quotation marks, opening ⠦ and closing ⠴ whether print has « », " " or “ ” (the same code, sign 22), and a dash
+   inside a word, the table's own ⠤⠤, for ⠸⠤ ends its underlining. The tables wrote a blank for each. */
+static const char *const ITALIAN_MARKS[] = {
+	/* macOS's older table wrote the slash as a full stop. Use the same
+	   cell as the pack, so either device can read the other's paths. */
+	"noback always / 34",
+	"noback always \\x201C 236",
+	"noback always \\x201D 356",
+	"noback always \\x00AB 236",
+	"noback always \\x2013 36-36",
+	"noback always \\x2014 36-36",
+};
+
+/* Italian's "ì" ⠌, which the table also has for "/", and its apostrophe, at the end of a word. Only the first word of a
+   paragraph read "così", any other "cos/", and "un po' di" read "un po 'di". macOS's table read "ss" as "§". */
+static const char *const ITALIAN_WORDS_READ[] = {
+	"nofor pass3 _$l[@34]$sp @34c",
+	"nofor pass3 _$l[@34]@2356 @34c",
+	"nofor pass3 _$l[@34]~ @34c",
+	/* After a capital sign, with or without the table's own pass2 marker.
+	   "always" lets liblouis apply capitals, where "context" gave "COSì". */
+	"nofor pass3 @46[@34a] @34c",
+	"nofor pass3 @46[@34] @34c",
+	"nofor always \\x00EC 34c",
+	"nofor pass3 _$l[@3]$s @3c",
+	"nofor pass3 _$l[@3]~ @3c",
+	"nofor context @3c \"'\"",
+	"nofor always ss 234-234",
+};
+
 /* A raised 1 in macOS's Norwegian, of liblouis 3.34; these are the cells of 3.39's. */
 static const char *const NORWEGIAN_RAISED_ONE[] = {
 	"noback pass2 @1-27 @46-1",
@@ -9679,6 +9966,10 @@ add_rules(const char *table, int is_read) {
 			{"sv-6g0p.utb", RULES(SWEDISH_MARKS)},
 			{"sv-6g1d.ctb", RULES(SWEDISH_MARKS)},
 			{"sv-6g2d.ctb", RULES(SWEDISH_MARKS)},
+			{"it-it-comp6.utb", RULES(ITALIAN_CAPITALS)},
+			{"it-it-comp6.utb", RULES(ITALIAN_MARKS)},
+			{"it-it-comp6.utb", RULES(ITALIAN_CAPITALS), 1},
+			{"it-it-comp6.utb", RULES(ITALIAN_WORDS_READ), 1},
 			{"no-no-g0.utb", RULES(NORWEGIAN_RAISED_ONE)},
 			{"no-no-g1.ctb", RULES(NORWEGIAN_RAISED_ONE)},
 			{"no-no-g2.ctb", RULES(NORWEGIAN_RAISED_ONE)},

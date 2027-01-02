@@ -105,7 +105,6 @@ actor SyncEngine {
     private var launchHold = SyncLaunchHold()
     /// Whether the last record found a reading list that this TextMouth can't read in full (B119).
     private var listWasUnreadable = false
-    private var cursors: SyncCursors
     /// Whether this device must publish a snapshot at its next exchange: it is new, or restored.
     private var snapshotDue: Bool
     /// How many change files make a snapshot due, so old files can leave the outbox and a joining device reads little.
@@ -169,15 +168,18 @@ actor SyncEngine {
         var registers: SyncRegisters
         if let saved = local.savedRegisters() {
             registers = saved
-            cursors = local.loadCursors()
         } else {
             // The outbox can rebuild our own changes, but a peer may have sent more since our last
             // snapshot. Forget its cursor on disk before even an offline record can save incomplete
             // registers and make those files look merged again on the next launch (B418).
             registers = SyncRegisters()
-            let empty = SyncCursors()
-            try local.saveCursors(empty)
-            cursors = empty
+            registers.cursors = SyncCursors()
+            try local.saveCursors(SyncCursors())
+        }
+        if registers.cursors == nil {
+            // TextMouth 0.6.21 or earlier saved these registers: just now, or before a backup they were put back from (B485).
+            let saved = local.loadCursors()
+            registers.cursors = saved.areInRegisters == true ? SyncCursors() : saved
         }
         // Files past `throughSeq` never reached the registers.
         let missed = outbox.entries(after: registers.throughSeq)
@@ -188,6 +190,8 @@ actor SyncEngine {
         self.outbox = outbox
         self.registers = registers
         clock = local.loadClock(device: outbox.device.deviceID)
+        // Its file can be gone, or older than the registers. What is chosen now comes after all they hold.
+        if let newest = registers.entries.values.map(\.stamp).max() { clock.observe(newest, at: now()) }
         baseline = local.loadBaseline()
         snapshotDue = resumed == nil
         // Whatever an earlier run left half made in Staging is not wanted: nothing is fetching now.
@@ -207,6 +211,10 @@ actor SyncEngine {
     /// (never adopted, and never deleted), and empty registers, cursors, baseline, and clock, so the library is
     /// recorded afresh as a joining one. Returns the new state.
     private static func startNewIdentity(local: SyncLocalFiles, identity: SyncDeviceIdentity, replacing old: SyncDeviceState?) throws -> SyncDeviceState {
+        // Until all the rest is as new, the state is no install's: after a stop or a failed write in between, the next start
+        // comes here again. It would keep the old clock, whose stamps for the old ID no backup or removal may use.
+        var state = SyncDeviceState(deviceID: UUID().uuidString.lowercased(), incarnation: UUID(), installID: "", lastSeq: 0)
+        try local.saveDevice(state)
         let fileManager = FileManager.default
         if fileManager.fileExists(atPath: local.outboxFolder.path) {
             // Even when device.json is damaged, so no old file is adopted under the new ID.
@@ -214,13 +222,13 @@ actor SyncEngine {
             try fileManager.moveItem(at: local.outboxFolder, to: local.root.appendingPathComponent(name, isDirectory: true))
         }
         try local.prepare()
-        let state = SyncDeviceState(deviceID: UUID().uuidString.lowercased(), incarnation: UUID(), installID: identity.installID, lastSeq: 0)
-        try local.saveDevice(state)
         try local.write(SyncOutboxIndex(), to: local.outboxIndexURL)
         try local.saveRegisters(SyncRegisters())
         try local.saveCursors(SyncCursors())
         try local.saveBaseline(SyncProjection())
         try local.saveClock(SyncClock(device: state.deviceID))
+        state.installID = identity.installID
+        try local.saveDevice(state)
         return state
     }
 
@@ -231,7 +239,6 @@ actor SyncEngine {
         outbox = SyncOutbox(local: local, device: state)
         clock = SyncClock(device: state.deviceID)
         registers = SyncRegisters()
-        cursors = SyncCursors()
         baseline = SyncProjection()
         launchHold = SyncLaunchHold()
         heldBookIDs = []
@@ -258,7 +265,8 @@ actor SyncEngine {
         // A device's first record in a store is a joining, restored, or copied library: its old places and
         // undated values are stamped as old as they are, so they lose to what the store holds already.
         // So is this device's first record of its books' shared values (FU25): what each book held before
-        // they traveled is no fresh choice.
+        // they traveled is no fresh choice. One that the baseline has was recorded before, whatever an
+        // older device file that came back says.
         let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
         let subscriptions = Set(pairs.compactMap(\.key.subscription))
         let aliases = subscriptions.isEmpty ? nil : SyncFeedAliases(registers)
@@ -273,7 +281,8 @@ actor SyncEngine {
                 clock.observe(reserved, at: time)
             } else if let answered = pair.answers {
                 stamp = answered.next(by: deviceID)
-            } else if joining || pair.recovering || pair.staysHere || (joinsSharedValues && pair.key.isSharedValue) {
+            } else if joining || pair.recovering || pair.staysHere
+                        || (joinsSharedValues && pair.key.isSharedValue && baseline.values[pair.key] == nil) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
                 // Keep on All Devices is in no baseline: a person changes what the store says of it.
@@ -312,7 +321,7 @@ actor SyncEngine {
         }
         outgoing += companions
         // The baseline stays in the local IDs that the next projection will read.
-        let sent = aliases?.sending(outgoing) ?? outgoing
+        let sent = aliases?.sending(outgoing, over: registers) ?? outgoing
         let seq = sent.isEmpty ? nil : try outbox.writeFile(sent)
         // The outbox file is on disk: the registers and the baseline take the entries in memory at once, before any
         // save that may fail, so a snapshot made after a failed save still holds them (a snapshot that left them out
@@ -398,10 +407,10 @@ actor SyncEngine {
         if !doubted.isEmpty {
             let made = SyncMerge.changesOfAMerge(
                 among: doubted, in: library, feeds: feeds, rules: rules, held: heldContents(), winners: registers,
-                isByHand: { projection.byHand.contains($0) }, isNewRow: isNewRow
+                isByHand: { [baseline] in projection.byHand.contains($0) && !baseline.byHand.contains($0) }, isNewRow: isNewRow
             ).filter { isJustRead($0.key) }
             var known = baseline
-            known.absorb(made)
+            known.absorb(made, ofAMerge: true)
             if known != baseline {
                 baseline = known
                 changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
@@ -421,6 +430,13 @@ actor SyncEngine {
         // A privacy change must also travel on the first record after
         // relaunch. An ordinary merge ignores an anchor-only difference.
         projection.retirePrivateValues(from: baseline, in: &changes)
+        // A file's further authors that stand beside a typed one here are of that credit. The store can still have them as
+        // the file's, as where the baseline was lost, and the other devices keep those away from a typed author (B396).
+        let credited = projection.byHand.filter { key in
+            guard case .bookValue(let id, BookSharedValues.coauthors.name) = key, changes[key] == nil else { return false }
+            return registers.entries[key]?.byHand == false && registers.entries[.book(id, .author)]?.byHand == true
+        }
+        for key in credited { changes[key] = projection.values[key] }
 
         // A device with receipts sends only explicit book removals. The
         // engine's standalone histories model edits directly, without a host.
@@ -516,6 +532,7 @@ actor SyncEngine {
         // this device held, is as old as can be.
         let isReadFromFile = { (key: SyncKey) in key.isReadFromFile && !projection.byHand.contains(key) }
         let replaced = { [baseline, registers] (key: SyncKey) -> SyncStamp? in
+            if credited.contains(key) { return registers.entries[key]?.stamp }
             guard isReadFromFile(key), let held = baseline.values[key], let entry = registers.entries[key],
                   SyncValueCoding.isSame(held, entry.value, for: key) else { return nil }
             return entry.stamp
@@ -818,17 +835,15 @@ actor SyncEngine {
         // the next exchange try a folder that is still changing (B498).
         for _ in 0..<2 {
             // The sequence is the fixed-width prefix of every change and snapshot name.
-            guard let newest = names.max(), let fileName = SyncNames.parseChangeFile(newest) else {
-                return SyncOutbox.Verification()
-            }
-            if fileName.seq > outbox.device.lastSeq { throw SyncOutboxConflict.anotherWriter(seq: fileName.seq) }
+            let newest = names.max() ?? "", seq = SyncNames.parseChangeFile(newest)?.seq ?? 0
+            if seq > outbox.device.lastSeq { throw SyncOutboxConflict.anotherWriter(seq: seq) }
             let verified = try await outbox.verifiedPresent(in: own, using: folder.access, publishing: names)
             // A copy already sent on a previous run can also reveal a different incarnation.
-            if !verified.matching.contains(newest),
+            if !names.isEmpty, !verified.matching.contains(newest),
                let data = try? await folder.access.read(own.appendingPathComponent(newest), within: .seconds(10)),
                let file = try? SyncFormats.decodeChangeFile(data, named: newest),
                file.incarnation != outbox.device.incarnation {
-                throw SyncOutboxConflict.anotherWriter(seq: fileName.seq)
+                throw SyncOutboxConflict.anotherWriter(seq: seq)
             }
             names = try SyncOutbox.changeNames(in: own, using: folder.access)
             if names == verified.listed { return verified }
@@ -871,7 +886,15 @@ actor SyncEngine {
         let deviceFolder = folder.deviceFolder(publishing.deviceID)
         // Half-made files a crash left beside this device's own are cleared.
         folder.access.sweepPartialFiles(in: deviceFolder)
+        // What a file lost here held comes back from its copy in the folder, and is saved before that copy counts as sent.
+        // Where there is none, a snapshot takes its place.
+        if !verified.recovered.isEmpty {
+            registers.merge(verified.recovered)
+            try local.saveRegisters(registers)
+        }
+        if !outbox.isWhole(verified) { snapshotDue = true }
         try appendSnapshotIfDue()
+        try outbox.forget(verified.lost)
         do {
             result.filesCopied = try await copyOutbox(into: deviceFolder, using: folder.access, verified: verified)
             // Copying makes a new device's folder. Advertise the sequence captured before the snapshot
@@ -894,7 +917,7 @@ actor SyncEngine {
             folder: folder, ownDeviceID: outbox.device.deviceID, limits: limits,
             looksForEpisodes: registers.entries.keys.contains { $0.feedID != nil }
         )
-        let read = try await reader.read(after: cursors)
+        let read = try await reader.read(after: registers.cursors ?? SyncCursors())
         try stopAfter?(.read)
         result.read = read
         var refused = 0
@@ -903,16 +926,17 @@ actor SyncEngine {
             // One device's clock far ahead must not freeze every device's time: its stamps are merged, but the clock doesn't follow.
             DiagnosticLog.event(.storage, "SYNC_RUN: \(refused) stamps from other devices were more than a day ahead of this clock, which did not follow them") // l10n: no (debug log text)
         }
-        // What was read is merged even when a later TextMouth's file was left alone. The registers and the
-        // clock are saved before the cursors, so a crash between them re-reads files, never loses their entries.
+        // What was read is merged even when a later TextMouth's file was left alone. The registers are saved with the
+        // cursors that go with them, and before the older TextMouth's own file of those.
         result.changedKeys = registers.merge(read.entries)
+        registers.cursors = read.cursors
+        registers.cursors?.areInRegisters = true
         try stopAfter?(.merge)
         try local.saveRegisters(registers)
         try stopAfter?(.registers)
         try local.saveClock(clock)
         try stopAfter?(.clock)
-        cursors = read.cursors
-        try local.saveCursors(cursors)
+        if let cursors = registers.cursors { try local.saveCursors(cursors) }
         try stopAfter?(.cursors)
         return result
     }

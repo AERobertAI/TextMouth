@@ -217,4 +217,6 @@ package struct RTFDocument {
     /// even where no page begins after them. A document with more than
     /// `PageBreakMarkup.maximumPages - 1` has no pages at all.
     package var pageBreaks = 0
+    /// Whether the file broke off in the middle of the document (B505).
+    package var breaksOff = false
 }

@@ -176,6 +176,11 @@ NAMES_ONLY = {
     "BookSettingsModelTests.swift": ("ReaderViewModel", "playbackScope"),
     # The made-up book of the long lists' tests (B221), in a stopped reader over no file, whose speech is handed to nothing.
     "LongBookSupport.swift": ("ReaderViewModel",),
+    # A reader over a missing file, whose speech is handed to nothing and whose renders never start, pressed and paused as headphones
+    # come and go (B508). The headphones are numbers of the test's own, and AVFoundation gives the iPhone's reasons for a route change.
+    "LostOutputTests.swift": ("AVFoundation", "AudioEngineService", "ReaderViewModel", "playOrResume", "togglePlayPause"),
+    # A static function of the reader's, which reads a book's text and weighs its row against its record (B433). No reader is made.
+    "MergedPlaceHistoryTests.swift": ("ReaderViewModel",),
     # A pure function of the reader's: which sentence of a narration belongs to a time of its recording. No reader is made.
     "NarrationTranscriptTests.swift": ("ReaderViewModel",),
     # AVMetadataItem's names of iTunes tags, which the conversion of an audio file writes; nothing is played.
@@ -187,6 +192,8 @@ NAMES_ONLY = {
     "PhoneLaunchRequestTests.swift": ("PhoneAppModel",),
     # The Library screen's model for a list of thousands of books (FU28): its sounds go to SilentSoundEffectPlayer, and it opens no book.
     "PhoneLongListTests.swift": ("PhoneAppModel",),
+    # Play and Pause of LongBookSupport.swift's reader, whose speech is handed to nothing, as headphones leave (B508).
+    "PhoneMediaCommandsTests.swift": ("playOrResume", "togglePlayPause"),
     # One sentence of the speech service's, compared as text; no service is made.
     "PhoneReaderControlsTests.swift": ("SpeechService",),
     # The hook that takes what would be said in the place of the voice.
@@ -622,6 +629,15 @@ def wanted(request, root=ROOT, *, counts=None):
     if request.get("full") or any(area in AREAS_THAT_RUN_THEM for area in request.get("areas", [])):
         return every
     return named
+
+
+def iterations_of(request):
+    """How many times the request's "test_iterations" asks each test to run: 2 to 100, else 1 (as the Mac's runner
+    reads it, `run-on-runner.py`'s `iteration_arguments`)."""
+    count = request.get("test_iterations") if isinstance(request, dict) else None
+    if isinstance(count, bool) or not isinstance(count, int) or not 2 <= count <= 100:
+        return 1
+    return count
 
 
 def executed_with_counts(lines):

@@ -565,8 +565,23 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted, [], "The caller says the words, once")
 
         XCTAssertNil(model.restartSleepTimerAfterShake(at: ended.advanced(by: .seconds(31))), "A running timer was restarted by a shake")
-        model.playBookAfterShake()
+        let play = try XCTUnwrap(model.playAfterTimerWords())
+        play()
         XCTAssertEqual(plays, 1)
+    }
+
+    /// A shake waits for its own words as the sheet does. Once cancelled it
+    /// cannot speak for the next timer, even on the same book (B414).
+    func testCancellingAShakeDuringItsWordsDoesNotPlayTheBook() throws {
+        let (model, reader) = makeModel()
+        let ended = try endHeadingTimer(of: reader)
+        defer { reader.sleepTimerService.stop() }
+        XCTAssertNotNil(model.restartSleepTimerAfterShake(at: ended.advanced(by: .seconds(5))))
+        let play = try XCTUnwrap(model.playAfterTimerWords())
+        reader.cancelSleepTimer()
+        reader.startSleepTimer(duration: .endOfHeading)
+        play()
+        XCTAssertEqual(plays, 0)
     }
 
     /// The AirPods' restart gesture starts an ended timer again and leaves the
@@ -1183,6 +1198,28 @@ final class PhoneReaderModelTests: XCTestCase {
 
         XCTAssertEqual(afterMenu, [macInfoWords(.brief, of: reader)])
         XCTAssertEqual(direct, [macInfoWords(.brief, of: reader)])
+    }
+
+    /// An automatic advance closes the first reader. Its open menu
+    /// still describes that book, while the rotor describes the new one.
+    func testSpeakInfoAfterAutomaticAdvanceKeepsTheMenusBook() {
+        let original = makeReader()
+        original.close()
+        var saved = original.book
+        saved.title = "Sunday departures"
+        original.libraryViewModel.library = Library(books: [saved])
+        let (model, current) = makeModel()
+        var afterMenu: [String] = []
+        var direct: [String] = []
+        model.infoSpeaker = PhoneSpeakInfo(say: { direct.append($0) }, sayAfterMenu: { afterMenu.append($0) })
+
+        model.speakInfo(.brief, now: Self.infoMoment, afterMenu: true, for: original)
+        model.speakInfo(.brief, now: Self.infoMoment)
+
+        XCTAssertEqual(afterMenu, [macInfoWords(.brief, of: original)])
+        XCTAssertTrue(afterMenu.first?.hasPrefix(saved.title) == true)
+        XCTAssertEqual(direct, [macInfoWords(.brief, of: current)])
+        XCTAssertNotEqual(afterMenu, direct)
     }
 
     /// Book Actions' two actions on the Actions rotor reach the same words:

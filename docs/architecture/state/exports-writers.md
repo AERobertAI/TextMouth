@@ -109,6 +109,8 @@ EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:
     - The identifier: urn:uuid and the book's library identity in lower case, or a new UUID for a book without one.
     - The title and a separate `dc:creator` for each entry of `ExportBookDetails.authors`.
       Writers that accept only one field get the names joined by commas through `ExportBookDetails.author`.
+    - The book's other details, as far as the library knows them (`ExportBookDetails.publicationLines`): each narrator, translator, editor, and contributor is a `dc:contributor` with its role, and the ISBN a `dc:identifier` beside the export's own.
+      Formats without roles name each contributor once, and no author among them (`contributorNames`).
     - The language: "und" and dir="auto" on every block when the book names none or says "und".
     - The modified date.
     - The accessibility metadata, which the summary follows by the entries written.
@@ -163,6 +165,8 @@ Those words stand alone if the picture is missing.
   No export copies it.
 - Adding a writer: one new file plus one line in TextExportWriters.all, where the picker's order is the array's order.
   Scripts/agents/briefs/2026-10-19/export/interface-for-braille.md describes the interface.
+- The [braille writers](exports-braille.md) keep quotation marks, accented capitals and dashes in six-dot Italian.
+  In American and British braille they distinguish typed opening and closing quotation marks even after dots and before a note's number.
 
 ### How the dialog and the job use the writers
 <!-- id: how-dialog-job-use-writers; keys: BookExportConversion, converted files, failure sentence, picker choices, export tests, EPUBCheck tests, Word export failure; src: TextMouth/Services/BookExportService.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Export/TextExportFileWriter.swift, TextMouth/Export/WordDocExportWriter.swift, Scripts/test/areas.conf, TextMouthProductionTests/EPUBExportWriterTests.swift, TextMouthProductionTests/EPUBExportWriterNavigationTests.swift, TextMouthProductionTests/EPUBLinkAddressTests.swift, TextMouthProductionTests/ExportContentsListTests.swift, TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift, TextMouthProductionTests/EPUBExportRoundTripTests.swift, TextMouthProductionTests/EPUBExportRealBooksTests.swift, TextMouthProductionTests/EPUBCheckTests.swift, TextMouthProductionTests/MarkdownExportWriterTests.swift -->

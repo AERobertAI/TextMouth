@@ -51,11 +51,12 @@ It holds no password or book text.
 Archive Extraction: the working folders of ZIP imports, under the same condition.
 
 ### Recordings
-<!-- id: this-mac-recordings; keys: New Recording, Recovered recordings, Discard Recording, CAF, crash; src: TextMouth/Services/RecordingTake.swift -->
+<!-- id: this-mac-recordings; keys: New Recording, Recovered recordings, Discard Recording, CAF, crash; src: TextMouth/Services/RecordingTake.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
 
 Recordings: the takes being recorded, and any not yet saved as a book, each a CAF file named for when it started, in the form "Take yyyy-MM-dd HH.mm.ss 1A2B3C4D.caf".
 A take's markers are beside it, in a file of the same name that ends in .markers.
-A take leaves when its book is saved or you discard the recording.
+A take leaves when its book is saved with its markers or you discard the recording.
+If the [audiobook is missing markers](recording.md#what-stop-saves), both files stay here.
 If the library already has that recording, Cancel keeps the take here.
 Keep Both or Replace Existing finishes the save.
 A take cut off by a crash or a forced quit, or whose save failed after its window closed, stays here, still readable, and the New Recording window lists it under Recovered recordings until it is saved or discarded (see [Recording from a microphone](recording.md)).
@@ -64,7 +65,7 @@ A punch-in's take, recorded in the audio editor, leaves once its edit holds it, 
 ### Editor Drafts
 <!-- id: this-mac-editor-drafts; keys: Editor Drafts, unsaved changes, iPhone editor, draft; src: TextMouth/Phone/PhoneFileEditorDrafts.swift, TextMouth/Base/MachineLocalPaths.swift -->
 
-Editor Drafts (on the iPhone): the changes you made in the editor and have not saved, one file for each text or manifest, one for the interface text, and one for the cleanup rules, each with a small file beside it that says which text the changes were made to.
+Editor Drafts (on the iPhone): the changes you made in the editor and have not saved, one file for each text or manifest, one for the interface text and for each language edited alone, and one for the cleanup rules, each with a small file beside it that says which text the changes were made to.
 A save, or Discard, removes them, and they never sync, so nothing unsaved reaches another device (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
 
 ### Text Drafts

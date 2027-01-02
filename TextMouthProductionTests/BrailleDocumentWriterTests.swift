@@ -18,7 +18,7 @@ final class BrailleDocumentWriterTests: XCTestCase {
     /// What the PEF sample says about its book.
     private let sampleMetadata = PEFMetadata(
         title: "Pride and Prejudice, Chapter I (Grade 1 UEB sample)",
-        author: "Jane Austen",
+        authors: ["Jane Austen"],
         language: "en",
         identifier: "urn:uuid:5b0a3f6e-6c1d-4a35-9d57-0e2f6a1b7c10",
         date: "2026-10-17"
@@ -398,7 +398,7 @@ final class BrailleDocumentWriterTests: XCTestCase {
     /// not a letter, and its cells are read by the rules of the table, "ence"
     /// and a semicolon among them.
     static let escapesReadBack = [
-        "'oux\"diseac''oux\"disccence''oux\"dis.,''oux\"discca''oux\"disccbb''oux\".:\"'",
+        "'oux\"diseac''oux\"disccence''oux\"..,''oux\"discca''oux\".:;''oux\".:\"'",
         "'oux.ebbd''ouxffen?\u{2032}'",
         "'ouyeaf!.;'",
     ]

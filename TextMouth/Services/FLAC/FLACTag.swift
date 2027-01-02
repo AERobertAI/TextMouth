@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// The tags TextMouth writes in a FLAC file (FMT39): a Vorbis comment block,
@@ -15,6 +16,8 @@ struct FLACTag: Equatable, Sendable {
     var artist: String?
     /// The narrator, the series, and the number there, each empty for none.
     var details = NamedDetails()
+    /// Absent on a render that has no library book.
+    var publication: ExportBookDetails?
     /// The chapter markers, in order.
     var chapters: [AudioRenderChapter] = []
     /// The optional PICTURE after this block, separate from the comments.
@@ -34,6 +37,12 @@ struct FLACTag: Equatable, Sendable {
         add("TITLE", title) // l10n: no (the name of a tag)
         add("ARTIST", artist ?? "") // l10n: no (the name of a tag)
         for tag in AudiobookTags.customTags(for: details) { add(tag.name, tag.value) }
+        if let publication {
+            for tag in publication.audioPublicationTags { add(tag.name, tag.value) }
+            for subject in publication.named.subjects ?? [] { add("SUBJECT", subject) } // l10n: no (FLAC tag)
+            for person in publication.named.translators ?? [] { add("TRANSLATOR", person) } // l10n: no (FLAC tag)
+            for person in publication.named.editors ?? [] { add("EDITOR", person) } // l10n: no (FLAC tag)
+        }
         for (index, chapter) in chapters.prefix(Self.maximumChapters).enumerated() {
             let name = "CHAPTER\((index + 1).zeroPadded(toDigits: 3))"
             add(name, Self.time(chapter.start))

@@ -7,12 +7,17 @@ import TextMouthParsers
 
 /// A save or an export under way, as its sheet shows it (FR04).
 struct AudioEditorProgress: Equatable {
+    /// Two successive saves can have identical titles and progress (B465).
+    let id = UUID()
     /// What is under way: "Saving" or "Exporting".
     let title: String
     /// What it writes, in a sentence: the length and the format.
     let detail: String
     /// How far it is, from 0 to 1.
     var fraction: Double
+    /// Nil while running. The iPhone must know the actual outcome even
+    /// when a refused save reached the end of the progress bar (B464).
+    var succeeded: Bool?
 }
 
 /// The Original audio choice of Audio Info (FR04): the global setting, or a
@@ -119,32 +124,31 @@ extension AudioEditorModel {
         let detail = AudioEditorWording.savingDetail(duration, format: format.map(AudioEditorWording.formatName))
             + chapterWarning(for: format)
         let fileBefore = session.audioFile
-        let markerCount = chapters.count
+        let markerCount = session.timeline.chapters.count
         let cancellation = ImportCancellation()
         if session.timeline.sectionClock != nil { sectionSave = cancellation }
         defer { sectionSave = nil }
         progress = AudioEditorProgress(title: AudioEditorWording.savingTitle, detail: detail, fraction: 0)
         sheet = .progress
         announce(detail)
-        defer { endProgress() }
         do {
             let outcome = try await session.save(cancellation: cancellation, progress: progressReporter())
             sectionSave = nil
-            endProgress()
+            endProgress(success: true)
             cursor = clamped(cursor)
             await loadPreview()
             // A file written in a format of another extension has a new name.
             let renamed = outcome.audioFile == fileBefore ? nil : (outcome.audioFile as NSString).lastPathComponent
-            announce(AudioEditorWording.saved(outcome.duration, renamedTo: renamed)
-                + markersLeftOut(outcome.chapterMarkersLeftOut, count: markerCount))
+            let saved = AudioEditorWording.saved(outcome.duration, renamedTo: renamed)
+            announce(AudioEditorWording.reporting(outcome.chapterLoss, markers: markerCount, result: saved))
             return true
         } catch is CancellationError {
-            endProgress()
+            endProgress(success: false)
             announce(AudioEditorWording.saveCancelled)
             return false
         } catch {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the edits couldn't be saved (\(AudioEditorLauncher.describe(error)))")
-            endProgress()
+            endProgress(success: false)
             announce(AudioEditorWording.saveFailed(error.localizedDescription))
             return false
         }
@@ -173,15 +177,9 @@ extension AudioEditorModel {
     /// of a file in `format`, which has no place for them; empty when there
     /// are none, or the file keeps them, or the format isn't known.
     func chapterWarning(for format: AudioRenderFormat?) -> String {
-        guard let format, !chapters.isEmpty, !format.holdsChapterMarkers else { return "" }
-        return " " + AudioEditorWording.chaptersLeftOut(chapters.count, format: AudioEditorWording.formatName(format))
-    }
-
-    /// The sentence, after a space, saying a file was written without its
-    /// `count` chapter markers, when `leftOut` (FMT11); empty otherwise.
-    func markersLeftOut(_ leftOut: Bool, count: Int) -> String {
-        guard leftOut, count > 0 else { return "" }
-        return " " + AudioEditorWording.chapterMarkersNotWritten(count)
+        let count = session.timeline.chapters.count
+        guard let format, count > 0, !format.holdsChapterMarkers else { return "" }
+        return " " + AudioEditorWording.chaptersLeftOut(count, format: AudioEditorWording.formatName(format))
     }
 
     // MARK: Exporting
@@ -190,7 +188,7 @@ extension AudioEditorModel {
     /// `format`, the book's own file left as it is; says the result. With
     /// `exportsLabels`, the chapter markers and the markers go beside it as
     /// an Audacity label file (FMT06, `exportLabels(beside:)`).
-    func export(as format: AudioExportFormat, to url: URL) async {
+    func export(as format: AudioExportFormat, to url: URL, replacing approved: BookExportService.ItemIdentity? = nil) async {
         guard beginWork() else { return }
         defer { isWorking = false }
         if playing == .previewing {
@@ -202,14 +200,14 @@ extension AudioEditorModel {
         progress = AudioEditorProgress(title: AudioEditorWording.exportingTitle, detail: detail, fraction: 0)
         sheet = .progress
         announce(detail)
-        defer { endProgress() }
         do {
-            let outcome = try await session.export(to: url, as: format, progress: progressReporter())
-            endProgress()
-            announce(exportLabelsIfAsked(beside: url) + markersLeftOut(outcome.chapterMarkersLeftOut, count: chapters.count))
+            let outcome = try await session.export(to: url, as: format, replacing: approved, progress: progressReporter())
+            endProgress(success: true)
+            let exported = exportLabelsIfAsked(beside: url)
+            announce(AudioEditorWording.reporting(outcome.chapterLoss, markers: session.timeline.chapters.count, result: exported))
         } catch {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the audio couldn't be exported (\(AudioEditorLauncher.describe(error)))")
-            endProgress()
+            endProgress(success: false)
             announce(AudioEditorWording.exportFailed(error.localizedDescription))
         }
     }
@@ -279,6 +277,7 @@ extension AudioEditorModel {
     /// What a save or an export tells of how far it is: on the main actor,
     /// once for each whole percent, however often the render reports.
     private func progressReporter() -> @Sendable (Double) -> Void {
+        let id = progress?.id
         let started = Date()
         let lastPercent = OSAllocatedUnfairLock(initialState: -1)
         return { [weak self] fraction in
@@ -289,7 +288,11 @@ extension AudioEditorModel {
                 return true
             }
             guard isNew else { return }
-            Task { @MainActor in self?.progressed(to: Double(percent) / 100, since: started) }
+            Task { @MainActor in
+                // This update may have waited behind the start of a retry.
+                guard let self, self.progress?.id == id else { return }
+                self.progressed(to: Double(percent) / 100, since: started)
+            }
         }
     }
 
@@ -306,8 +309,10 @@ extension AudioEditorModel {
         }
     }
 
-    /// Closes the progress sheet.
-    private func endProgress() {
+    /// Closes the progress sheet. Publish the outcome first, while it
+    /// still identifies the operation the task belongs to.
+    func endProgress(success: Bool) {
+        progress?.succeeded = success
         progress = nil
         if sheet == .progress {
             sheet = nil
@@ -336,24 +341,23 @@ extension AudioEditorModel {
         confirmingRevert = false
         guard canRevert else { return announce(AudioEditorWording.nothingToRevert) }
         guard beginWork() else { return }
-        defer { isWorking = false }
+        isReverting = true
+        defer {
+            isReverting = false
+            isWorking = false
+        }
         stopPlayingForEdit()
-        var count = 0
+        let count = session.list.cursor, markersDeleted = markers.count
         do {
-            while session.canUndo, try await stepBack() != nil {
-                count += 1
-            }
+            let preview = try await session.revertToOriginal(deleting: markers)
+            markers = []
+            clearSelectionQuietly()
+            usePreview(preview)
+            measureLevels()
+            announce(AudioEditorWording.reverted(count, markers: markersDeleted))
         } catch {
             announceFailure(error)
         }
-        let markersDeleted = markers.count
-        if markersDeleted > 0 {
-            markers = []
-        }
-        clearSelectionQuietly()
-        cursor = clamped(cursor)
-        await loadPreview()
-        announce(AudioEditorWording.reverted(count, markers: markersDeleted))
     }
 
     /// Undoes, or redoes, back to the edits the book's file holds, as

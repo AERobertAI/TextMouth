@@ -135,8 +135,9 @@ package struct BardBraillePackage {
         if isPackageName(url.lastPathComponent) {
             entryPath = first
         } else {
-            let depth = { (path: String) in path.split(separator: "/").count }
-            let shallowest = candidates.filter { depth($0) == candidates.map(depth).min() }
+            let depths = candidates.map { $0.split(separator: "/").count }
+            let least = depths.min()
+            let shallowest = zip(candidates, depths).filter { $0.1 == least }.map(\.0)
             guard shallowest.count == 1 else {
                 throw DAISYParserError.malformedXML(
                     file: shallowest[0], reason: "it is one of \(shallowest.count) package files at the same level, so no one book is meant" // l10n: no (a parser's damage reason)
@@ -146,15 +147,6 @@ package struct BardBraillePackage {
         }
 
         let package = try DAISYOPFParser(path: entryPath, in: provider).parse()
-
-        /// Whether a manifest item is a braille volume: a BRF or BRL file by
-        /// its media type or its name, never the package file itself.
-        func isVolume(_ item: DAISYManifestItem) -> Bool {
-            let type = item.mediaType.lowercased()
-            let name = (item.href as NSString).pathExtension.lowercased()
-            return (type.contains("brf") || type.contains("brl") || name == "brf" || name == "brl")
-                && !isPackageName(item.href)
-        }
         let spineItems = package.spineItemRefs.compactMap { package.manifest[$0] }.filter(isVolume)
         let items = spineItems.isEmpty
             ? package.manifestOrder.compactMap { package.manifest[$0] }.filter(isVolume)
@@ -177,6 +169,15 @@ package struct BardBraillePackage {
         return BardBraillePackage(entryPath: entryPath, package: package, volumePaths: paths, provider: provider)
     }
 
+    /// Whether a manifest item is a braille volume: a BRF or BRL file by
+    /// its media type or its name, never the package file itself.
+    private static func isVolume(_ item: DAISYManifestItem) -> Bool {
+        let type = item.mediaType.lowercased()
+        let name = (item.href as NSString).pathExtension.lowercased()
+        return (type.contains("brf") || type.contains("brl") || name == "brf" || name == "brl")
+            && !isPackageName(item.href)
+    }
+
     // MARK: - Metadata
 
     /// The title the package gives, or empty.
@@ -192,16 +193,14 @@ package struct BardBraillePackage {
 
     /// The package's metadata for the library: the title and author, and the
     /// fields the library keeps for a book beyond them (publisher, date,
-    /// language, identifier), in the form an EPUB's are kept. A package
-    /// holding no description or subjects field for the library leaves them
-    /// in `package`.
+    /// language, identifier and named details), in the form an EPUB's are kept.
     package var metadata: (title: String, author: String, epub: EPUBMetadata) {
         // The language "und" is how a book says it names none.
         let language = package.language.lowercased() == "und" ? "" : package.language
         return (title, author, EPUBMetadata(
             title: title, author: author, publisher: package.publisher, publicationDate: package.date,
             isbn: "", language: language, identifier: package.identifier, epubVersion: "",
-            details: NamedDetails(authors: package.creators.names)
+            details: package.publication.details(authors: package.creators.names, narrators: package.narrators)
         ))
     }
 
@@ -356,7 +355,8 @@ package struct BardBraillePackage {
     /// logged, never a reason to refuse the book.
     /// - Throws: the damaged-file sentence (`DAISYParserError.malformedXML`)
     ///   naming a volume that is not in the package, that is empty, or that
-    ///   is not braille in `code`, with the reason after it;
+    ///   is not braille in `code`, with the reason after it, or naming the
+    ///   package when its spine misspells a volume;
     ///   `BrailleFileError.fileTooLarge` when the volumes together are larger
     ///   than one braille file may be (`BrailleBookReader.maximumFileBytes`),
     ///   checked from their sizes before any is read; and the errors of the
@@ -366,6 +366,12 @@ package struct BardBraillePackage {
         // A volume the package lists that is not there is named before any is read.
         for path in volumePaths where !files.contains(path) {
             throw Self.damaged(path, PackageDamage.missingFile)
+        }
+        // So is a name the manifest lacks, when the package lists or declares
+        // a volume that the spine doesn't lead to: it would be lost (B436).
+        if let unknown = package.spineItemRefs.first(where: { package.manifest[$0] == nil }),
+           max(package.manifest.values.count(where: Self.isVolume), declaredVolumeCount ?? 0) > volumePaths.count {
+            throw Self.damaged(entryPath, "its reading order names “\(unknown)”, which its list of files does not have") // l10n: no (a parser's damage reason)
         }
         try requireVolumesWithinLimit()
 

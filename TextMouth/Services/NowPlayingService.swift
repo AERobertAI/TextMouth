@@ -144,6 +144,7 @@ final class NowPlayingSession {
         onPause: @escaping () -> Void,
         onAudioRouteInvalidated: @escaping () -> Void,
         onAudioRouteChangePause: @escaping () -> Void,
+        onOutputLost: @escaping () -> Void = {},
         onTogglePlayPause: @escaping () -> Void,
         onSkipForward: @escaping () -> Void,
         onSkipBackward: @escaping () -> Void,
@@ -159,6 +160,7 @@ final class NowPlayingSession {
             onPause: onPause,
             onAudioRouteInvalidated: onAudioRouteInvalidated,
             onAudioRouteChangePause: onAudioRouteChangePause,
+            onOutputLost: onOutputLost,
             onTogglePlayPause: onTogglePlayPause,
             onSkipForward: onSkipForward,
             onSkipBackward: onSkipBackward,
@@ -315,6 +317,10 @@ final class NowPlayingService {
         /// Invalidates any backend graph prepared for the former output route.
         let onAudioRouteInvalidated: () -> Void
         let onAudioRouteChangePause: () -> Void
+        /// The output has gone, or a microphone is about to record: withdraws
+        /// each Play that waits where `isCurrentlyPlaying` doesn't count it
+        /// (B508, B513).
+        let onOutputLost: () -> Void
         let onTogglePlayPause: () -> Void
         let onSkipForward: () -> Void
         let onSkipBackward: () -> Void
@@ -558,6 +564,7 @@ final class NowPlayingService {
         onPause: @escaping () -> Void,
         onAudioRouteInvalidated: @escaping () -> Void,
         onAudioRouteChangePause: @escaping () -> Void,
+        onOutputLost: @escaping () -> Void = {},
         onTogglePlayPause: @escaping () -> Void,
         onSkipForward: @escaping () -> Void,
         onSkipBackward: @escaping () -> Void,
@@ -577,6 +584,7 @@ final class NowPlayingService {
             onPause: onPause,
             onAudioRouteInvalidated: onAudioRouteInvalidated,
             onAudioRouteChangePause: onAudioRouteChangePause,
+            onOutputLost: onOutputLost,
             onTogglePlayPause: onTogglePlayPause,
             onSkipForward: onSkipForward,
             onSkipBackward: onSkipBackward,
@@ -746,15 +754,21 @@ final class NowPlayingService {
     /// is paused already is left alone, as pausing it again would play the
     /// pause sound for nothing. Nothing resumes them afterwards: that is the
     /// listener's to do.
+    ///
+    /// Every Play that waits is withdrawn too, also when no book plays: the
+    /// next book of a finished one, still loading, began into the take
+    /// (B513). None counts as a book paused, as nothing was heard of it yet.
     @discardableResult
     func pauseEveryPlayingReader() -> Int {
         // Taken before any handler runs, so a handler that closes a reader
         // cannot change the owners while they are gone through.
-        let playing = handlersByOwner.filter { $0.value.isCurrentlyPlaying() }
-        guard !playing.isEmpty else { return 0 }
+        let readers = handlersByOwner
+        let playing = readers.filter { $0.value.isCurrentlyPlaying() }
         // A Play accepted before this and still queued must not restart a
         // book after it.
         noteExternalRoutingChange()
+        readers.values.forEach { $0.onOutputLost() }
+        guard !playing.isEmpty else { return 0 }
         for (ownerID, handlers) in playing {
             handlers.onPause()
             if !handlers.isCurrentlyPlaying() {
@@ -1073,7 +1087,10 @@ final class NowPlayingService {
             receivedAt: command.receivedAt, suppressionDeadline: command.suppressionDeadline
         )
         #if os(iOS)
-        if command.request == .pause { finishQueuedPause() }
+        // The count is this routing revision's (`noteExternalRoutingChange()`).
+        // A scheduler that delivers a command inside another, as none of the
+        // app's does, can move on to the next one meanwhile (Q106).
+        if command.request == .pause, command.routingRevision == externalRoutingRevision { finishQueuedPause() }
         #endif
         diagnostic("command deferred request=\(command.request.rawValue) result=\(result)")
     }
@@ -1656,12 +1673,9 @@ final class NowPlayingService {
         )
     }
 
-    /// Arm the suppress window for the configured duration, and call
-    /// `onPause` if playback is currently running. Shared by the two
+    /// Arm the suppress window for the configured duration, and quiet
+    /// every reader (`quietReadersForLostOutput()`). Shared by the two
     /// disconnect handlers so the response to either trigger is identical.
-    /// onPause is only fired when actually playing — calling it on a paused
-    /// session would needlessly fire the pause sound effect and reset the
-    /// reading-stats session.
     private func armSuppressAndPauseIfPlaying(trigger: String) {
         // Route state changed after any command accepted against the previous
         // device. Invalidate that work before arming suppression so an older
@@ -1671,15 +1685,35 @@ final class NowPlayingService {
         suppressUntil = RemoteMediaCommandPolicy.suppressDeadline(
             now: now, delay: suppressWindow
         )
-        let isPlaying = activeHandlers?.isCurrentlyPlaying() == true
+        let isPlaying = anyReaderCountsAsPlaying
         let action = isPlaying ? "pause" : "remain-paused"
         diagnostic(
             "suppression armed trigger=\(trigger) delay=\(formatted(suppressWindow)) "
                 + "deadline=\(suppressUntil.timeIntervalSince1970) playing=\(isPlaying) "
                 + "owner=\(activeOwnerID.logTag) action=\(action)"
         )
-        if isPlaying {
-            activeHandlers?.onAudioRouteChangePause()
+        quietReadersForLostOutput()
+    }
+
+    /// Whether any reader's book counts as playing, as each reader counts it
+    /// for the system's commands: playing, about to, or held by Where Am I?.
+    var anyReaderCountsAsPlaying: Bool {
+        handlersByOwner.values.contains { $0.isCurrentlyPlaying() }
+    }
+
+    /// The headphones or the Bluetooth speaker have gone, and whatever plays
+    /// next is heard by everyone near. Every Play that waits is withdrawn, and
+    /// every reader that plays or is about to pauses, whichever is active: a
+    /// book that waited for its voice behind another began on the speaker
+    /// (B508). A reader that is paused already isn't paused again, which would
+    /// play the pause sound for nothing.
+    private func quietReadersForLostOutput() {
+        // Copied first, so a handler that closes a reader can't change the
+        // owners while they are gone through.
+        let readers = Array(handlersByOwner.values)
+        readers.forEach { $0.onOutputLost() }
+        for reader in readers where reader.isCurrentlyPlaying() {
+            reader.onAudioRouteChangePause()
         }
     }
 
@@ -1869,8 +1903,10 @@ final class NowPlayingService {
         externalRoutingRevision &+= 1
         #if os(iOS)
         // The stale-command guard will discard the old queue on delivery.
+        // A Pause in it, pressed just as a call came, still asks for quiet.
+        guard queuedPauses > 0 else { return }
         queuedPauses = 0
-        resumeAfterPauses = nil
+        cancelInterruptionResume()
         #endif
     }
 
@@ -1947,12 +1983,6 @@ extension NowPlayingService {
         applyPhoneRemoteCommands()
     }
 
-    /// Whether any reader's book counts as playing, as each reader counts it
-    /// for the system's commands: playing, about to, or held by Where Am I?.
-    var anyReaderCountsAsPlaying: Bool {
-        handlersByOwner.values.contains { $0.isCurrentlyPlaying() }
-    }
-
     /// A reader waiting for speech can count as playing without owning
     /// the controls. Pause it too, but never offer its resume to the idle
     /// reader that has focus (B481).
@@ -1987,20 +2017,17 @@ extension NowPlayingService {
             } else {
                 resumeReaderAfterInterruption(ownerID: readerID)
             }
-        case .pauseForLostRoute:
+        case .pauseForLostRoute, .noteLostRoute:
             // The engineer's review, F25: no suppress window on the phone. It
             // gates Play and Toggle for macOS's spurious press, and would eat
             // the Play of AirPods put back in. A Play accepted for the old
             // output must not start the book on the speaker, though.
             noteExternalRoutingChange()
-            if activeHandlers?.isCurrentlyPlaying() == true {
-                // The Mac's own route pause, so its rewind on resume applies.
-                activeHandlers?.onAudioRouteChangePause()
-            }
-            invalidateRegisteredAudioBackends(trigger: "phone-route-lost")
-        case .noteLostRoute:
-            noteExternalRoutingChange()
-            invalidateRegisteredAudioBackends(trigger: "phone-route-lost-while-paused")
+            // Also with no book that counts as playing: one may still load.
+            quietReadersForLostOutput()
+            invalidateRegisteredAudioBackends(
+                trigger: response == .noteLostRoute ? "phone-route-lost-while-paused" : "phone-route-lost"
+            )
         case .invalidateBackend:
             invalidateRegisteredAudioBackends(trigger: "phone-route-changed")
         }

@@ -84,7 +84,7 @@ Tests that act as a person does find what tests of the parts miss.
     Where `KeyboardChainTests` pretends that VoiceOver reached a control, its frame comes from `convert(_:to: screen.coordinateSpace)`: `UIAccessibility.convertToScreenCoordinates` gave the bounds back unconverted in this test host.
 
 ### TextMouthiOSUITests
-<!-- id: ios-ui-tests-bundle; keys: XCUITest, UI tests, ImportEndUITests, ReaderUITests, LibraryUITests, VoiceOver probes; src: TextMouthiOSUITests/ListeningFlowUITests.swift, TextMouthiOSUITests/PhoneFolderSettingsVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/PlaybackUITests.swift, TextMouthiOSUITests/ImportEndUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/CleanUpTranscriptUITests.swift -->
+<!-- id: ios-ui-tests-bundle; keys: XCUITest, UI tests, ImportEndUITests, ReaderUITests, LibraryUITests, VoiceOver probes; src: TextMouthiOSUITests/ListeningFlowUITests.swift, TextMouthiOSUITests/PhoneFolderSettingsVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/PlaybackUITests.swift, TextMouthiOSUITests/ImportEndUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/CleanUpTranscriptUITests.swift, TextMouthiOSUITests/FileEditorUITests.swift -->
 
 - `TextMouthiOSUITests` is an XCUITest bundle that drives the app from outside, in the simulator.
   The tests that play, type, or move the audio editor's cursor need permission to make sound, and some classes have tests that turn VoiceOver on (see [VoiceOver tests on GitHub](testing-voiceover.md)).
@@ -96,6 +96,8 @@ Tests that act as a person does find what tests of the parts miss.
   - `ScreenOrderUITests` checks order and audits in Add to Library, Transcribe Audio, Settings, Feeds, Bookmarks, Headings, Go To, Sleep Timer and the navigation unit picker.
   - `BookSettingsUITests` checks Book Settings: its order from the top, from the reader and the Library, what Edit Details… saves and drops, and the largest text.
     `BookInfoRereadUITests` checks the rows that read a book again, and the switch for column names.
+  - `FileEditorUITests` checks the editor of a book's text and of your own interface lines, and the drafts an editor left.
+    Two open the system's share sheet and cancel it, choosing no destination, one of them under VoiceOver on iOS 27.
   - `KeptCopiesUITests` (1 test, typed) puts a kept text back and deletes the copies, from a list that must stay open until Done.
   - `ScreenOpeningUITests` opens and leaves the screens no other test opens: Shortcuts with a command's own screen, Original audio, the menu of a view, "Search in", Export for checked books, and the list of shortcuts a hardware keyboard's Command-slash shows.
     Its other tests press Escape, which closes the front sheet alone and asks before it discards typed text, and the keys that the empty Bookmarks list and Add to Library name (B200).
@@ -159,6 +161,17 @@ These keep the interface tests short (TL93).
   XCUITest's own waits sleep a second before they look.
   Where a test touches something next or waits again, it asks with `appears(within:)` and `disappears(within:)`, which look at once.
   What stood behind a sheet or an alert that is closing may not be back yet, and `disappears(within:)` would take it for gone: there a test uses XCUITest's own wait, best after a button of the screen underneath can be pressed again.
+
+### Book Actions during an automatic change of book
+<!-- id: iphone-book-actions-advance; keys: Q91, Book Actions, automatic advance, TEXTMOUTH_UI_BOOK_ACTIONS; src: TextMouthiOSUITests/ReaderUITests.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneSession.swift -->
+
+`ReaderUITests.testBookActionsDuringAutomaticAdvance` opens Book Actions in one of two imported books.
+Once a command can be pressed, the test signals the Debug app through `TEXTMOUTH_UI_BOOK_ACTIONS`, a folder the simulator shares with the test.
+The app posts `.continueToNextBook` without requesting playback and reports when the other book has loaded.
+Look for `Q91` in `ios-ui.log` or the attachment named "Q91 Book Actions".
+The test checks the chosen row at each press and identifies the book in Edit Text, Book Settings, Export and Protect with Password.
+Search in Book and Sleep Timer must return to the chosen book when closed.
+Search Library must open after the reader that supplied its menu has closed.
 
 ## Storage and timer controls
 <!-- id: phone-storage-timer-ui; keys: duplicate, presets, restart, focus; src: TextMouthiOSUITests/PhoneLibraryStorageUITests.swift, TextMouthiOSUITests/RestartGestureUITests.swift, TextMouthiOSUITests/FeedInfoUITests.swift -->
