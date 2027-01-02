@@ -93,6 +93,18 @@ final class PhoneSession: ObservableObject {
     /// cycle's, a background task on iOS.
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
 
+    /// What the audio session knows of a book that a call or Siri has paused.
+    struct Interruption {
+        /// The reader (`ReaderViewModel.readerID`) whose book plays on by
+        /// itself as the interruption ends, or nil.
+        var pausedReaderID: @MainActor () -> UUID? = { nil }
+        /// Has that book stay paused until Play.
+        var cancelResume: @MainActor () -> Void = {}
+    }
+
+    /// Filled by the app's audio session at launch (`PhoneAudioSession.install(session:)`).
+    var interruption = Interruption()
+
     // MARK: - What It Works With
 
     /// Makes a reader for a book, given the library's row: the app's way, or a
@@ -884,24 +896,26 @@ final class PhoneSession: ObservableObject {
     /// Plays a book for a command from outside the app's screens that only
     /// ever plays, such as Continue Listening in Shortcuts (FR128): a book that
     /// plays, plays on, and so does one that waits to play as it loads. Else
-    /// the book on screen plays, or from silence the one in reach
-    /// (`togglePlayPauseFromAnywhere()`).
+    /// the book in reach plays (`readerInReach`), or with none open the one
+    /// last read, which opens for it (`togglePlayPauseFromAnywhere()`).
     /// - Returns: False when there is no book to play.
     func playFromAnywhere() -> Bool {
         guard heardReader == nil else { return true }
-        guard let current else { return togglePlayPauseFromAnywhere() }
-        if !current.reader.isYetToLoad {
-            current.reader.playUnlessUnderWay()
-        } else if !playWhenLoaded, !autoplayRequests.hasRequest(for: current.bookID) {
+        guard let reader = readerInReach else { return togglePlayPauseFromAnywhere() }
+        if !reader.isYetToLoad {
+            reader.playUnlessUnderWay()
+        } else if !playWhenLoaded, !autoplayRequests.hasRequest(for: reader.book.id) {
             playOnceLoaded()
         }
         return true
     }
 
     /// Pauses the book heard, for a command from outside the app's screens,
-    /// and takes back every play that waits for its book to load, which would
-    /// break the silence.
+    /// and takes back every play that would break the silence: one that waits
+    /// for its book to load, and that of a book which Siri itself has paused
+    /// to hear the command, and which would play on as Siri goes.
     func pauseFromAnywhere() {
+        interruption.cancelResume()
         waitingPlay = nil
         autoplayRequests.discard { _ in true }
         heardReader?.pause()
@@ -915,12 +929,9 @@ final class PhoneSession: ObservableObject {
     /// Both editors leave the book paused until Play. An interruption may
     /// already have paused it, in which case the preview finds nothing to
     /// pause but the end of the call must still leave it quiet (B493).
-    func installEditorPauses(
-        text: PhoneFileEditorHub, audio: PhoneAudioEditorHub,
-        cancelInterruptionResume: @escaping @MainActor () -> Void
-    ) {
+    func installEditorPauses(text: PhoneFileEditorHub, audio: PhoneAudioEditorHub) {
         let pause: @MainActor () -> Void = { [weak self] in
-            cancelInterruptionResume()
+            self?.interruption.cancelResume()
             // Unlike a voice preview, closing an editor never resumes a book.
             _ = self?.pauseBookForPreview()
         }
@@ -963,8 +974,17 @@ final class PhoneSession: ObservableObject {
     var isAnyBookPlaying: Bool { playingBookID != nil }
 
     /// The reader that a command from outside the app's screens reaches, such
-    /// as an action in Shortcuts: the one listened to, else the one on screen.
-    var readerInReach: ReaderViewModel? { (listening ?? current)?.reader }
+    /// as an action in Shortcuts: the one heard, or the one that Siri has just
+    /// paused to hear the command, or else the one on screen.
+    var readerInReach: ReaderViewModel? {
+        heardReader ?? [listening, current].compactMap { $0?.reader }.first(where: playsOnByItself) ?? current?.reader
+    }
+
+    /// Whether a call or Siri has paused the book of `reader`, which plays on
+    /// by itself as that ends.
+    func playsOnByItself(_ reader: ReaderViewModel) -> Bool {
+        reader.readerID == interruption.pausedReaderID()
+    }
 
     /// The book a press reaches with no reader to press: the open reader's
     /// book, else the book last opened, else the row opened most recently, else

@@ -92,11 +92,13 @@ final class PhoneAudioSession {
 
         let nowPlaying = NowPlayingService.shared
         audio.carryOut = { nowPlaying.perform($0) }
-        // Editors and remote Pause must both reach a book paused by a call.
+        // Editors, remote Pause, and Pause in Shortcuts must all reach a book paused by a call or by Siri.
         nowPlaying.onListenerPause = { [weak audio] in audio?.listenerPaused() }
-        session.installEditorPauses(text: .shared, audio: .shared) {
-            nowPlaying.cancelInterruptionResume()
-        }
+        session.interruption = PhoneSession.Interruption(
+            pausedReaderID: { [weak audio] in audio?.policy.interruptedReaderID },
+            cancelResume: { nowPlaying.cancelInterruptionResume() }
+        )
+        session.installEditorPauses(text: .shared, audio: .shared)
         // A killed app the system wakes for a Play opens the book last open
         // and plays it, as the magic tap does with no book open.
         nowPlaying.noOwnerPlayHandler = { [weak session] in

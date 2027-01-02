@@ -101,7 +101,8 @@ final class PhoneSessionTests: XCTestCase {
         var policy = PhoneAudioEventPolicy()
         let text = PhoneFileEditorHub()
         let audio = PhoneAudioEditorHub()
-        session.installEditorPauses(text: text, audio: audio) { policy.listenerPaused() }
+        session.interruption.cancelResume = { policy.listenerPaused() }
+        session.installEditorPauses(text: text, audio: audio)
 
         /// Playback itself stays silent. The policy remembers the same
         /// reader the session sees already paused when each editor opens.
@@ -212,17 +213,52 @@ final class PhoneSessionTests: XCTestCase {
     }
 
     /// A command from outside the screens, such as an action in Shortcuts
-    /// (FR128), reaches the book listened to behind the screen, and the one
-    /// on screen once nothing is behind it.
-    func testACommandFromOutsideReachesTheBookListenedTo() throws {
+    /// (FR128), reaches the book heard behind the screen, and the one on
+    /// screen once the listener has paused the other, as the app's own
+    /// commands do.
+    func testACommandFromOutsideReachesTheBookHeardAndElseTheOneOnScreen() throws {
         let pair = try makePlayingPair("PhonePairReach")
         XCTAssertTrue(pair.session.readerInReach === pair.first)
 
-        pair.session.closeBook(id: pair.firstBook.id)
+        pair.first.pause()
         XCTAssertTrue(pair.session.readerInReach === pair.second)
 
         pair.session.closeBook(id: pair.secondBook.id)
+        XCTAssertTrue(pair.session.readerInReach === pair.first)
+        pair.session.closeBook(id: pair.firstBook.id)
         XCTAssertNil(pair.session.readerInReach)
+    }
+
+    /// Siri pauses the book heard so as to hear the command, which still means
+    /// that book: Continue Listening plays it, never the one on screen, which
+    /// would close it.
+    func testACommandToSiriReachesTheBookThatSiriPaused() throws {
+        let pair = try makePlayingPair("PhonePairSiri")
+        pair.first.pause()
+        pair.session.interruption.pausedReaderID = { pair.first.readerID }
+        XCTAssertTrue(pair.session.readerInReach === pair.first)
+
+        XCTAssertTrue(pair.session.playFromAnywhere())
+        XCTAssertTrue(eventually(within: 30) { pair.first.isPlaybackActivelyAdvancing }, "The book heard didn't play on")
+        XCTAssertFalse(pair.second.isPlaybackUnderWay)
+        XCTAssertTrue(pair.session.listeningReader === pair.first)
+    }
+
+    /// The same pause leaves nothing for Pause to pause, and the book would
+    /// play on as Siri goes, unless Pause takes that back too.
+    func testPauseThroughSiriKeepsTheBookPausedAsSiriGoes() throws {
+        let pair = try makePlayingPair("PhonePauseSiri")
+        var policy = PhoneAudioEventPolicy()
+        pair.session.interruption.cancelResume = { policy.listenerPaused() }
+        let readerID = pair.first.readerID
+        let began = PhoneAudioEvent.interruptionBegan(becauseRouteDisconnected: false)
+        XCTAssertEqual(policy.respond(to: began, bookCountsAsPlaying: true, readerID: readerID), .pauseAndSave)
+        pair.first.pause()
+
+        pair.session.pauseFromAnywhere()
+
+        let ended = PhoneAudioEvent.interruptionEnded(shouldResume: true)
+        XCTAssertEqual(policy.respond(to: ended, bookCountsAsPlaying: false, readerID: readerID), .nothing)
     }
 
     // MARK: - Closing One Book
