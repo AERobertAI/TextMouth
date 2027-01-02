@@ -26,6 +26,9 @@ enum AppActions {
         var playFromAnywhere: () -> Bool = { false }
         /// Whether a play still waits for its book to open and load.
         var aPlayWaits: () -> Bool = { false }
+        /// Whether a reader's book, which Siri has paused to hear the command,
+        /// plays on by itself as Siri goes. The Mac's Siri pauses none.
+        var playsOnByItself: (ReaderViewModel) -> Bool = { _ in false }
         /// Runs what it is given, and returns the sentences in which Play was
         /// refused meanwhile, which the app then leaves unsaid: the iPhone
         /// plays nothing during a call or into a recording. The Mac's Play
@@ -316,10 +319,13 @@ enum AppActions {
     static func setSleepTimer(minutes: Int) async throws -> String {
         guard let reader = app.readerInReach() else { throw ActionRefusal(words: ReaderViewModel.noBookIsLoaded) }
         let duration = SleepTimerDuration.minutes(minutes)
+        let playsOnByItself = app.playsOnByItself(reader)
         var said: [VoiceOverAnnouncement] = []
         let refusals = try await app.collectingPlayRefusals {
             said = VoiceOverAnnouncer.collectingAnnouncements {
-                reader.startSleepTimer(duration: duration, startPlaybackIfNeeded: true)
+                reader.startSleepTimer(duration: duration, startPlaybackIfNeeded: !playsOnByItself)
+                // The time counts from when the book plays on.
+                if playsOnByItself { reader.haltSleepTimerOverSilence() }
             }
         }
         return SentenceWording.joined([SleepTimerView.announcement(forSetting: duration)] + said.map(\.message) + refusals)

@@ -182,6 +182,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             library: { [library = model.library] in library },
             playFromAnywhere: { [session = model.session] in session.playFromAnywhere() },
             aPlayWaits: { [session = model.session] in session.aPlayWaits },
+            playsOnByItself: { [session = model.session] in session.playsOnByItself($0) },
             collectingPlayRefusals: { try await PhoneAudioSession.shared.collectingRefusals(during: $0) },
             pause: { [session = model.session] in session.pauseFromAnywhere() },
             importCopies: { PhoneImportCopier.shared.addForAnAction($0) }

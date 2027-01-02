@@ -406,6 +406,23 @@ final class AppActionsTests: XCTestCase {
         XCTAssertEqual(heard.announcements.map(\.message), [], "VoiceOver said it too")
     }
 
+    /// An iPhone's Siri pauses the book to hear the command, and the book plays
+    /// on as Siri goes. Played sooner, it would be refused or talk over Siri, so
+    /// nothing plays it until then, and the timer waits with it.
+    func testASleepTimerWaitsForTheBookThatSiriHasPaused() async throws {
+        let open = openBook()
+        addTeardownBlock { @MainActor in open.sleepTimerService.stop() }
+        AppActions.install(AppActions.App(readerInReach: { open }, playsOnByItself: { $0 === open }))
+        let words = try await setSleepTimer(20)
+        XCTAssertTrue(words.hasPrefix("Timer set for 20 minutes."), words)
+        XCTAssertTrue(open.sleepTimerService.isActive)
+        XCTAssertFalse(open.isPlaybackUnderWay, "The action played the book")
+        XCTAssertNil(open.sleepTimerService._fireCountdownTimerForTesting(), "The time runs out over silence")
+
+        open.playOrResume()
+        XCTAssertNotNil(open.sleepTimerService._fireCountdownTimerForTesting(), "The time stands still as the book plays on")
+    }
+
     func testASleepTimerNeedsABookAndMinutesThatTheSheetTakes() async throws {
         let words = await refusal { _ = try await setSleepTimer(20) }
         XCTAssertEqual(words, "No book is loaded.")
