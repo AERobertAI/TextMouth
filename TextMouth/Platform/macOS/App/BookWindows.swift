@@ -86,6 +86,10 @@ final class BookWindows {
         return true
     }
 
+    /// Whether a play still waits for its book's window to open, or for the
+    /// book to load.
+    var aPlayWaits: Bool { autoplayRequests.hasRequests }
+
     /// Pauses the book heard, for a command from outside TextMouth's windows,
     /// and takes back every play that waits for its book to load, which would
     /// break the silence.

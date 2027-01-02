@@ -4,6 +4,20 @@ import XCTest
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
+extension XCTestCase {
+    /// Runs `action` of Shortcuts, which should refuse, and returns the words
+    /// it does it in, or nil when it refused nothing.
+    @MainActor
+    func refusal(of action: () async throws -> Void) async -> String? {
+        do {
+            try await action()
+            return nil
+        } catch {
+            return (error as? ActionRefusal)?.words ?? "\(error)"
+        }
+    }
+}
+
 /// What TextMouth's actions in Shortcuts and Siri answer (FR128), each run as
 /// the system runs it, over a reader that plays nothing. Whether the system
 /// finds the actions in the built app is `AppActionsMacUITests`'.
@@ -34,16 +48,6 @@ final class AppActionsTests: XCTestCase {
         open.currentCharacterOffset = 100
         reader = open
         return open
-    }
-
-    /// Runs `action`, which should refuse, and returns the words it does it in.
-    private func refusal(of action: () async throws -> Void) async -> String? {
-        do {
-            try await action()
-            return nil
-        } catch {
-            return (error as? ActionRefusal)?.words ?? "\(error)"
-        }
     }
 
     /// What Where Am I? answers.
@@ -91,7 +95,7 @@ final class AppActionsTests: XCTestCase {
         AppActions.install(AppActions.App(
             readerInReach: { reader }, library: { shelf }, playFromAnywhere: { true },
             collectingPlayRefusals: { play in
-                play()
+                try await play()
                 return [PhoneAudioWording.cannotPlayNow]
             }
         ))

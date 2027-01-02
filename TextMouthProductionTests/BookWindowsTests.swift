@@ -47,9 +47,10 @@ final class BookWindowsTests: XCTestCase {
         XCTAssertTrue(windows.playFromAnywhere())
         XCTAssertEqual(router.waitingActions, [.openBookWindow(book.id)])
         XCTAssertTrue(world.autoplayRequests.hasRequest(for: book.id), "The book would open in silence")
+        XCTAssertTrue(windows.aPlayWaits, "The action would end before the book plays")
 
         windows.pauseFromAnywhere()
-        XCTAssertFalse(world.autoplayRequests.hasRequest(for: book.id), "Pause left a play waiting")
+        XCTAssertFalse(windows.aPlayWaits, "Pause left a play waiting")
     }
 
     // MARK: - The Reader in Reach (FR128)

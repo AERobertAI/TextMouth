@@ -632,6 +632,84 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertFalse(makeSession(in: world).playFromAnywhere())
     }
 
+    /// Has the actions of Shortcuts and Siri reach `session`, as the iPhone's
+    /// app has them reach its own.
+    private func installActions(over session: PhoneSession, in world: IntegrationWorld) {
+        AppActions.install(AppActions.App(
+            readerInReach: { session.readerInReach }, library: { world.library },
+            playFromAnywhere: { session.playFromAnywhere() }, aPlayWaits: { session.aPlayWaits }
+        ))
+        addTeardownBlock { @MainActor in AppActions.install(AppActions.App()) }
+    }
+
+    /// The action ends only once the book that it opened plays. An iPhone that
+    /// is locked may let no book begin later, and the next action of a
+    /// shortcut needs the book's reader.
+    func testContinueListeningEndsOnceTheBookItOpensPlays() async throws {
+        let world = try makeIntegrationWorld("PhoneContinueWaits")
+        preserveLastOpenedBook()
+        let book = try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [30])
+        ConfigService.shared.config.lastOpenedBookID = book.id.uuidString
+        let loads = holdLoads()
+        loadQueue = loads.queue
+        let session = makeSession(in: world)
+        installActions(over: session, in: world)
+
+        let action = Task { @MainActor in
+            _ = try await ContinueListeningIntent().perform()
+            return session.reader?.isPlaybackUnderWay
+        }
+        let isOpen = await eventually { session.reader != nil }
+        XCTAssertTrue(isOpen, "The book last read was not opened")
+        loads.letRead()
+
+        let plays = try await action.value
+        XCTAssertEqual(plays, true, "The action ended before the book played")
+    }
+
+    /// When nothing plays, the action says why, as Play does: of a book at its
+    /// end, of one whose file is gone, and of one that asks for its password.
+    func testContinueListeningSaysWhyNothingPlays() async throws {
+        let world = try makeIntegrationWorld("PhoneContinueWhy")
+        preserveLastOpenedBook()
+        let finished = try world.makeSilentAudioBook(
+            title: "Harbour Soundings",
+            trackDurations: [5],
+            savedPosition: ReadingPosition(chapterIndex: 0, characterOffset: 1_000)
+        )
+        let missing = Book(
+            title: "Missing Volume", format: .txt, filePath: "/nonexistent/\(UUID().uuidString).txt", md5Hash: UUID().uuidString
+        )
+        let locked = Book(
+            title: "Sealed Volume", format: .pdf, filePath: try makeLockedPDF().path, md5Hash: UUID().uuidString
+        )
+        world.library.library.addBook(missing)
+        world.library.library.addBook(locked)
+        let session = makeSession(in: world)
+        installActions(over: session, in: world)
+
+        for book in [missing, locked, finished] {
+            ConfigService.shared.config.lastOpenedBookID = book.id.uuidString
+            let words = await refusal { _ = try await ContinueListeningIntent().perform() }
+            let reader = try XCTUnwrap(session.reader)
+            XCTAssertEqual(reader.book.id, book.id)
+            switch book.id {
+            case missing.id: XCTAssertEqual(words, try XCTUnwrap(reader.loadErrorMessage))
+            case locked.id: XCTAssertEqual(words, "This book is locked. Open it and enter its password.")
+            default: XCTAssertEqual(words, "Finished: Harbour Soundings")
+            }
+            if book.id != finished.id { session.closeReader() }
+        }
+
+        // Asked again with the finished book open, the action alone says it.
+        var words: String?
+        let heard = await recordingAnnouncementsWhileAwaiting {
+            words = await refusal { _ = try await ContinueListeningIntent().perform() }
+        }
+        XCTAssertEqual(words, "Finished: Harbour Soundings")
+        XCTAssertEqual(heard.announcements.map(\.message), [], "VoiceOver said it too")
+    }
+
     // MARK: - Play While Loading
 
     /// A press while the book loads waits for the load to end; a second takes

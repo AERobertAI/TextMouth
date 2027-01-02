@@ -28,7 +28,7 @@ struct SetSleepTimerIntent: AppIntent {
         guard AppActions.sleepTimerMinutes.contains(minutes) else {
             throw $minutes.needsValueError("\(SleepTimerView.customMinutesRangeHint)")
         }
-        let words = try AppActions.setSleepTimer(minutes: minutes)
+        let words = try await AppActions.setSleepTimer(minutes: minutes)
         return .result(value: words, dialog: "\(words)")
     }
 }

@@ -181,7 +181,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             readerInReach: { [session = model.session] in session.readerInReach },
             library: { [library = model.library] in library },
             playFromAnywhere: { [session = model.session] in session.playFromAnywhere() },
-            collectingPlayRefusals: { PhoneAudioSession.shared.collectingRefusals(during: $0) },
+            aPlayWaits: { [session = model.session] in session.aPlayWaits },
+            collectingPlayRefusals: { try await PhoneAudioSession.shared.collectingRefusals(during: $0) },
             pause: { [session = model.session] in session.pauseFromAnywhere() },
             folderForCopies: { PhoneImportCopier.inboxFolder },
             importCopies: { PhoneImportCopier.shared.receiveOpenedFiles($0, sayingSo: false) }

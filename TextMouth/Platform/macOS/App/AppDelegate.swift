@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             readerInReach: { BookWindows.shared.readerInReach() },
             library: { BookWindows.shared.library },
             playFromAnywhere: { BookWindows.shared.playFromAnywhere() },
+            aPlayWaits: { BookWindows.shared.aPlayWaits },
             pause: { BookWindows.shared.pauseFromAnywhere() },
             folderForCopies: {
                 // Beside what Add from URL fetches, and as long: a question

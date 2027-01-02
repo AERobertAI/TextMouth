@@ -24,12 +24,14 @@ enum AppActions {
         /// Plays the book in reach, or else the one last read, which opens for
         /// it, and never pauses one. False when there is no book to play.
         var playFromAnywhere: () -> Bool = { false }
+        /// Whether a play still waits for its book to open and load.
+        var aPlayWaits: () -> Bool = { false }
         /// Runs what it is given, and returns the sentences in which Play was
         /// refused meanwhile, which the app then leaves unsaid: the iPhone
         /// plays nothing during a call or into a recording. The Mac's Play
         /// refuses nothing.
-        var collectingPlayRefusals: (() -> Void) -> [String] = { play in
-            play()
+        var collectingPlayRefusals: @MainActor (@MainActor () async throws -> Void) async throws -> [String] = { play in
+            try await play()
             return []
         }
         /// Pauses the book heard, and any that is about to play.
@@ -148,17 +150,53 @@ enum AppActions {
     /// Goes on with the book in reach, or else the one last read, which the
     /// library names. A book that plays already plays on.
     ///
-    /// What the app's Play refuses, the action refuses in Play's words, which
-    /// Play would otherwise tell VoiceOver alone.
+    /// It ends once the book plays. An iPhone that is locked, or shows another
+    /// app, may let a book begin only while the action runs; and the next
+    /// action of a shortcut, such as Set Sleep Timer, needs the book's reader.
+    /// When nothing plays, as with a finished book or during a call, it says
+    /// why in the words that Play would otherwise tell VoiceOver alone.
     static func continueListening() async throws {
+        let deadline = Date(timeIntervalSinceNow: longestWait)
         if app.readerInReach() == nil {
             // The book last read opens for it, which a moving library refuses.
-            try refuseToOpenWhileMoving(try await library())
+            try refuseToOpenWhileMoving(try await library(by: deadline))
         }
         var isFound = false
-        let refusals = app.collectingPlayRefusals { isFound = app.playFromAnywhere() }
+        var said: [VoiceOverAnnouncement] = []
+        let refusals = try await app.collectingPlayRefusals {
+            said = VoiceOverAnnouncer.collectingAnnouncements { isFound = app.playFromAnywhere() }
+            if aBookPlaysOrWillSoon {
+                // Such as "Starting: Dune", of the book that comes next.
+                said.forEach { VoiceOverAnnouncer.announce($0.message, priority: $0.priority) }
+                said = []
+            }
+            try await wait(until: deadline) { aBookPlays || !aBookPlaysOrWillSoon }
+        }
         guard isFound else { throw ActionRefusal(words: ReaderViewModel.noBookIsLoaded) }
-        if !refusals.isEmpty { throw ActionRefusal(words: SentenceWording.joined(refusals)) }
+        guard !aBookPlaysOrWillSoon, let words = whyNothingPlays(after: refusals + said.map(\.message)) else { return }
+        throw ActionRefusal(words: words)
+    }
+
+    /// Whether the book in reach plays, or will as Where Am I? ends.
+    private static var aBookPlays: Bool { app.readerInReach()?.playsOrWillPlayOn == true }
+
+    /// Whether a book plays, or is on its way to: a play waits for it to open
+    /// and load, or a finished book hands over to the next. One that asks for
+    /// its password is not, since it waits for the listener.
+    private static var aBookPlaysOrWillSoon: Bool {
+        let reader = app.readerInReach()
+        guard reader?.unlockPrompt == nil else { return false }
+        return aBookPlays || app.aPlayWaits() || reader?.nextBookHandOver?.isUnderWay == true
+    }
+
+    /// Why a play came to nothing: what Play said of it as it was pressed, or
+    /// else what became of the book that had to load first. Nil when nothing
+    /// was said, as when the listener took the play back meanwhile.
+    private static func whyNothingPlays(after said: [String]) -> String? {
+        guard said.isEmpty else { return SentenceWording.joined(said) }
+        let reader = app.readerInReach()
+        if reader?.unlockPrompt != nil { return ProtectionWording.lockedRefusal }
+        return reader?.loadErrorMessage ?? reader?.lastAnnouncement
     }
 
     /// Pauses the book heard, as Pause on the AirPods does. With none heard,
@@ -271,11 +309,11 @@ enum AppActions {
     /// book if it is paused, as the app's own sheet does. Returns what the
     /// sheet says then, and after it why the book could not be played, when
     /// Play was refused: the timer is set all the same, as by the sheet.
-    static func setSleepTimer(minutes: Int) throws -> String {
+    static func setSleepTimer(minutes: Int) async throws -> String {
         guard let reader = app.readerInReach() else { throw ActionRefusal(words: ReaderViewModel.noBookIsLoaded) }
         let duration = SleepTimerDuration.minutes(minutes)
         var said: [VoiceOverAnnouncement] = []
-        let refusals = app.collectingPlayRefusals {
+        let refusals = try await app.collectingPlayRefusals {
             said = VoiceOverAnnouncer.collectingAnnouncements {
                 reader.startSleepTimer(duration: duration, startPlaybackIfNeeded: true)
             }

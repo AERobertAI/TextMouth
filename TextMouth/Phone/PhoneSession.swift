@@ -910,6 +910,10 @@ final class PhoneSession: ObservableObject {
         return true
     }
 
+    /// Whether a play still waits for its book to load: a press of Play, or a
+    /// finished book's for the next one.
+    var aPlayWaits: Bool { playWhenLoaded || autoplayRequests.hasRequests }
+
     /// Pauses the book heard, for a command from outside the app's screens,
     /// and takes back every play that would break the silence: one that waits
     /// for its book to load, and that of a book which Siri itself has paused

@@ -269,30 +269,30 @@ final class PhoneAudioSession {
         return true
     }
 
-    /// Hears why a reader's audio may not start in place of VoiceOver, while
-    /// somebody collects it (`collectingRefusals(during:)`).
-    private var refusalListener: ((String) -> Void)?
+    /// Why a reader's audio could not start, for each action in Shortcuts that
+    /// runs now (`collectingRefusals(during:)`). Each has its own list, as two
+    /// that run at once may end in either order.
+    private var refusals: [UUID: [String]] = [:]
 
     /// Tells the listener that nothing can play just now: VoiceOver, at
     /// once, unless an action in Shortcuts collects the sentence to answer
     /// with it, so that it is heard once.
     private func sayWhyNothingPlays() {
         let words = PhoneAudioWording.cannotPlayNow
-        if let refusalListener { refusalListener(words) } else { PhoneAnnouncer.important(words) }
+        guard !refusals.isEmpty else { return PhoneAnnouncer.important(words) }
+        for action in refusals.keys { refusals[action]?.append(words) }
     }
 
     /// Runs `body`, and returns the sentences with which a reader's Play was
-    /// refused as it ran, as during a call or a recording, instead of having
-    /// VoiceOver say them (FR128): an action in Shortcuts or Siri answers
-    /// with them. Only what `body` refuses as it runs is collected; a Play
-    /// that waits for its book to load is refused later, to VoiceOver.
-    func collectingRefusals(during body: () -> Void) -> [String] {
-        var heard: [String] = []
-        let previous = refusalListener
-        refusalListener = { heard.append($0) }
-        defer { refusalListener = previous }
-        body()
-        return heard
+    /// refused until it ended, as during a call or a recording, instead of
+    /// having VoiceOver say them (FR128): an action in Shortcuts or Siri
+    /// answers with them.
+    func collectingRefusals(during body: @MainActor () async throws -> Void) async rethrows -> [String] {
+        let action = UUID()
+        refusals[action] = []
+        defer { refusals[action] = nil }
+        try await body()
+        return refusals[action] ?? []
     }
 
     /// Lets the session go, with word to other apps that they may resume

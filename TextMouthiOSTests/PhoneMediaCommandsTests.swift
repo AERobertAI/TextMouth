@@ -471,6 +471,44 @@ final class PhoneMediaCommandsTests: XCTestCase {
         XCTAssertEqual(coordinator.phoneRemoteCommands, unit, "the editor has closed")
     }
 
+    // MARK: - Actions in Shortcuts (FR128)
+
+    /// The actions of a test that may end.
+    private var mayEnd: Set<Int> = []
+
+    /// Two actions that wait at once, as for their books to load, each hear why no book could play, in whichever order
+    /// they end. VoiceOver says it only once neither waits.
+    func testEveryActionThatWaitsHearsWhyNoBookCouldPlay() async throws {
+        let audio = PhoneAudioSession.shared
+        // No book plays into a recording. The hold itself records nothing.
+        audio.beginRecordingHold()
+        defer { audio.endRecordingHold() }
+        let schedule = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = schedule }
+        let words = PhoneAudioWording.cannotPlayNow
+        let start = VoiceOverAnnouncer.recordedAnnouncements.count
+        let said = { VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).map(\.message).filter { $0 == words } }
+        let actions = [0, 1].map { action in
+            Task {
+                try await audio.collectingRefusals {
+                    while !self.mayEnd.contains(action) { try await Task.sleep(for: .milliseconds(10)) }
+                }
+            }
+        }
+        await waitForMainQueueTurnAsync()
+
+        for (action, task) in actions.enumerated() {
+            XCTAssertFalse(audio.audioMayStart())
+            mayEnd.insert(action)
+            let heard = try await task.value
+            XCTAssertEqual(heard, Array(repeating: words, count: action + 1))
+        }
+        XCTAssertEqual(said(), [], "VoiceOver said it too")
+        XCTAssertFalse(audio.audioMayStart())
+        XCTAssertEqual(said(), [words])
+    }
+
     // MARK: - Book Actions (Q91)
 
     /// A rename keeps the chosen book. An identically named replacement
