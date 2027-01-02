@@ -23,16 +23,18 @@ enum OffMainWork {
 
     /// What `work` returns, once it has run on `queue`: a global queue,
     /// unless the caller passes a queue of its own, such as a serial queue
-    /// that keeps its work in order.
+    /// that keeps its work in order. What it logs names no more of a private
+    /// book than the caller's own lines do, as with `AsyncBridge`.
     @inline(never)
     @_semantics("optimize.sil.specialize.generic.never")
     static func run<Value: Sendable>(
         on queue: DispatchQueue = .global(qos: .userInitiated),
         _ work: @escaping @Sendable () -> Value
     ) async -> Value {
-        await withCheckedContinuation { continuation in
+        let privateBook = DiagnosticLog.protectedBookID
+        return await withCheckedContinuation { continuation in
             queue.async {
-                continuation.resume(returning: work())
+                continuation.resume(returning: DiagnosticLog.$protectedBookID.withValue(privateBook, operation: work))
             }
         }
     }

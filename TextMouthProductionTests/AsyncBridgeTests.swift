@@ -81,6 +81,19 @@ final class AsyncBridgeTests: XCTestCase {
         XCTAssertNil(try AsyncBridge.waitForResult { DiagnosticLog.protectedBookID })
     }
 
+    /// The same for work sent to a queue, which would leave the caller's values behind (FR131).
+    func testThePrivateScopeOfTheLogFollowsWorkOffTheMainThread() async {
+        let bookID = UUID()
+
+        let inside = await DiagnosticLog.$protectedBookID.withValue(bookID) {
+            await OffMainWork.run { DiagnosticLog.protectedBookID }
+        }
+
+        XCTAssertEqual(inside, bookID)
+        let after = await OffMainWork.run { DiagnosticLog.protectedBookID }
+        XCTAssertNil(after)
+    }
+
     /// The work runs at the waiting thread's priority, never below the
     /// default it ran at before, so the main thread, waiting, never waits on
     /// lower-priority work, which the Thread Performance Checker reported
